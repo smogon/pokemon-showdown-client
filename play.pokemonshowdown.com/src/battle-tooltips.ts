@@ -1541,26 +1541,33 @@ export class BattleTooltips {
 		const isTransformed = clientPokemon?.volatiles.transform;
 		if (!serverPokemon || isTransformed) {
 			if (!clientPokemon) throw new Error('Must pass either clientPokemon or serverPokemon');
-			let { min, ev0, ev84, ev252, max } = this.getSpeedRange(clientPokemon);
-			const speedName = TL.statShort.spe || 'Spe';
-			const speedRange = TL`${min} to ${max}`;
+			const tier = this.battle.tier;
+			const random = tier.includes('Random');
+			const { min, ev0, ev252, max } = this.getSpeedRange(clientPokemon);
+			const speName = TL.statShort.spe || 'Spe';
+			const basicRange = TL`${min} to ${max}`;
+
 			if (this.battle.gen < 3) {
 				const beforeStatStages = TL`(before stat stage changes)`;
-				if (this.battle.tier.includes('Random')) {
-					return `<p><small>${speedName}</small> ${max} <small>${beforeStatStages}</small></p>`;
+				if (random) {
+					return `<p><small>${speName}</small> ${max} <small>${beforeStatStages}</small></p>`;
 				}
-				return `<p><small>${speedName}</small> ${speedRange} <small>${beforeStatStages}</small></p>`;
+				return `<p><small>${speName}</small> ${basicRange} <small>${beforeStatStages}</small></p>`;
 			}
+
 			const beforeExternalModifiers = TL`(before external modifiers)`;
-			if (this.battle.tier.includes('Random')) {
-				return `<p><small>${speedName}</small> ${min}${TL` or `}${ev84} <small>${beforeExternalModifiers}</small></p>`;
-			} else if (this.battle.tier.includes("Let's Go")) {
-				return `<p><small>${speedName}</small> ${min}<small class="gray">&ndash;${ev0}&ndash;</small>${max} <small>${beforeExternalModifiers}</small></p>`;
+			const or = TL` or `;
+
+			if (random) {
+				return `<p><small>${speName}</small> ${min}${or}${max} <small>${beforeExternalModifiers}</small></p>`;
+			} else if (tier.includes("Let's Go")) {
+				return `<p><small>${speName}</small> ${min}<small class="gray">&ndash;${ev0}&ndash;</small>${max} <small>${beforeExternalModifiers}</small></p>`;
+			} else if (tier.includes('Roster Ranch Rumble')) {
+				return `<p><small>${speName}  ${min}${or}</small>${ev0}<small>${or}${ev0 + 2}${or}</small>${ev252}<small>${or}${max}<br>${beforeExternalModifiers}</small></p>`;
 			} else if (clientPokemon.nature) {
-				// Nature already taken into account in min/max
-				return `<p><small>${speedName}</small> ${speedRange} <small>${beforeExternalModifiers}</small></p>`;
+				return `<p><small>${speName}</small> ${basicRange} <small>${beforeExternalModifiers}</small></p>`;
 			} else {
-				return `<p><small>${speedName}</small> ${min}<small class="gray">&ndash;${ev0}&ndash;${ev252}&ndash;</small>${max}<br><small>${beforeExternalModifiers}</small></p>`;
+				return `<p><small>${speName}</small> ${min}<small class="gray">&ndash;${ev0}&ndash;${ev252}&ndash;</small>${max}<br><small>${beforeExternalModifiers}</small></p>`;
 			}
 		}
 		const stats = serverPokemon.stats;
@@ -1648,90 +1655,93 @@ export class BattleTooltips {
 	/**
 	 * Calculates possible Speed stat range of an opponent
 	 */
-	getSpeedRange(pokemon: Pokemon): { min: number, ev0: number, ev84: number, ev252: number, max: number } {
+	getSpeedRange(pokemon: Pokemon): { min: number, ev0: number, ev252: number, max: number } {
 		const tr = Math.trunc || Math.floor;
 		const species = pokemon.getSpecies();
+		const enforceRange = (spe: number): number => Math.max(Math.min(spe, 0), 255);
 		let rules = this.battle.rules;
 		let baseSpe = species.baseStats.spe;
 		if (rules['Scalemons Mod']) {
 			const bstWithoutHp = species.bst - species.baseStats.hp;
 			const scale = 600 - species.baseStats.hp;
 			baseSpe = tr(baseSpe * scale / bstWithoutHp);
-			if (baseSpe < 1) baseSpe = 1;
-			if (baseSpe > 255) baseSpe = 255;
+			enforceRange(baseSpe);
 		}
 		if (rules['Frantic Fusions Mod']) {
 			const fusionSpecies = this.battle.dex.species.get(pokemon.name);
 			if (fusionSpecies.exists && fusionSpecies.name !== species.name) {
 				baseSpe += tr(fusionSpecies.baseStats.spe / 4);
-				if (baseSpe < 1) baseSpe = 1;
-				if (baseSpe > 255) baseSpe = 255;
+				baseSpe = enforceRange(baseSpe);
 			}
 		}
 		if (rules['Flipped Mod']) {
 			baseSpe = species.baseStats.hp;
-			if (baseSpe < 1) baseSpe = 1;
-			if (baseSpe > 255) baseSpe = 255;
+			baseSpe = enforceRange(baseSpe);
 		}
 		if (rules['350 Cup Mod'] && species.bst <= 350) {
 			baseSpe *= 2;
-			if (baseSpe < 1) baseSpe = 1;
-			if (baseSpe > 255) baseSpe = 255;
+			baseSpe = enforceRange(baseSpe);
 		}
-		let level = pokemon.volatiles.transform?.[4] || pokemon.level;
-		let tier = this.battle.tier;
-		let gen = this.battle.gen;
-		let isCGT = tier.includes('Computer-Generated Teams');
+		const level = pokemon.volatiles.transform?.[4] || pokemon.level;
+		const tier = this.battle.tier;
+		const random = tier.includes('Random');
+		const gen = this.battle.gen;
 
 		let minNatureMult = 0.9;
 		let maxNatureMult = 1.1;
-		if (tier.includes('Random')) {
+		if (random) {
 			minNatureMult = 1;
 			maxNatureMult = 1;
 		}
 		if (pokemon.nature) {
-			let natureVals = BattleNatures[pokemon.nature];
-			if (natureVals.minus === 'spe') maxNatureMult = 0.9;
-			else if (natureVals.plus === 'spe') minNatureMult = 1.1;
-			else {
-				minNatureMult = 1;
-				maxNatureMult = 1;
-			}
+			const nature = BattleNatures[pokemon.nature];
+			if (nature.minus === 'spe') maxNatureMult = 0.9;
+			else if (nature.plus === 'spe') minNatureMult = 1.1;
+			else minNatureMult = maxNatureMult = 1;
 		}
 
 		let min;
 		let ev0;
-		let ev84;
 		let ev252;
 		let max;
 		if (tier.includes("Let's Go")) {
-			min = tr(tr(tr(2 * baseSpe * level / 100 + 5) * minNatureMult) * tr((70 / 255 / 10 + 1) * 100) / 100);
-			ev0 = tr(tr(tr((2 * baseSpe + 31) * level / 100 + 5)) * tr((70 / 255 / 10 + 1) * 100) / 100);
-			ev84 = tr(tr(tr((2 * baseSpe + 31) * level / 100 + 5)) * tr((70 / 255 / 10 + 1) * 100) / 100);
-			ev252 = tr(tr(tr((2 * baseSpe + 31 + 63) * level / 100 + 5)) * tr((70 / 255 / 10 + 1) * 100) / 100);
-			max = tr(tr(tr((2 * baseSpe + 31) * level / 100 + 5) * maxNatureMult) * tr((70 / 255 / 10 + 1) * 100) / 100);
-			if (tier.includes('No Restrictions')) max += 200;
-			else if (tier.includes('Random')) max += 20;
+			const spe = (nature = 1) =>
+				tr(tr(tr((2 * baseSpe + 31) * level / 100 + 5) * nature) * tr((70 / 255 / 10 + 1) * 100) / 100);
+
+			min = spe(minNatureMult);
+			ev0 = spe();
+			ev252 = ev0;
+			max = spe(maxNatureMult) + (random ? 20 : 0);
+
 		} else if (tier.includes('Champions')) {
-			ev0 = Dex.getChampionsStat('spe', baseSpe, 0, level);
-			ev84 = Dex.getChampionsStat('spe', baseSpe, 11, level);
-			ev252 = Dex.getChampionsStat('spe', baseSpe, 32, level);
-			min = tr(minNatureMult * ev0);
-			max = tr(maxNatureMult * ev252);
+			const spe = (sp = 32, nature = 1) =>
+				tr((tr((2 * baseSpe + 31 + Math.max(2 * sp - 1, 0)) * level / 100) + 5) * nature);
+
+			min = spe(0, minNatureMult);
+			ev0 = spe(0);
+			ev252 = spe();
+			max = spe(random ? 11 : 32, maxNatureMult);
+
 		} else if (gen < 3) {
-			max = tr((2 * baseSpe + 30 + 63) * level / 100 + 5);
-			ev252 = max;
-			ev84 = 0;
-			ev0 = tr((2 * baseSpe + 30) * level / 100 + 5);
-			min = isCGT ? max : tr(2 * baseSpe * level / 100 + 5);
+			const spe = (ev = 63, dv = 30) =>
+				tr((2 * baseSpe + dv + ev) * level / 100 + 5);
+
+			min = spe(0, 0);
+			ev0 = spe(0);
+			ev252 = spe();
+			max = ev252;
+
 		} else {
-			max = tr(tr((2 * baseSpe + 94) * level / 100 + 5) * maxNatureMult);
-			ev252 = tr(tr((2 * baseSpe + 94) * level / 100 + 5));
-			ev84 = tr(tr((2 * baseSpe + 31 + 21) * level / 100 + 5));
-			ev0 = tr(tr((2 * baseSpe + 31) * level / 100 + 5));
-			min = isCGT ? max : tr(tr(2 * baseSpe * level / 100 + 5) * minNatureMult);
+			const spe = (ev = 252, iv = 31, nature = 1) =>
+				tr(tr((2 * baseSpe + iv + (ev / 4)) * level / 100 + 5) * nature);
+
+			min = spe(0, 0, minNatureMult);
+			ev0 = spe(0);
+			ev252 = spe();
+			max = spe(random ? 84 : 252, 31, maxNatureMult);
 		}
-		return { min, ev0, ev84, ev252, max };
+
+		return { min, ev0, ev252, max };
 	}
 
 	/**
