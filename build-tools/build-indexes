@@ -1059,8 +1059,10 @@ process.stdout.write("Building `data/teambuilder-tables.js`... ");
 		}
 	}
 	for (const id in learnsets) {
-		BattleTeambuilderTable['natdexchampions'].learnsets[id] = { ...learnsets[id] };
 		const species = Dex.mod('champions').species.get(id);
+		// Champions-only Pokemon cannot inherit never-released historical movepools.
+		const championsOnly = !species.isNonstandard && Dex.species.get(id).natDexTier === 'Illegal';
+		BattleTeambuilderTable['natdexchampions'].learnsets[id] = championsOnly ? {} : { ...learnsets[id] };
 		if (species.isNonstandard) continue;
 		const learnset = ChampionsLearnsets[id].learnset;
 		if (!learnset) continue;
