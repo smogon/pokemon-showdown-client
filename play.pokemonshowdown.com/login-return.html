@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width" />
+<meta name="referrer" content="no-referrer" />
+<title>Log in - Showdown!</title>
+<p id="status">Finishing login…</p>
+<script>
+	// Back on the game tab's origin. Google may have disconnected window.opener.
+	const result = new URLSearchParams(location.hash.slice(1));
+	history.replaceState(null, '', location.pathname);
+	const popupRequestId = result.get('popup');
+	if (!popupRequestId) {
+		const channel = new BroadcastChannel('ps-login');
+		channel.postMessage({type: 'ps-login-complete'});
+		channel.close();
+		document.getElementById('status').textContent = 'You\'re logged in now. (You can close this window.)';
+		window.close();
+	} else {
+		const channel = new BroadcastChannel('ps-login-' + popupRequestId);
+		channel.onmessage = event => {
+			if (event.data !== 'received') return;
+			clearTimeout(timeout);
+			channel.close();
+			document.getElementById('status').textContent = 'You\'re logged in now. (You can close this window.)';
+			window.close();
+		};
+		channel.postMessage({
+			name: result.get('name'), assertion: result.get('assertion'),
+			registered: result.has('registered') ? result.get('registered') === '1' : undefined,
+		});
+		const timeout = setTimeout(() => {
+			document.getElementById('status').textContent = 'Return to the game and try logging in again.';
+			channel.close();
+		}, 10000);
+	}
+</script>
