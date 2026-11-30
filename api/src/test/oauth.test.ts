@@ -13,6 +13,7 @@ import * as tables from '../tables.ts';
 const CLIENT_A = '0000000000000000000000000000000a';
 const CLIENT_B = '0000000000000000000000000000000b';
 const CLIENT_ORIGIN = 'https://client.example';
+const packedChallenge = `${Config.challengekeyid}|oauthchallenge`;
 const TOKEN_TIME = 14 * 24 * 60 * 60 * 1000;
 const REFRESH_GRACE_TIME = 7 * 24 * 60 * 60 * 1000;
 
@@ -151,24 +152,40 @@ void suite('OAuth', () => {
 		});
 	});
 
-	void test('validates callback origins and serves the hardened authorization page', async () => {
+	void test('validates callback origins and sends the authorization request to the login page', async () => {
 		const validParams = new URLSearchParams({
 			client_id: CLIENT_A,
 			redirect_uri: `${CLIENT_ORIGIN}/another/path?state=preserved`,
-			challenge: 'oauthchallenge',
+			challenge: packedChallenge,
 		});
 		const valid = await httpRequest(server, `/api/oauth/authorize?${validParams}`);
-		assert.equal(valid.statusCode, 200);
-		assert.match(valid.body, /OAuth fixture A/);
-		assert.match(valid.body, /\$\.post\('\/api\/oauth\/api\/authorize'/);
-		assert.match(valid.body, /redirect\.searchParams\.set\('token', params\.get\('token'\)\)/);
-		assert.doesNotMatch(valid.body, /document\.cookie/);
-		assert.equal(valid.headers['access-control-allow-origin'], undefined);
+		assert.equal(valid.statusCode, 303);
+		const login = new URL(valid.headers.location!);
+		assert.equal(login.origin + login.pathname, 'https://pokemonshowdown.com/login');
+		assert.deepEqual(login.searchParams, validParams);
+		assert.equal(valid.headers['cache-control'], 'private, no-store');
 
-		const loggedIn = await httpRequest(server, `/api/oauth/authorize?${validParams}`, {
-			headers: { cookie: sessionCookie },
-		});
-		assert.match(loggedIn.body, /logged in as &quot;OAuthFixture&quot;/);
+		const alias = new URLSearchParams(validParams);
+		alias.set('challstr', '');
+		const ambiguous = await httpRequest(server, `/api/oauth/authorize?${alias}`);
+		assert.equal(parseResponse(ambiguous.body).actionerror, 'Please supply only one of challstr and challenge.');
+		alias.delete('challstr');
+		alias.delete('challenge');
+		const missing = await httpRequest(server, `/api/oauth/authorize?${alias}`);
+		assert.equal(parseResponse(missing.body).actionerror, 'No challstr provided.');
+		alias.set('challstr', 'barechallenge');
+		const bare = await httpRequest(server, `/api/oauth/authorize?${alias}`);
+		assert.match(parseResponse(bare.body).actionerror, /full challstr.*key ID/);
+		alias.set('challstr', '999999|oauthchallenge');
+		const unknownKey = await httpRequest(server, `/api/oauth/authorize?${alias}`);
+		assert.equal(parseResponse(unknownKey.body).actionerror, 'Unknown key ID');
+		assert.equal(unknownKey.headers.location, undefined);
+		alias.set('challstr', packedChallenge);
+		alias.set('token', 'existing-token');
+		const legacy = await httpRequest(server, `/api/oauth/authorize?${alias}`);
+		const forwarded = new URL(legacy.headers.location!).searchParams;
+		assert.equal(forwarded.get('challenge'), packedChallenge);
+		assert.equal(forwarded.get('token'), 'existing-token');
 
 		for (const redirectUri of [
 			'not-a-url',
@@ -180,7 +197,7 @@ void suite('OAuth', () => {
 			const params = new URLSearchParams({
 				client_id: CLIENT_A,
 				redirect_uri: redirectUri,
-				challenge: 'oauthchallenge',
+				challenge: packedChallenge,
 			});
 			const response = await httpRequest(server, `/api/oauth/authorize?${params}`);
 			assert.equal(response.statusCode, 200);
@@ -214,6 +231,13 @@ void suite('OAuth', () => {
 			);
 			assert.equal(response.headers['access-control-allow-origin'], undefined);
 		}
+
+		const switched = await httpRequest(server, '/api/oauth/api/authorize', {
+			method: 'POST', headers: { cookie: sessionCookie, origin: serverOrigin },
+			body: new URLSearchParams({ client_id: CLIENT_A, userid: 'otheraccount' }).toString(),
+		});
+		assert.equal(parseResponse(switched.body).actionerror, 'Your login changed. Reload this page to continue.');
+		assert.equal((await tables.oauthTokens.selectAll()``).length, 0);
 
 		const authorized = await httpRequest(server, '/api/oauth/api/authorize', {
 			method: 'POST',
@@ -278,7 +302,6 @@ void suite('OAuth', () => {
 			const path = `/api/oauth/api/${action}?${new URLSearchParams({
 				client_id: CLIENT_A,
 				token: 'missing',
-				...(action === 'getassertion' ? { challenge: 'oauthchallenge' } : {}),
 			})}`;
 			const allowed = await httpRequest(server, path, { headers: { origin: CLIENT_ORIGIN } });
 			assert.deepEqual(parseResponse(allowed.body), { success: false });
@@ -308,18 +331,26 @@ void suite('OAuth', () => {
 			id: token,
 			time: Date.now(),
 		});
+		const missingChallenge = await server.request('oauth/api/getassertion', { client_id: CLIENT_A, token });
+		assert.equal(missingChallenge.result.actionerror, 'No challstr provided.');
+		for (const challenge of ['barechallenge', '|oauthchallenge', 'abc|oauthchallenge']) {
+			const bare = await server.request('oauth/api/getassertion', {
+				client_id: CLIENT_A, token, challenge, challengekeyid: String(Config.challengekeyid),
+			});
+			assert.match(bare.result.actionerror, /full challstr.*key ID/);
+		}
 		const valid = await server.request('oauth/api/getassertion', {
 			client_id: CLIENT_A,
 			token,
-			challenge: 'oauthchallenge',
+			challenge: packedChallenge, challengekeyid: '0', gameOrigin: 'https://side-game.psim.us',
 		});
 		assert.equal(typeof valid.result, 'string');
-		assert.match(valid.result, /^oauthchallenge,oauthfixture,/);
+		assert.match(valid.result, /^oauthchallenge,oauthfixture,\d+,\d+,side-game\.psim\.us;/);
 
 		const mismatched = await server.request('oauth/api/getassertion', {
 			client_id: CLIENT_B,
 			token,
-			challenge: 'oauthchallenge',
+			challenge: packedChallenge,
 		});
 		assert.deepEqual(mismatched.result, { success: false });
 		assert(await tables.oauthTokens.get(token));
@@ -336,7 +367,7 @@ void suite('OAuth', () => {
 		const graceResult = await server.request('oauth/api/getassertion', {
 			client_id: CLIENT_A,
 			token: graceToken,
-			challenge: 'oauthchallenge',
+			challenge: packedChallenge,
 		});
 		assert.deepEqual(graceResult.result, { success: false });
 		assert(await tables.oauthTokens.get(graceToken));
@@ -351,7 +382,7 @@ void suite('OAuth', () => {
 		const oldResult = await server.request('oauth/api/getassertion', {
 			client_id: CLIENT_A,
 			token: oldToken,
-			challenge: 'oauthchallenge',
+			challenge: packedChallenge,
 		});
 		assert.deepEqual(oldResult.result, { success: false });
 		assert.equal(await tables.oauthTokens.get(oldToken), undefined);

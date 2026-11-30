@@ -1,0 +1,25 @@
+---
+import DarkMode from './DarkMode.astro';
+
+const title = Astro.props.title ?? Astro.props.frontmatter?.title;
+---
+<!doctype html>
+<html>
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width" />
+	<title>{title} - Pokémon Showdown!</title>
+	<DarkMode />
+	<style src="/style/global.css"></style>
+	<slot name="head" />
+</head>
+<body>
+	<main class="section">
+		<img
+			srcset="/images/pokemonshowdownbeta.png 1x, /images/pokemonshowdownbeta@2x.png 2x"
+			src="/images/pokemonshowdownbeta.png" width="146" height="44" alt="Pokémon Showdown!"
+		/>
+		<slot />
+	</main>
+</body>
+</html>

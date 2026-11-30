@@ -17,7 +17,7 @@ Functionality documentation
 
 The root URL for these APIs is `https://play.pokemonshowdown.com/`.
 
-`/api/oauth/authorize` - Serves the page for a logged-in user to authorize your application. You must provide `client_id`, `redirect_uri`, and `challenge` in the query string. After authorization, the page redirects to `redirect_uri` with `assertion`, `token`, and `user` in the query string. Existing query parameters on `redirect_uri` are preserved.
+`/api/oauth/authorize` - Opens a page for a user to sign in and authorize your application. You must provide `client_id`, `redirect_uri`, and `challenge` in the query string. After authorization, the page redirects to `redirect_uri` with `assertion`, `token`, and `user` in the query string. Existing query parameters on `redirect_uri` are preserved.
 
 The assertion can be used for immediate login. The token is like a session cookie: stored so only the application on the user's device can access it. It remains usable for `/getassertion` for 14 days.
 

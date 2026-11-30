@@ -149,6 +149,7 @@ RequestHeader unset X-Forwarded-Host env=ASTRALHP_PROXY
 RequestHeader set X-Forwarded-Proto "expr=%{REQUEST_SCHEME}" env=ASTRALHP_PROXY
 
 # Proxy dynamic AstralHP routes
+RewriteRule "^login/?$" "http://127.0.0.1:4321%{REQUEST_URI}" [E=ASTRALHP_PROXY:1,P,END,NE,NS]
 RewriteRule "^news/?$" "http://127.0.0.1:4321%{REQUEST_URI}" [E=ASTRALHP_PROXY:1,P,END,NE,NS]
 RewriteRule "^news\.json/?$" "http://127.0.0.1:4321%{REQUEST_URI}" [E=ASTRALHP_PROXY:1,P,END,NE,NS]
 RewriteRule "^news/[^/]+?/?$" "http://127.0.0.1:4321%{REQUEST_URI}" [E=ASTRALHP_PROXY:1,P,END,NE,NS]

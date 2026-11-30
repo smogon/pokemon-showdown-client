@@ -1,0 +1,82 @@
+---
+import { Config } from '../api/src/config-loader.ts';
+import { OAuth } from '../api/src/oauth.ts';
+import { User } from '../api/src/user.ts';
+import { parseGameOrigin, toID } from '../api/src/utils.ts';
+import SiteLayout from '../includes/Layout.astro';
+import PopupLayout from '../includes/PopupLayout.astro';
+
+export const prerender = false;
+
+const name = Astro.url.searchParams.get('name')?.trim() || '';
+const nameError = name && User.nameError(name);
+const origin = Astro.url.searchParams.get('origin');
+const popupRequestId = Astro.url.searchParams.get('popup');
+const popup = popupRequestId !== null;
+if (popupRequestId && !origin) return new Response('Invalid game login request.', { status: 400 });
+if (popupRequestId && nameError) return new Response(nameError, { status: 400 });
+let site = '';
+if (origin) {
+	const url = parseGameOrigin(origin, !!popupRequestId);
+	if (!url) return new Response('Invalid game login request.', { status: 400 });
+	site = url.host;
+}
+let oauth;
+if (Astro.url.searchParams.has('client_id') || Astro.url.searchParams.has('redirect_uri')) {
+	if (popup || origin !== null) return new Response('Invalid OAuth login request.', { status: 400 });
+	try {
+		oauth = await OAuth.getAuthorizationRequest(Object.fromEntries(Astro.url.searchParams));
+	} catch (error: any) {
+		if (error?.name !== 'ActionError') throw error;
+		return new Response(error.message, { status: 400 });
+	}
+	site = oauth.title;
+}
+const user = nameError ? null : await User.fromSid(Astro.cookies.get('sid')?.value);
+const signedIn = user && (!name || (!origin && !popup) || user.id === toID(name)) ? user : null;
+const method = name && !nameError && !signedIn ? await User.getLoginMethod(name) : null;
+let message = '';
+if (nameError) {
+	message = nameError;
+} else if (Astro.url.searchParams.get('failed') === 'google') {
+	message = 'Could not log in with that Google account. Please try again.';
+} else if (method === 'unavailable') {
+	message = 'This username is no longer available.';
+} else if (method === 'google' && !Config.gapi_clientid) {
+	message = 'Google sign-in is unavailable right now.';
+} else if (!popupRequestId && !signedIn && name && !method) {
+	message = 'This username is not registered.';
+} else if (!signedIn && Astro.url.searchParams.has('submitted')) {
+	message = 'Could not confirm your login. Check that cookies are enabled.';
+}
+const guest = popupRequestId && name && !signedIn && !method && !message;
+const state = {
+	name, signedIn: signedIn?.name || '', message,
+	method: method === 'password' || (method === 'google' && Config.gapi_clientid) ? method : guest ? 'guest' : null,
+};
+
+if (signedIn && origin && !popup) {
+	return new Response(null, {
+		status: 303,
+		headers: { Location: origin, 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' },
+	});
+}
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+if (popup || oauth) Astro.response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+
+const props = { ...state, oauth, origin, popupRequestId, googleClientId: Config.gapi_clientid };
+const Layout = popup || oauth ? PopupLayout : SiteLayout;
+---
+<Layout title="Log in">
+	<link slot="head" rel="stylesheet" href="https://play.pokemonshowdown.com/style/battle-log.css?v0.1" />
+	<h1>{site ? 'Log in to continue to ' + site : 'Log in'}</h1>
+	{popup && <p id="popup-status" role="status">{popupRequestId ? 'Connecting to the game…' : ''}</p>}
+	<div id="login-content" data-props={JSON.stringify(props)}></div>
+	<noscript>Please enable JavaScript to log in.</noscript>
+	<script is:inline nomodule src="//play.pokemonshowdown.com/js/lib/ps-polyfill.js"></script>
+	<script is:inline src="//play.pokemonshowdown.com/js/lib/preact.min.js"></script>
+	<script es3 src="/js/net.ts"></script>
+	<script es3 src="/js/login.tsx"></script>
+</Layout>

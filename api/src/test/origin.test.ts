@@ -4,7 +4,6 @@ import { Socket } from 'node:net';
 import { TLSSocket } from 'node:tls';
 import { test } from 'node:test';
 
-import { OAuth } from '../oauth.ts';
 import { ActionContext } from '../server.ts';
 
 function sameOrigin(headers: IncomingHttpHeaders, tls = false, remoteAddress = '192.0.2.1') {
@@ -14,7 +13,7 @@ function sameOrigin(headers: IncomingHttpHeaders, tls = false, remoteAddress = '
 	request.headers = headers;
 	const context = new ActionContext(request, new ServerResponse(request), { act: '' });
 	try {
-		return OAuth.isSameOriginRequest(context);
+		return context.isSameOriginRequest();
 	} finally {
 		socket.destroy();
 	}
