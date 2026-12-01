@@ -1,0 +1,24 @@
+---
+import BaseLayout from "./BaseLayout.astro";
+
+const title = Astro.props.title ?? Astro.props.frontmatter?.title;
+---
+<BaseLayout title={title}>
+	<Fragment slot="head">
+		<!-- Global site tag (gtag.js) - Google Analytics -->
+		<script async src="https://www.googletagmanager.com/gtag/js?id=UA-26211653-1"></script>
+		<script is:inline>
+		  window.dataLayer = window.dataLayer || [];
+		  function gtag(){dataLayer.push(arguments);}
+		  gtag('js', new Date());
+
+		  gtag('config', 'UA-26211653-1');
+		</script>
+		<!-- End Google Analytics -->
+		<slot name="head" />
+	</Fragment>
+
+	<section class="section">
+		<slot />
+	</section>
+</BaseLayout>

@@ -243,6 +243,25 @@ li::marker {
 	display: inline-block;
 	line-height: 12px;
 }
+.mini-header-split {
+	display: flex;
+}
+.mini-header-room {
+	flex: none;
+	box-sizing: border-box;
+	padding: 0 5px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.mini-header-room + .mini-header-room {
+	flex: 1;
+	border-left: 1px solid;
+	border-color: inherit;
+}
+.mini-header-split .mini-header-right {
+	position: static;
+	flex: none;
+}
 .tablist .roomtab-battle i.text {
 	display: block;
 	border: 0;
@@ -767,6 +786,10 @@ p.or:after {
 .mainmenu-left {
 	padding: 25px 0 51px 0;
 	width: 300px;
+}
+.mainmenu-logo {
+	display: block;
+	margin: 0 auto 8px;
 }
 .mainmenu-right {
 	position: absolute;
@@ -2332,10 +2355,14 @@ pre.textbox.textbox-empty[placeholder]:before {
 	padding: 0 5px;
 	height: auto;
 }
-.team:focus {
+.team:focus, .teamlist li.keyboard-focus .team {
 	outline: 0 none;
 	border: 1px solid #004488;
 	box-shadow: inset 0px 1px 2px #D2D2D2, 0px 0px 5px #2266AA;
+}
+.dark a.team:focus, .dark button.team:focus, .dark .teamlist li.keyboard-focus .team {
+	border-color: #88CCFF;
+	box-shadow: inset 0px 1px 2px #D2D2D2, 0px 0px 5px #88CCFF;
 }
 .select.teamselect {
 	height: 49px;

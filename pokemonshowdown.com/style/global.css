@@ -1,4 +1,37 @@
 /*********************************************************
+ * Links
+ *********************************************************/
+
+a:where([href]) {
+	color: #294CA4;
+	text-decoration-line: underline;
+	text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+	text-underline-offset: 0.12em;
+}
+a:where([href]:hover) {
+	color: #608EDE;
+	text-decoration-color: currentColor;
+}
+a:where(:visited) {
+	color: #7D1769;
+}
+a:where(:visited:hover) {
+	color: #AC4998;
+}
+:where(.dark) a:where([href]) {
+	color: #87AAE9;
+}
+:where(.dark) a:where([href]:hover) {
+	color: #CCDDFF;
+}
+:where(.dark) a:where(:visited) {
+	color: #A884E8;
+}
+:where(.dark) a:where(:visited:hover) {
+	color: #C2A4F6;
+}
+
+/*********************************************************
  * Layout
  *********************************************************/
 
@@ -16,8 +49,15 @@ html {
 	font-family: Verdana,Helvetica,sans-serif;
 	font-size: 11pt;
 }
+.dark {
+	color-scheme: dark;
+}
 .body {
 	background: transparent url(/images/bg-horizon-fade@2x.jpg) no-repeat bottom right;
+	background-image: image-set(
+		url(/images/bg-horizon-fade.webp) type("image/webp"),
+		url(/images/bg-horizon-fade@2x.jpg) type("image/jpeg")
+	);
 	background-size: 100% auto;
 	padding-bottom: 30vw;
 }
@@ -30,6 +70,9 @@ header {
 	background: linear-gradient(to bottom, rgba(255, 255, 255, .3), transparent);
 	text-align: center;
 	height: 60px;
+}
+.dark header {
+	background: linear-gradient(to bottom, rgba(120, 90, 150, .4), transparent);
 }
 .nav-wrapper {
 	width: 700px;
@@ -79,8 +122,7 @@ header {
 	background: linear-gradient(to bottom, #273661, #4c63a3);
 	box-shadow: 0.5px 1px 2px rgba(255, 255, 255, 0.45), inset 0.5px 1px -1px rgba(255, 255, 255, 0.5);
 }
-.nav a.cur, .nav a.cur:hover, .nav a.cur:active,
-.dark .nav a.cur, .dark .nav a.cur:hover, .dark .nav a.cur:active {
+.nav a[aria-current], .dark .nav a[aria-current] {
 	color: #CCCCCC;
 	background: rgba(79, 109, 148, 0.7);
 	box-shadow: 0.5px 1px 2px rgba(255, 255, 255, 0.45);
@@ -185,7 +227,7 @@ footer a {
 footer a:hover {
 	color: #6688AA;
 }
-footer a.cur, footer a.cur:hover {
+footer a[aria-current] {
 	color: #888888;
 	font-weight: bold;
 	text-decoration: none;
@@ -223,7 +265,7 @@ h1 {
 }
 .dark .section {
 	border-color: rgba(255, 255, 255, .2);
-	background: rgba(0, 0, 0, .5);
+	background: rgba(0, 0, 0, .7);
 	color: #DDD;
 }
 
@@ -257,11 +299,30 @@ h1 {
 	color: #224466;
 	text-decoration: none;
 }
+.dark .blocklink {
+	text-shadow: none;
+	border-color: #526c87;
+	background: rgba(30, 40, 50, .5);
+	color: #7799BB;
+}
+.dark .blocklink:hover {
+	border-color: #AACCEE;
+	background: rgb(30, 40, 50);
+	color: #AACCEE;
+}
+.dark .blocklink:active {
+	background: rgb(40, 52, 63);
+}
 code {
 	border: 1px solid #C0C0C0;
 	background: #EEEEEE;
 	color: black;
 	padding: 0 2px;
+}
+.dark code {
+	border-color: #555;
+	background: #333;
+	color: #DDD;
 }
 
 .button {

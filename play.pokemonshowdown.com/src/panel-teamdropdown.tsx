@@ -148,6 +148,7 @@ export class PSTeambuilder {
 
 export function TeamBox(props: {
 	team: Team | null,
+	id?: string,
 	noLink?: boolean,
 	button?: boolean,
 	onClick?: () => void,
@@ -178,17 +179,17 @@ export function TeamBox(props: {
 	}
 	const className = `team${team?.isBox ? ' pc-box' : ''}`;
 	if (props.button) {
-		return <button class={className} value={team ? team.key : ''}>
+		return <button id={props.id} class={className} value={team ? team.key : ''}>
 			{contents}
 		</button>;
 	}
 	if (props.noLink) {
-		return <div class={className}>
+		return <div id={props.id} class={className}>
 			{contents}
 		</div>;
 	}
 	return <a
-		href={`team-${team ? team.key : ''}`} class={className} draggable
+		id={props.id} href={`team-${team ? team.key : ''}`} class={className} draggable
 		onDragStart={PSTeambuilder.dragStart} onClick={props.onClick}
 	>
 		{contents}
@@ -529,7 +530,8 @@ class FormatDropdownPanel extends PSRoomPanel {
 						if (selectType === 'search' && format.searchShow === false) return null;
 						if (selectType === 'teambuilder' && !format.isTeambuilderFormat) return null;
 						return <li><button value={format.name} class={`option${curFormat === format.id ? ' cur' : ''}`}>
-							{format.name.replace('[Gen 8 ', '[').replace('[Gen 9] ', '').replace('[Gen 7 ', '[')}
+							{format.name.startsWith('[Gen 9] National Dex') ? format.name :
+							format.name.replace('[Gen 8 ', '[').replace('[Gen 9] ', '').replace('[Gen 7 ', '[')}
 							{format.section === 'No Format' && <em> {TL`(uncategorized)`}</em>}
 							<i class="star fa fa-star cur" data-cmd={`/unstar ${format.id}`}></i>
 						</button></li>;
@@ -542,7 +544,8 @@ class FormatDropdownPanel extends PSRoomPanel {
 							value={format.name}
 							class={`option${curFormat === format.id ? ' cur' : ''}`}
 						>
-							{format.name.replace('[Gen 8 ', '[').replace('[Gen 9] ', '').replace('[Gen 7 ', '[')}
+							{format.name.startsWith('[Gen 9] National Dex') ? format.name :
+							format.name.replace('[Gen 8 ', '[').replace('[Gen 9] ', '').replace('[Gen 7 ', '[')}
 							{format.section === 'No Format' && <em> {TL`(uncategorized)`}</em>}
 							<i class="star fa fa-star-o" data-cmd={`/star ${format.id}`}></i>
 						</button></li>)}</ul>;
