@@ -1658,7 +1658,7 @@ export class BattleTooltips {
 	getSpeedRange(pokemon: Pokemon): { min: number, ev0: number, ev252: number, max: number } {
 		const tr = Math.trunc || Math.floor;
 		const species = pokemon.getSpecies();
-		const enforceRange = (spe: number): number => Math.min(Math.max(spe, 0), 255);
+		const enforceRange = (spe: number): number => Math.min(Math.max(spe, 1), 255);
 		let rules = this.battle.rules;
 		let baseSpe = species.baseStats.spe;
 		if (rules['Scalemons Mod']) {
