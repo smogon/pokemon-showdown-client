@@ -389,7 +389,9 @@ export class PSView extends preact.Component {
 	/** mode where the tabbar is scrolled rather than always being there */
 	static narrowMode = false;
 	static cssScrollSnap = false;
-	static useContentEditable = !this.isIOS && !this.isAndroid;
+	static useContentEditable() {
+		return PS.prefs.formattextboxes ?? (!this.isIOS && !this.isAndroid);
+	}
 	static verticalHeaderWidth = VERTICAL_HEADER_WIDTH;
 	static scrollFrame: HTMLDivElement | null = null;
 	static scrollListeners: (() => void)[] = [];

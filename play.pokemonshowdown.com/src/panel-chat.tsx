@@ -938,7 +938,7 @@ export class ChatTextEntry extends preact.Component<{
 	room: ChatRoom, onMessage: (msg: string, elem: HTMLElement) => void, onKey: (e: KeyboardEvent) => boolean,
 	left?: number, tinyLayout?: boolean,
 }> {
-	subscription: PSSubscription | null = null;
+	subscriptions: PSSubscription[] = [];
 	textbox: HTMLTextAreaElement | null = null;
 	miniedit: MiniEdit | null = null;
 	history: string[] = [];
@@ -952,33 +952,51 @@ export class ChatTextEntry extends preact.Component<{
 		cursor: string,
 	} | null = null;
 	override componentDidMount() {
-		this.subscription = PS.user.subscribe(() => {
-			this.forceUpdate();
-		});
-		const textbox = this.base!.querySelector<HTMLElement>('textarea[name=message], pre, input[name=url]')!;
-		if (textbox.tagName === 'TEXTAREA' || textbox.tagName === 'INPUT') {
-			// hack to support replays with no textbox. hopefully doesn't crash
-			this.textbox = textbox as HTMLTextAreaElement;
-		} else {
-			this.miniedit = new MiniEdit(textbox, {
-				setContent: text => {
-					textbox.innerHTML = formatText(text, false, false, true) + '\n';
-					textbox.classList?.toggle('textbox-empty', !text);
-				},
-				onKeyDown: this.onKeyDown,
-			});
-		}
+		this.subscriptions.push(PS.user.subscribe(() => this.forceUpdate()));
+		this.subscriptions.push(PS.prefs.subscribe(key => {
+			if (!key || key === 'formattextboxes') this.forceUpdate();
+		}));
+		this.bindTextbox();
 		if (this.props.room.args?.initialSlash) {
 			this.props.room.args.initialSlash = false;
 			this.setValue('/', 1);
 		}
 		(this.props.room as any).__textentry = this;
 	}
-	override componentWillUnmount() {
-		if (this.subscription) {
-			this.subscription.unsubscribe();
-			this.subscription = null;
+	bindTextbox() {
+		const textbox = this.base!.querySelector<HTMLElement>('textarea[name=message], pre, input[name=url]')!;
+		if (textbox === (this.miniedit?.element || this.textbox)) return;
+		const draft = this.miniedit || this.textbox?.name === 'message' ? this.getValue() : '';
+		this.miniedit?.destroy();
+		this.miniedit = null;
+		this.textbox = null;
+		if (textbox.tagName === 'TEXTAREA' || textbox.tagName === 'INPUT') {
+			// hack to support replays with no textbox. hopefully doesn't crash
+			this.textbox = textbox as HTMLTextAreaElement;
+			if (draft && this.textbox.name === 'message') {
+				this.textbox.value = draft;
+				this.textbox.dispatchEvent(new Event('input')); // resize to fit the draft
+			}
+		} else {
+			const formatted = document.createElement('div');
+			this.miniedit = new MiniEdit(textbox, {
+				setContent: text => {
+					textbox.classList?.toggle('textbox-empty', !text);
+					// Compare the browser's serialization on both sides (e.g. &apos; becomes ').
+					formatted.innerHTML = formatText(text, false, false, true) + '\n';
+					if (textbox.innerHTML === formatted.innerHTML) return false;
+					textbox.innerHTML = formatted.innerHTML;
+				},
+				onKeyDown: this.onKeyDown,
+			});
+			if (draft) this.miniedit.setValue(draft, null);
 		}
+	}
+	override componentDidUpdate() {
+		this.bindTextbox();
+	}
+	override componentWillUnmount() {
+		for (const sub of this.subscriptions) sub.unsubscribe();
 		this.miniedit?.destroy();
 	}
 	focusIfNoSelection = (e: Event) => {
@@ -1290,7 +1308,6 @@ export class ChatTextEntry extends preact.Component<{
 	}
 	override render() {
 		const { room } = this.props;
-		const OLD_TEXTBOX = !PSView.useContentEditable && !this.miniedit;
 		if (room.connectMode === null && room.id.startsWith('battle-')) {
 			return <div
 				class="chat-log-add hasuserlist" onClick={this.focusIfNoSelection} style={{ left: this.props.left || 0 }}
@@ -1304,7 +1321,7 @@ export class ChatTextEntry extends preact.Component<{
 		>
 			<form class={`chatbox${this.props.tinyLayout ? ' nolabel' : ''}`} style={canTalk ? {} : { display: 'none' }}>
 				<label style={`color:${BattleLog.usernameColor(PS.user.userid)}`}>{PS.user.name}:</label>
-				{OLD_TEXTBOX ? <PSTextarea
+				{!PSView.useContentEditable() ? <PSTextarea
 					name="message"
 					class={connected && canTalk ? 'autofocus' : 'disabled'} minHeight="16px"
 					placeholder={PSView.focusPreview(room)} onKeyDown={this.onKeyDown}

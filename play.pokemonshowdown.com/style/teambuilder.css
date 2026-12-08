@@ -306,6 +306,21 @@
 	/* Firefox doesn't support transform, padding-top, margin-top, _or_ top... */
 	line-height: 60px;
 }
+pre.teamtextbox.empty[placeholder]::before {
+	content: attr(placeholder);
+	position: absolute;
+	color: GrayText;
+	line-height: 60px;
+	pointer-events: none;
+}
+pre.teamtextbox {
+	margin: 0;
+	white-space: pre-wrap;
+	overflow-wrap: break-word;
+}
+.teamtextbox[aria-readonly="true"] ~ .teamoverlays {
+	pointer-events: none;
+}
 .teaminnertextbox {
 	width: 320px;
 	height: 18px;

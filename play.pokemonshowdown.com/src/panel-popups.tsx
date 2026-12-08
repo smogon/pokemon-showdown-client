@@ -708,6 +708,7 @@ class OptionsPanel extends PSRoomPanel {
 		case 'noselfhighlight':
 		case 'leavePopupRoom':
 		case 'inchatpm':
+		case 'formattextboxes':
 			PS.prefs.set(setting, value);
 			break;
 		}
@@ -890,6 +891,11 @@ class OptionsPanel extends PSRoomPanel {
 					{TL.label(TL`Chat preferences`)}
 					<button class="button" data-href="chatformatting">{TL`[Text formatting...]`}</button>
 				</label>
+			</p>
+			<p>
+				<label class="checkbox"><input
+					name="formattextboxes" checked={PSView.useContentEditable()} type="checkbox" onChange={this.handleOnChange}
+				/> <abbr>{TL`Show formatting in text boxes (Might be buggy on phones)`}</abbr></label>
 			</p>
 			<hr />
 			{PS.user.named ? <p class="buttonbar" style="text-align: right">

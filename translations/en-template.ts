@@ -200,6 +200,7 @@ export const translations: TranslationCatalog = {
 	"Chat preferences": null,
 	"[Change background]": null,
 	"[Text formatting...]": null,
+	"Show formatting in text boxes (Might be buggy on phones)": null,
 	"[Set as background]": null,
 	"[Random]": null,
 	"Volume": null,

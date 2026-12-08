@@ -9,12 +9,14 @@
 import preact from "../js/lib/preact";
 import { type Team, Config, PS } from "./client-main";
 import { Dex, type ModdedDex, toID, type ID, PSUtils, TL } from "./battle-dex";
+import { MiniEdit } from "./miniedit";
+import { BattleLog } from "./battle-log";
 import { Teams } from './battle-teams';
 import { DexSearch, type SearchRow, type SearchType } from "./battle-dex-search";
 import { PSSearchResults } from "./battle-searchresults";
 import { BattleNatures, type StatName } from "./battle-dex-data";
 import { BattleStatGuesser, BattleStatOptimizer, BattleTooltips } from "./battle-tooltips";
-import { PSModel } from "./client-core";
+import { PSModel, type PSSubscription } from "./client-core";
 import { Net, PSLoginServer } from "./client-connection";
 import { PSIcon, PSView } from "./panels";
 
@@ -1146,8 +1148,10 @@ class TeamTextbox extends preact.Component<{
 		bottomY: number,
 		index: number,
 	}[] = [];
-	textbox: HTMLTextAreaElement = null!;
-	heightTester: HTMLTextAreaElement = null!;
+	textbox: HTMLElement = null!;
+	miniedit: MiniEdit | null = null;
+	prefsSubscription?: PSSubscription;
+	heightTester: HTMLElement = null!;
 	/** we changed the set but are delaying updates until the selection form is closed */
 	setDirty = false;
 	selection: {
@@ -1166,11 +1170,60 @@ class TeamTextbox extends preact.Component<{
 		/** if you edit, you'll change the range end, so it needs to be updated with this in mind */
 		rangeEndChar: string,
 	} | null = null;
+	useMiniEdit() {
+		if (this.props.editor.readonly) return window.PS?.prefs.formattextboxes !== false;
+		return 'contentEditable' in document.documentElement && (!window.PS || PSView.useContentEditable());
+	}
+	getValue() {
+		return this.miniedit ? this.miniedit.getValue() : (this.textbox as HTMLTextAreaElement).value;
+	}
+	getTextSelection() {
+		if (this.miniedit) return this.miniedit.getSelection() || this.miniedit.lastSelection || { start: 0, end: 0 };
+		const textbox = this.textbox as HTMLTextAreaElement;
+		return { start: textbox.selectionStart, end: textbox.selectionEnd };
+	}
+	setTextSelection(start: number, end: number) {
+		if (this.miniedit) this.miniedit.setSelection({ start, end });
+		else (this.textbox as HTMLTextAreaElement).setSelectionRange(start, end);
+	}
+	static speciesRange(line: string): [number, number] {
+		const header = line.split('@', 1)[0];
+		const name = header.trim().replace(/ \([MF]\)$/i, '');
+		const start = header.indexOf(name);
+		const end = start + name.length;
+		const paren = name.lastIndexOf(' (');
+		if (paren >= 0 && name.endsWith(')')) return [start + paren + 2, end - 1];
+		return [start, end];
+	}
+	static formatExportable(text: string) {
+		let firstLine = true;
+		return text.split('\n').map(line => {
+			const trimmed = line.trim();
+			if (!trimmed || trimmed === '---') {
+				firstLine = true;
+			} else if (firstLine && !trimmed.startsWith('===')) {
+				firstLine = false;
+				const [start, end] = TeamTextbox.speciesRange(line);
+				return BattleLog.escapeHTML(line.slice(0, start)) +
+					'<strong>' + BattleLog.escapeHTML(line.slice(start, end)) + '</strong>' +
+					BattleLog.escapeHTML(line.slice(end));
+			} else {
+				const label = /^(\s*)([A-Za-z][A-Za-z ]*:)/.exec(line);
+				if (label) {
+					return label[1] + '<span class="gray">' + label[2] + '</span>' +
+						BattleLog.escapeHTML(line.slice(label[0].length));
+				}
+			}
+			return BattleLog.escapeHTML(line);
+		}).join('\n') + '\n';
+	}
 	getYAt(index: number, fullLine?: boolean) {
 		if (index < 0) return 10;
 		if (index === 0) return 31;
-		const newValue = this.textbox.value.slice(0, index);
-		this.heightTester.value = fullLine && !newValue.endsWith('\n') ? newValue + '\n' : newValue;
+		const newValue = this.getValue().slice(0, index);
+		const prefix = fullLine && !newValue.endsWith('\n') ? newValue + '\n' : newValue;
+		if (this.miniedit) this.heightTester.innerHTML = TeamTextbox.formatExportable(prefix);
+		else (this.heightTester as HTMLTextAreaElement).value = prefix;
 		return this.heightTester.scrollHeight;
 	}
 	input = () => {
@@ -1194,21 +1247,23 @@ class TeamTextbox extends preact.Component<{
 		if (this.selection) {
 			// this shouldn't actually update anything, so the reference comparison is enough
 			if (this.selection.lineRange === oldRange) return !!this.innerFocus;
-			if (this.textbox.selectionStart === this.textbox.selectionEnd) {
+			const { start, end } = this.getTextSelection();
+			if (start === end) {
 				const range = this.getSelectionTypeRange();
-				if (range) this.textbox.setSelectionRange(range[0], range[1]);
+				if (range) this.setTextSelection(range[0], range[1]);
 			}
 		}
 		return !!this.innerFocus;
 	}
 	keyDown = (ev: KeyboardEvent) => {
+		if (ev.isComposing) return;
 		const editor = this.editor;
 		switch (ev.keyCode) {
 		case 27: // escape
 		case 8: // backspace
 			if (this.innerFocus) {
-				const atStart = (this.innerFocus.range[0] === this.textbox.selectionStart &&
-					this.innerFocus.range[0] === this.textbox.selectionEnd);
+				const { start, end } = this.getTextSelection();
+				const atStart = start === end && start === this.innerFocus.range[0];
 				if (ev.keyCode === 27 || atStart) {
 					if (editor.search.removeFilter()) {
 						editor.setSearchValue(this.getInnerFocusValue());
@@ -1240,11 +1295,11 @@ class TeamTextbox extends preact.Component<{
 			if (ev.keyCode === 13 && ev.shiftKey) return;
 			if (ev.altKey || ev.metaKey) return;
 			if (!this.innerFocus) {
+				const value = this.getValue();
 				if (this.maybeReplaceLine()) {
 					// do nothing else
 				} else if (
-					this.textbox.selectionStart === this.textbox.value.length &&
-					(this.textbox.value.endsWith('\n\n') || !this.textbox.value)
+					this.getTextSelection().start === value.length && (value.endsWith('\n\n') || !value)
 				) {
 					this.addPokemon();
 				} else if (!this.openInnerFocus()) {
@@ -1277,10 +1332,11 @@ class TeamTextbox extends preact.Component<{
 		}
 	};
 	maybeReplaceLine = () => {
-		if (this.textbox.selectionStart !== this.textbox.selectionEnd) return;
-		const current = this.textbox.selectionEnd;
-		const lineStart = this.textbox.value.lastIndexOf('\n', current) + 1;
-		const value = this.textbox.value.slice(lineStart, current);
+		const { start, end } = this.getTextSelection();
+		if (start !== end) return;
+		const text = this.getValue();
+		const lineStart = text.lastIndexOf('\n', end) + 1;
+		const value = text.slice(lineStart, end);
 
 		const pokepaste = /^https?:\/\/pokepast.es\/([a-z0-9]+)(?:\/.*)?$/.exec(value)?.[1];
 		if (pokepaste) {
@@ -1290,7 +1346,7 @@ class TeamTextbox extends preact.Component<{
 				const pasteTxt = paste.paste.replace(/\r\n/g, '\n');
 				if (this.textbox) {
 					// make sure it's still there:
-					const valueIndex = this.textbox.value.indexOf(value);
+					const valueIndex = this.getValue().indexOf(value);
 					this.replace(paste.paste.replace(/\r\n/g, '\n'), valueIndex, valueIndex + value.length);
 				} else {
 					this.editor.import(pasteTxt);
@@ -1322,7 +1378,7 @@ class TeamTextbox extends preact.Component<{
 				if (!json || !team) return;
 				if (this.textbox) {
 					// make sure it's still there:
-					const valueIndex = this.textbox.value.indexOf(value);
+					const valueIndex = this.getValue().indexOf(value);
 					const str = Teams.export(Teams.import(json.team));
 					this.replace(str.replace(/\r\n/g, '\n'), valueIndex, valueIndex + value.length);
 				} else {
@@ -1345,7 +1401,7 @@ class TeamTextbox extends preact.Component<{
 	};
 	getInnerFocusValue() {
 		if (!this.innerFocus) return '';
-		return this.textbox.value.slice(this.innerFocus.range[0], this.innerFocus.range[1]);
+		return this.getValue().slice(this.innerFocus.range[0], this.innerFocus.range[1]);
 	}
 	clearInnerFocus() {
 		if (this.innerFocus) {
@@ -1374,15 +1430,14 @@ class TeamTextbox extends preact.Component<{
 	};
 	updateText = (noTextChange?: boolean, autoSelect?: boolean | InnerFocusType) => {
 		const textbox = this.textbox;
-		let value = textbox.value;
-		let selectionStart = textbox.selectionStart || 0;
-		let selectionEnd = textbox.selectionEnd || 0;
+		let value = this.getValue();
+		let { start: selectionStart, end: selectionEnd } = this.getTextSelection();
 
 		if (this.innerFocus) {
 			if (!noTextChange) {
-				let lineEnd = this.textbox.value.indexOf('\n', this.innerFocus.range[0]);
-				if (lineEnd < 0) lineEnd = this.textbox.value.length;
-				const line = this.textbox.value.slice(this.innerFocus.range[0], lineEnd);
+				let lineEnd = value.indexOf('\n', this.innerFocus.range[0]);
+				if (lineEnd < 0) lineEnd = value.length;
+				const line = value.slice(this.innerFocus.range[0], lineEnd);
 				if (this.innerFocus.rangeEndChar) {
 					const index = line.indexOf(this.innerFocus.rangeEndChar);
 					if (index >= 0) lineEnd = this.innerFocus.range[0] + index;
@@ -1398,9 +1453,8 @@ class TeamTextbox extends preact.Component<{
 				return;
 			}
 			this.clearInnerFocus();
-			value = textbox.value;
-			selectionStart = textbox.selectionStart || 0;
-			selectionEnd = textbox.selectionEnd || 0;
+			value = this.getValue();
+			({ start: selectionStart, end: selectionEnd } = this.getTextSelection());
 		}
 
 		if (this.setDirty) {
@@ -1436,17 +1490,8 @@ class TeamTextbox extends preact.Component<{
 
 			if (setIndex === null) {
 				if (!noTextChange) {
-					const atIndex = line.indexOf('@');
-					let species = atIndex >= 0 ? line.slice(0, atIndex).trim() : line.trim();
-					if (species.endsWith(' (M)') || species.endsWith(' (F)')) {
-						species = species.slice(0, -4);
-					}
-					if (species.endsWith(')')) {
-						const parenIndex = species.lastIndexOf(' (');
-						if (parenIndex >= 0) {
-							species = species.slice(parenIndex + 2, -1);
-						}
-					}
+					const [start, end] = TeamTextbox.speciesRange(line);
+					const species = line.slice(start, end);
 					this.setInfo.push({
 						species,
 						bottomY: -1,
@@ -1531,8 +1576,9 @@ class TeamTextbox extends preact.Component<{
 			if (!range) return;
 			const { type, setIndex } = this.selection;
 
-			let rangeEndChar = this.textbox.value.charAt(range[1]);
-			if (rangeEndChar === ' ') rangeEndChar += this.textbox.value.charAt(range[1] + 1);
+			const text = this.getValue();
+			let rangeEndChar = text.charAt(range[1]);
+			if (rangeEndChar === ' ') rangeEndChar += text.charAt(range[1] + 1);
 			focus = {
 				offsetY: this.getYAt(range[0]),
 				setIndex,
@@ -1549,17 +1595,17 @@ class TeamTextbox extends preact.Component<{
 			return;
 		}
 
-		const value = this.textbox.value.slice(focus.range[0], focus.range[1]);
+		const value = this.getValue().slice(focus.range[0], focus.range[1]);
 		editor.setSearchType(focus.type, focus.setIndex, value, focus.typeIndex);
 		this.resetScroll();
-		this.textbox.setSelectionRange(focus.range[0], focus.range[1]);
+		this.setTextSelection(focus.range[0], focus.range[1]);
 		this.forceUpdate();
 	}
 	updateSearch() {
 		if (!this.innerFocus) return;
 		const { range } = this.innerFocus;
 		const editor = this.editor;
-		const value = this.textbox.value.slice(range[0], range[1]);
+		const value = this.getValue().slice(range[0], range[1]);
 
 		editor.setSearchValue(value);
 		this.resetScroll();
@@ -1580,7 +1626,7 @@ class TeamTextbox extends preact.Component<{
 		if (!selection?.lineRange) return null;
 
 		let [start, end] = selection.lineRange;
-		let lcLine = this.textbox.value.slice(start, end).toLowerCase();
+		let lcLine = this.getValue().slice(start, end).toLowerCase();
 		if (lcLine.endsWith('  ')) {
 			end -= 2;
 			lcLine = lcLine.slice(0, -2);
@@ -1588,32 +1634,8 @@ class TeamTextbox extends preact.Component<{
 
 		switch (selection.type) {
 		case 'pokemon': {
-			// let atIndex = lcLine.lastIndexOf('@');
-			// if (atIndex >= 0) {
-			// 	if (lcLine.charAt(atIndex - 1) === ' ') atIndex--;
-			// 	lcLine = lcLine.slice(0, atIndex);
-			// 	end = start + atIndex;
-			// }
-
-			if (lcLine.endsWith(' ')) {
-				lcLine = lcLine.slice(0, -1);
-				end--;
-			}
-
-			if (lcLine.endsWith(' (m)') || lcLine.endsWith(' (f)')) {
-				lcLine = lcLine.slice(0, -4);
-				end -= 4;
-			}
-
-			if (lcLine.endsWith(')')) {
-				const parenIndex = lcLine.lastIndexOf(' (');
-				if (parenIndex >= 0) {
-					start = start + parenIndex + 2;
-					end--;
-				}
-			}
-
-			return [start, end];
+			const [speciesStart, speciesEnd] = TeamTextbox.speciesRange(lcLine);
+			return [start + speciesStart, start + speciesEnd];
 		}
 		case 'item': {
 			// let atIndex = lcLine.lastIndexOf('@');
@@ -1682,10 +1704,11 @@ class TeamTextbox extends preact.Component<{
 			if (this.innerFocus?.setIndex === index) {
 				return this.innerFocus.range;
 			}
-			return [this.textbox.value.length, this.textbox.value.length];
+			const end = this.getValue().length;
+			return [end, end];
 		}
 		const start = this.setInfo[index].index;
-		const end = this.setInfo[index + 1].index;
+		const end = this.setInfo[index + 1]?.index ?? this.getValue().length;
 		return [start, end];
 	}
 	replaceSet(index: number) {
@@ -1695,8 +1718,9 @@ class TeamTextbox extends preact.Component<{
 
 		let newText = Teams.exportSet(editor.sets[index], editor.dex);
 		const [start, end] = this.getSetRange(index);
-		if (start && start === this.textbox.value.length && !this.textbox.value.endsWith('\n\n')) {
-			newText = (this.textbox.value.endsWith('\n') ? '\n' : '\n\n') + newText;
+		const value = this.getValue();
+		if (start && start === value.length && !value.endsWith('\n\n')) {
+			newText = (value.endsWith('\n') ? '\n' : '\n\n') + newText;
 		}
 		this.replaceNoFocus(newText, start, end, start + newText.length);
 		// we won't do a full update but we do need to update where the end is,
@@ -1713,38 +1737,73 @@ class TeamTextbox extends preact.Component<{
 			this.setDirty = true;
 		}
 	}
-	replace(text: string, start: number, end: number, selectionStart = start, selectionEnd = start + text.length) {
-		const textbox = this.textbox;
-		// const value = textbox.value;
-		// textbox.value = value.slice(0, start) + text + value.slice(end);
-		PSView.politeFocus(textbox);
-		textbox.setSelectionRange(start, end);
-		document.execCommand('insertText', false, text);
-		// textbox.setSelectionRange(selectionStart, selectionEnd);
-		this.save();
+	replace(text: string, start: number, end: number) {
+		PSView.politeFocus(this.textbox);
+		this.setTextSelection(start, end);
+		if (this.miniedit) {
+			this.miniedit.replaceSelection(text);
+		} else {
+			document.execCommand('insertText', false, text);
+			this.save();
+		}
 	}
 	replaceNoFocus(text: string, start: number, end: number, selectionStart = start, selectionEnd = start + text.length) {
-		const textbox = this.textbox;
-		const value = textbox.value;
-		textbox.value = value.slice(0, start) + text + value.slice(end);
-		textbox.setSelectionRange(selectionStart, selectionEnd);
+		const value = this.getValue();
+		const newValue = value.slice(0, start) + text + value.slice(end);
+		if (this.miniedit) {
+			const selection = { start: selectionStart, end: selectionEnd };
+			this.miniedit.setValue(newValue, document.activeElement === this.textbox ? selection : null);
+			this.miniedit.lastSelection = selection;
+		} else {
+			(this.textbox as HTMLTextAreaElement).value = newValue;
+			this.setTextSelection(selectionStart, selectionEnd);
+		}
 		this.save();
 	}
 	save() {
-		this.editor.import(this.textbox.value);
+		this.editor.import(this.getValue());
 		this.props.onChange?.();
 	}
-	override componentDidMount() {
-		this.textbox = this.base!.getElementsByClassName('teamtextbox')[0] as HTMLTextAreaElement;
-		this.heightTester = this.base!.getElementsByClassName('heighttester')[0] as HTMLTextAreaElement;
-
-		this.editor = this.props.editor;
-		const exportedTeam = this.editor.export(true);
-		this.textbox.value = exportedTeam;
+	bindTextbox() {
+		const textbox = this.base!.querySelector<HTMLElement>('.teamtextbox')!;
+		if (textbox === this.textbox) return;
+		const text = this.textbox ? this.getValue() : this.editor.export(true);
+		this.miniedit?.destroy();
+		this.miniedit = null;
+		this.textbox = textbox;
+		this.heightTester = this.base!.querySelector<HTMLElement>('.heighttester')!;
+		if (textbox.tagName === 'PRE') {
+			const formatted = document.createElement('div');
+			const setContent = (value: string) => {
+				formatted.innerHTML = TeamTextbox.formatExportable(value);
+				textbox.classList.toggle('empty', !value);
+				if (textbox.innerHTML === formatted.innerHTML) return false;
+				textbox.innerHTML = formatted.innerHTML;
+			};
+			setContent(text);
+			this.miniedit = new MiniEdit(textbox, { setContent, readOnly: this.editor.readonly, onInput: this.input });
+		} else {
+			(textbox as HTMLTextAreaElement).value = text;
+		}
 		this.updateText();
-		setTimeout(() => this.updateText());
+	}
+	override componentDidMount() {
+		this.editor = this.props.editor;
+		this.bindTextbox();
+		if (window.PS) {
+			this.prefsSubscription = PS.prefs.subscribe(key => {
+				if (!key || key === 'formattextboxes') this.forceUpdate();
+			});
+		}
+		setTimeout(() => { if (this.textbox) this.updateText(); });
+	}
+	override componentDidUpdate() {
+		this.bindTextbox();
+		if (this.heightTester.style.width !== `${this.textbox.offsetWidth}px`) this.updateText();
 	}
 	override componentWillUnmount() {
+		this.prefsSubscription?.unsubscribe();
+		this.miniedit?.destroy();
 		this.textbox = null!;
 		this.heightTester = null!;
 	}
@@ -1766,11 +1825,12 @@ class TeamTextbox extends preact.Component<{
 		});
 	};
 	addPokemon = () => {
-		if (this.textbox.value && !this.textbox.value.endsWith('\n\n')) {
-			this.textbox.value += this.textbox.value.endsWith('\n') ? '\n' : '\n\n';
+		const value = this.getValue();
+		if (value && !value.endsWith('\n\n')) {
+			this.replaceNoFocus(value.endsWith('\n') ? '\n' : '\n\n', value.length, value.length);
 		}
-		const end = this.textbox.value === '\n\n' ? 0 : this.textbox.value.length;
-		this.textbox.setSelectionRange(end, end);
+		const end = this.getValue() === '\n\n' ? 0 : this.getValue().length;
+		this.setTextSelection(end, end);
 		PSView.politeFocus(this.textbox);
 		this.engageFocus({
 			offsetY: this.getYAt(end, true),
@@ -1834,8 +1894,15 @@ class TeamTextbox extends preact.Component<{
 	bottomY() {
 		return this.setInfo[this.setInfo.length - 1]?.bottomY ?? 8;
 	}
+	readOnlyKeyDown = (ev: KeyboardEvent) => {
+		if (this.miniedit && (ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'a') {
+			ev.preventDefault();
+			this.miniedit.select();
+		}
+	};
 	copyAll = (ev: Event) => {
-		this.textbox.select();
+		if (this.miniedit) this.miniedit.select();
+		else (this.textbox as HTMLTextAreaElement).select();
 		document.execCommand('copy');
 		clearTimeout(this.state.copyButtonUsed);
 		this.setState({
@@ -1848,6 +1915,9 @@ class TeamTextbox extends preact.Component<{
 		const resultsCSS = this.innerFocus && (
 			`top:${(this.setInfo[this.innerFocus.setIndex]?.bottomY ?? this.bottomY() + 50) - 12}px`
 		);
+		const richText = this.useMiniEdit();
+		const Field = richText ? 'pre' : 'textarea';
+		const padding = `padding-left:${editor.narrow ? '50px' : '100px'}`;
 		return <div class="team-pad">
 			<p>
 				<button class={`button ${this.state.copyButtonUsed ? 'cur' : ''}`} onClick={this.copyAll}>
@@ -1859,15 +1929,22 @@ class TeamTextbox extends preact.Component<{
 				</button>
 			</p>
 			<div class="teameditor-text">
-				<textarea
-					class="textbox teamtextbox" style={`padding-left:${editor.narrow ? '50px' : '100px'}`}
-					onInput={this.input} onContextMenu={this.contextMenu} onKeyUp={this.keyUp} onKeyDown={this.keyDown}
-					onClick={this.keyUp} onChange={this.maybeReplaceLine}
-					placeholder=" Paste exported teams, pokepaste URLs, or JSON here" readOnly={editor.readonly}
+				<Field
+					class="textbox teamtextbox" style={padding} role={richText ? 'textbox' : undefined}
+					aria-label={TL`Import/Export`} aria-multiline={richText || undefined} tabIndex={richText ? 0 : undefined}
+					aria-readonly={editor.readonly || undefined}
+					readOnly={!richText && editor.readonly}
+					onKeyDown={editor.readonly ? this.readOnlyKeyDown : this.keyDown}
+					{...editor.readonly ? {} : {
+						onInput: richText ? undefined : this.input, onContextMenu: this.contextMenu, onKeyUp: this.keyUp,
+						onClick: this.keyUp, onBlur: richText ? this.maybeReplaceLine : undefined,
+						onChange: richText ? undefined : this.maybeReplaceLine,
+						placeholder: " Paste exported teams, pokepaste URLs, or JSON here",
+					}}
 				/>
-				<textarea
+				<Field
 					class="textbox teamtextbox heighttester" tabIndex={-1} aria-hidden
-					style={`padding-left:${editor.narrow ? '50px' : '100px'};visibility:hidden;left:-15px`}
+					style={`${padding};visibility:hidden;left:-15px`}
 				/>
 				<div class="teamoverlays">
 					{this.setInfo.slice(0, -1).map(info =>
