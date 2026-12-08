@@ -67,7 +67,7 @@ class BattleLogDiv extends preact.Component {
 	}
 }
 
-export class BattlePanel extends preact.Component<{ id: string, user: PSReplays['user'] }> {
+export class BattlePanel extends preact.Component<{ loc: string, user: PSReplays['user'] }> {
 	result: {
 		uploadtime: number,
 		id: string,
@@ -89,27 +89,28 @@ export class BattlePanel extends preact.Component<{ id: string, user: PSReplays[
 	turnView: boolean | string = false;
 	autofocusTurnView: 'select' | 'end' | null = null;
 	override componentDidMount() {
-		this.loadBattle(this.props.id);
+		this.loadBattle(this.stripQuery(this.props.loc));
 		window.onkeydown = this.keyPressed;
 	}
 	override componentWillReceiveProps(nextProps: this['props']) {
-		if (this.stripQuery(this.props.id) !== this.stripQuery(nextProps.id)) {
-			if (this.replayID(this.props.id) !== this.replayID(nextProps.id)) {
+		const fullid = this.stripQuery(nextProps.loc);
+		if (this.stripQuery(this.props.loc) !== fullid) {
+			if (this.replayID(this.props.loc) !== this.replayID(nextProps.loc)) {
 				this.manageOpen = false;
 			}
-			this.loadBattle(nextProps.id);
+			this.loadBattle(fullid);
 		}
 	}
-	stripQuery(id: string) {
-		return id.includes('?') ? id.slice(0, id.indexOf('?')) : id;
+	stripQuery(loc: string) {
+		return loc.includes('?') ? loc.slice(0, loc.indexOf('?')) : loc;
 	}
-	replayID(id: string) {
-		const fullid = this.stripQuery(id);
+	replayID(loc: string) {
+		const fullid = this.stripQuery(loc);
 		if (!fullid.endsWith('pw')) return fullid;
 		const passwordIndex = fullid.lastIndexOf('-');
 		return passwordIndex > 0 ? fullid.slice(0, passwordIndex) : fullid;
 	}
-	loadBattle(id: string) {
+	loadBattle(fullid: string) {
 		if (this.battle) this.battle.destroy();
 		this.battle = null;
 		this.result = undefined;
@@ -118,27 +119,28 @@ export class BattlePanel extends preact.Component<{ id: string, user: PSReplays[
 		this.manageError = '';
 		this.forceUpdate();
 
-		const elem = document.getElementById(`replaydata-${id}`);
-		const logElem = document.getElementById(`replaylog-${id}`);
+		const elem = document.getElementById(`replaydata-${fullid}`);
+		const logElem = document.getElementById(`replaylog-${fullid}`);
 		if (elem) {
 			// we actually do need to wait for that update to finish so
 			// loadResult definitely has access to $frame and $logFrame
-			setTimeout(() => this.loadResult(elem.innerText, id, logElem?.innerText.replace(/<\\\//g, '</')), 1);
+			setTimeout(() => this.loadResult(elem.innerText, fullid, logElem?.innerText.replace(/<\\\//g, '</')), 1);
 			return;
 		}
 
-		Net(`/${this.stripQuery(id)}.json?countview`).get().then(result => {
-			this.loadResult(result, id);
+		Net(`/${fullid}.json?countview`).get().then(result => {
+			this.loadResult(result, fullid);
 		}).catch(err => {
-			this.loadResult(err.statusCode === 404 ? '' : String(err?.body || ''), id);
+			this.loadResult(err.statusCode === 404 ? '' : String(err?.body || ''), fullid);
 		});
 	}
-	loadResult(result: string, id: string, log = '') {
+	loadResult(result: string, fullid: string, log = '') {
+		if (!this.base?.isConnected || fullid !== this.stripQuery(this.props.loc)) return;
 		try {
 			const replay: NonNullable<BattlePanel['result']> = JSON.parse(result);
 			replay.log ||= log;
 			this.result = replay;
-			const $base = $(this.base!);
+			const $base = $(this.base);
 			this.battle = new Battle({
 				id: replay.id as ID,
 				$frame: $base.find('.battle'),
@@ -153,7 +155,7 @@ export class BattlePanel extends preact.Component<{ id: string, user: PSReplays[
 			this.battle.subscribe(_ => {
 				this.forceUpdate();
 			});
-			const query = Net.decodeQuery(id);
+			const query = Net.decodeQuery(this.props.loc);
 			if ('p2' in query) {
 				this.battle.switchViewpoint();
 			}
@@ -282,9 +284,9 @@ export class BattlePanel extends preact.Component<{ id: string, user: PSReplays[
 	switchViewpoint = () => {
 		this.battle?.switchViewpoint();
 		if (this.battle?.viewpointSwitched) {
-			PSRouter.replace(this.stripQuery(this.props.id) + '?p2');
+			PSRouter.replace(this.stripQuery(this.props.loc) + '?p2');
 		} else {
-			PSRouter.replace(this.stripQuery(this.props.id));
+			PSRouter.replace(this.stripQuery(this.props.loc));
 		}
 	};
 	clickDownload = (e: MouseEvent) => {
@@ -392,7 +394,7 @@ export class BattlePanel extends preact.Component<{ id: string, user: PSReplays[
 		this.forceUpdate();
 	};
 	manageURL(extension: 'json' | 'log' | 'inputlog') {
-		return `${Net.defaultRoute}/${this.stripQuery(this.props.id)}.${extension}?manage`;
+		return `${Net.defaultRoute}/${this.stripQuery(this.props.loc)}.${extension}?manage`;
 	}
 	toggleManage = () => {
 		this.manageOpen = !this.manageOpen;
@@ -436,7 +438,6 @@ export class BattlePanel extends preact.Component<{ id: string, user: PSReplays[
 
 			const fullid = replay.id + (replay.password ? `-${replay.password}pw` : '');
 			PSRouter.replace(fullid);
-			PSRouter.update();
 		}).catch(error => {
 			if (this.result !== replay) return;
 			this.privacySaving = null;
@@ -481,7 +482,7 @@ export class BattlePanel extends preact.Component<{ id: string, user: PSReplays[
 	}
 	renderError() {
 		if (this.resultError) {
-			return <div class={PSRouter.showingLeft() ? 'mainbar has-sidebar' : 'mainbar'}>
+			return <div class="right-pane">
 				<section class="section">
 					<h1>Error</h1>
 					<p>
@@ -495,7 +496,7 @@ export class BattlePanel extends preact.Component<{ id: string, user: PSReplays[
 		// never link to a nonexistent replay, but this might happen if e.g.
 		// a replay gets deleted or made private after you searched for it
 		// but before you clicked it.
-		return <div class={PSRouter.showingLeft() ? 'mainbar has-sidebar' : 'mainbar'}>
+		return <div class="right-pane">
 			<section class="section" style={{ maxWidth: '200px' }}>
 				<div style={{ textAlign: 'center' }}>
 					<img src="//play.pokemonshowdown.com/sprites/gen5ani/unown-n.gif" alt="" style={{ imageRendering: 'pixelated' }} />
@@ -659,12 +660,12 @@ export class BattlePanel extends preact.Component<{ id: string, user: PSReplays[
 	override render() {
 		if (this.result === null) return this.renderError();
 
-		return <div class={PSRouter.showingLeft() ? 'mainbar has-sidebar' : 'mainbar'}>
+		return <div class="right-pane">
 			<div style={{ position: 'relative' }}>
 				<BattleDiv />
 				<BattleLogDiv />
 				{this.renderControls()}
-				<ReplayAd replayId={this.result ? this.replayID(this.props.id) : null} />
+				<ReplayAd replayId={this.result ? this.replayID(this.props.loc) : null} />
 			</div>
 		</div>;
 	}

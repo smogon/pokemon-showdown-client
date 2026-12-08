@@ -230,6 +230,10 @@ select.base-select::picker-icon {
 .button:disabled,
 .button:disabled:hover,
 .button:disabled:active,
+.button[aria-expanded=true],
+.button[aria-expanded=true]:hover,
+.button[aria-current],
+.button[aria-current]:hover,
 .button.cur,
 .button.cur:hover {
 	cursor: default;
@@ -239,6 +243,10 @@ select.base-select::picker-icon {
 	text-shadow: none;
 	box-shadow: 0 1px 2px rgba(0,0,0,.1);
 }
+.button[aria-expanded=true],
+.button[aria-expanded=true]:hover,
+.button[aria-current],
+.button[aria-current]:hover,
 .button.cur,
 .button.cur:hover,
 .button.cur:disabled,
@@ -337,6 +345,10 @@ select.base-select::picker-icon {
 .dark .button:disabled,
 .dark .button:disabled:hover,
 .dark .button:disabled:active,
+.dark .button[aria-expanded=true],
+.dark .button[aria-expanded=true]:hover,
+.dark .button[aria-current],
+.dark .button[aria-current]:hover,
 .dark .button.cur,
 .dark .button.cur:hover {
 	background: #555555;
@@ -344,6 +356,10 @@ select.base-select::picker-icon {
 	box-shadow: 0.5px 1px 2px rgba(255, 255, 255, 0.45);
 	color: #999999;
 }
+.dark .button[aria-expanded=true],
+.dark .button[aria-expanded=true]:hover,
+.dark .button[aria-current],
+.dark .button[aria-current]:hover,
 .dark .button.cur,
 .dark .button.cur:hover {
 	background: #555555;

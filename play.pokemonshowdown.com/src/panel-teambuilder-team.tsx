@@ -374,7 +374,7 @@ class TeamPanel extends PSRoomPanel<TeamRoom> {
 			</div>
 			<TeamEditor
 				team={team} onChange={this.save} readOnly={!!team.teamid && !team.uploadedPackedTeam} resources={this.renderResources()}
-				narrow={room.width < 550}
+				width={room.width}
 				editorRef={(editor: TeamEditorState) => { room.editor = editor; }}
 			>
 				{!!(team.packedTeam && team.format.length > 4) && <p>
@@ -493,7 +493,7 @@ class ViewTeamPanel extends PSRoomPanel {
 			<p>{TL.label(TL`Format`)}<strong>{teamData.format}</strong></p>
 			<p>{TL.label(TL`Views`)}<strong>{teamData.views}</strong></p>
 			{team.key && <p><a class="button" href={`team-${team.key}`}>{TL`[Edit]`}</a></p>}
-			<TeamEditor team={team} readOnly></TeamEditor>
+			<TeamEditor team={team} readOnly width={room.width}></TeamEditor>
 		</div></PSPanelWrapper>;
 	}
 }

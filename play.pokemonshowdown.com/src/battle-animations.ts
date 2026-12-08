@@ -1713,6 +1713,8 @@ export class BattleScene implements BattleSceneStub {
 		if (this.bgm) this.bgm.stop();
 	}
 	destroy() {
+		this.interruptionCount++;
+		this.$battle?.find(':animated').stop(true);
 		this.log.destroy();
 		if (this.$frame) {
 			this.$frame.empty();

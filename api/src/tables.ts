@@ -191,7 +191,7 @@ export const teams = friendsDB.getTable<{
 	team: string,
 	format: string,
 	title: string,
-	private: string,
+	private: string | null,
 	views: number,
 }>('teams', 'teamid');
 

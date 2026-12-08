@@ -4,6 +4,7 @@
 /** @jsx preact.h */
 /** @jsxFrag preact.Fragment */
 import preact from "../../play.pokemonshowdown.com/js/lib/preact";
+import { Teams } from "../../play.pokemonshowdown.com/src/battle-teams";
 import { Dex } from "../../play.pokemonshowdown.com/src/battle-dex";
 
 declare const toID: (str: any) => string;
@@ -115,9 +116,27 @@ Net.decodeQuery = function (queryData: string): { [key: string]: string } {
 	let out: { [key: string]: string } = {};
 	const questionIndex = queryData.indexOf('?');
 	if (questionIndex >= 0) queryData = queryData.slice(questionIndex + 1);
+	queryData = queryData.replace(/\+/g, ' ');
 	for (const queryPart of queryData.split('&')) {
 		const [key, value] = queryPart.split('=');
 		out[decodeURIComponent(key)] = decodeURIComponent(value || '');
+	}
+	return out;
+};
+Net.formData = function (form: HTMLFormElement): { [name: string]: string | boolean } {
+	// not technically all `HTMLInputElement`s but who wants to cast all these?
+	const elements = form.querySelectorAll<HTMLInputElement>('input[name], select[name], textarea[name]');
+	const out: { [name: string]: string | boolean } = {};
+	for (const element of elements) {
+		if (element.type === 'checkbox') {
+			out[element.name] = element.getAttribute('value') ? (
+				element.checked ? element.value : ''
+			) : (
+				!!element.checked
+			);
+		} else if (element.type !== 'radio' || element.checked) {
+			out[element.name] = element.value;
+		}
 	}
 	return out;
 };
@@ -204,7 +223,7 @@ export class PSStreamModel<T = string> {
 export class PSIcon extends preact.Component<{
 	pokemon?: string, item?: string, type?: string, category?: string, hideAlt?: boolean,
 }> {
-	render() {
+	override render() {
 		if (this.props.pokemon) {
 			return <span
 				class="picon"
@@ -221,10 +240,11 @@ export class PSIcon extends preact.Component<{
 			let sanitizedType = type.replace(/\?/g, '%3f');
 			return <img
 				src={`${Dex.resourcePrefix}sprites/types/${sanitizedType}.png`}
-				alt={this.props.hideAlt ? undefined : type}
+				alt={this.props.hideAlt ? '' : type}
 				height="14"
 				width="32"
 				class="pixelated"
+				style="vertical-align:middle"
 			/>;
 		} else if (this.props.category) {
 			const categoryID = toID(this.props.category);
@@ -255,125 +275,31 @@ export class PSIcon extends preact.Component<{
 export type ServerTeam = {
 	teamid: string,
 	format: string,
-	private: string,
+	private: string | null,
 	team: string,
 	name?: string,
 	title?: string,
 };
 
-export function unpackTeam(buf: string) {
-	if (!buf) return [];
-
-	let team: Dex.PokemonSet[] = [];
-
-	for (const setBuf of buf.split(`]`)) {
-		const parts = setBuf.split(`|`);
-		if (parts.length < 11) continue;
-		let set: Dex.PokemonSet = { species: '', moves: [] };
-		team.push(set);
-
-		// name
-		set.name = parts[0];
-
-		// species
-		set.species = Dex.species.get(parts[1]).name || set.name;
-
-		// item
-		set.item = Dex.items.get(parts[2]).name;
-
-		// ability
-		const species = Dex.species.get(set.species);
-		set.ability =
-			parts[3] === '-' ? '' :
-			(species.baseSpecies === 'Zygarde' && parts[3] === 'H') ? 'Power Construct' :
-			['', '0', '1', 'H', 'S'].includes(parts[3]) ?
-				species.abilities[parts[3] as '0' || '0'] || (parts[3] === '' ? '' : '!!!ERROR!!!') :
-				Dex.abilities.get(parts[3]).name;
-
-		// moves
-		set.moves = parts[4].split(',').map(moveid =>
-			Dex.moves.get(moveid).name
-		);
-
-		// nature
-		set.nature = parts[5] as Dex.NatureName;
-		if (set.nature as any === 'undefined') set.nature = undefined;
-
-		// evs
-		if (parts[6]) {
-			if (parts[6].length > 5) {
-				const evs = parts[6].split(',');
-				set.evs = {
-					hp: Number(evs[0]) || 0,
-					atk: Number(evs[1]) || 0,
-					def: Number(evs[2]) || 0,
-					spa: Number(evs[3]) || 0,
-					spd: Number(evs[4]) || 0,
-					spe: Number(evs[5]) || 0,
-				};
-			} else if (parts[6] === '0') {
-				set.evs = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
-			}
-		}
-
-		// gender
-		if (parts[7]) set.gender = parts[7];
-
-		// ivs
-		if (parts[8]) {
-			const ivs = parts[8].split(',');
-			set.ivs = {
-				hp: ivs[0] === '' ? 31 : Number(ivs[0]),
-				atk: ivs[1] === '' ? 31 : Number(ivs[1]),
-				def: ivs[2] === '' ? 31 : Number(ivs[2]),
-				spa: ivs[3] === '' ? 31 : Number(ivs[3]),
-				spd: ivs[4] === '' ? 31 : Number(ivs[4]),
-				spe: ivs[5] === '' ? 31 : Number(ivs[5]),
-			};
-		}
-
-		// shiny
-		if (parts[9]) set.shiny = true;
-
-		// level
-		if (parts[10]) set.level = parseInt(parts[9], 10);
-
-		// happiness
-		if (parts[11]) {
-			let misc = parts[11].split(',');
-			set.happiness = (misc[0] ? Number(misc[0]) : undefined);
-			set.hpType = misc[1];
-			set.pokeball = misc[2];
-			set.gigantamax = !!misc[3];
-			set.dynamaxLevel = (misc[4] ? Number(misc[4]) : 10);
-			set.teraType = misc[5];
-		}
-	}
-
-	return team;
-}
-
 export class MiniTeam extends preact.Component<{ team: ServerTeam, fullTeam?: boolean }> {
-	render() {
+	override render() {
 		const team = this.props.team;
-		return <>
-			<a
-				class="team"
-				style={{ color: 'black', textDecoration: 'none' }}
-				href={`/view/${team.teamid}${team.private ? `-${team.private}` : ''}`}
-			>
-				<strong>
-					{team.name || team.title || "Untitled " + team.teamid}
-					{team.private ? <> <i class="fa fa-lock"></i></> : <></>}
-				</strong>
-				<small>
-					{(this.props.fullTeam ?
-						unpackTeam(team.team).map(x => x.species) :
-						team.team.split(',')
-					).map(x => <PSIcon pokemon={x} />) || <em>(Empty team)</em>}
-				</small>
-			</a>
-		</>;
+		return <a
+			class="team"
+			style={{ color: 'black', textDecoration: 'none' }}
+			href={`/view/${team.teamid}${team.private ? `-${team.private}` : ''}`}
+		>
+			<strong>
+				{team.name || team.title || "Untitled " + team.teamid} {}
+				{team.private ? <i class="fa fa-lock"></i> : null}
+			</strong>
+			<small>
+				{(this.props.fullTeam ?
+					Teams.unpackSpeciesOnly(team.team) :
+					team.team.split(',')
+				).map(x => <PSIcon pokemon={x} />) || <em>(Empty team)</em>}
+			</small>
+		</a>;
 	}
 }
 
@@ -400,18 +326,4 @@ export function query(act: string, opts?: NetRequestOptions) {
 		}
 		return result;
 	});
-}
-
-export class Page extends preact.Component<{ wrap?: boolean, center?: boolean }> {
-	render() {
-		return <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-			<div style={{
-				width: '90%',
-				height: '85%',
-				wordWrap: this.props.wrap ? 'break-word' : undefined,
-				textAlign: this.props.center ? 'center' : undefined,
-			}}
-			>{this.props.children}</div>
-		</div>;
-	}
 }

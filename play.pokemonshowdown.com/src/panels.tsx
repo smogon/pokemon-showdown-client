@@ -1733,7 +1733,7 @@ export class ReconnectTimer extends preact.Component {
 
 export function PSIcon(
 	props: { pokemon: string | Pokemon | ServerPokemon | Dex.PokemonSet | null } |
-		{ item: string | null } | { type: string, b?: boolean, new?: boolean, tera?: boolean } |
+		{ item: string | null } | { type: string, b?: boolean, new?: boolean, tera?: boolean, hideAlt?: boolean } |
 		{ category: string } | { gender: string }
 ) {
 	if ('pokemon' in props) {
@@ -1750,7 +1750,8 @@ export function PSIcon(
 		}
 		const sanitizedType = typeName.replace(/\?/g, '%3f');
 		return <img
-			src={`${Dex.resourcePrefix}sprites/types/${sanitizedType}.png`} alt={TL.type[typeName] || typeName}
+			src={`${Dex.resourcePrefix}sprites/types/${sanitizedType}.png`}
+			alt={props.hideAlt ? '' : TL.type[typeName] || typeName}
 			height="14" width="32" class={`pixelated${props.b ? ' b' : ''}`} style="vertical-align:middle"
 		/>;
 	}

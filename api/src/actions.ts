@@ -827,7 +827,7 @@ export const actions: { [k: string]: QueryHandler } = {
 			// and fetch the team later
 			t.team = mons.join(',');
 		}
-		return { loggedIn: user.id, teams };
+		return { loggedIn: user.name, teams };
 	},
 	async getteam(params) {
 		const user = await this.getUser();
@@ -972,14 +972,15 @@ export const actions: { [k: string]: QueryHandler } = {
 			args.append(SQL` format = ${toID(params.format)}`);
 			appended = true;
 		}
-		if (toID(params.owner)) {
+		const uploader = toID(params.uploader ?? params.owner);
+		if (uploader) {
 			if (appended) args.append(SQL` AND `);
-			args.append(SQL`ownerid = ${toID(params.owner)}`);
+			args.append(SQL`ownerid = ${uploader}`);
 			appended = true;
 		}
-		const gen = Number(params.gen);
-		if (!isNaN(gen)) {
-			if (gen > 0 && gen < 10) throw new ActionError(`Invalid generation: ${gen}`);
+		if (params.gen) {
+			const gen = Number(params.gen);
+			if (!Number.isInteger(gen) || gen < 1 || gen > 9) throw new ActionError(`Invalid generation: ${params.gen}`);
 			if (appended) args.append(SQL` AND `);
 			args.append(SQL`format LIKE ${`gen${gen}%`}`);
 			appended = true;

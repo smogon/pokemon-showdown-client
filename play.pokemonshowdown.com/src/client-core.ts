@@ -2,10 +2,9 @@
  * Client core
  *
  * No dependencies.
- * Does three unrelated things:
- * 1. sets up polyfills where necessary
- * 2. sets up PS's model base classes
- * 3. sets up the model and view for PS's backgrounds
+ * Does two unrelated things:
+ * 1. sets up PS's model base classes
+ * 2. sets up the model and view for PS's backgrounds
  *
  * The background is mostly here so the new background can be loaded ASAP.
  *

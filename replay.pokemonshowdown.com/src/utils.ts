@@ -109,6 +109,7 @@ Net.decodeQuery = function (query: string): { [key: string]: string } {
 	let out: { [key: string]: string } = {};
 	const questionIndex = query.indexOf('?');
 	if (questionIndex >= 0) query = query.slice(questionIndex + 1);
+	query = query.replace(/\+/g, ' ');
 	for (const queryPart of query.split('&')) {
 		const [key, value] = queryPart.split('=');
 		out[decodeURIComponent(key)] = decodeURIComponent(value || '');

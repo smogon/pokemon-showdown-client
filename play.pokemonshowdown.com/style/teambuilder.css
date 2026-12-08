@@ -318,8 +318,50 @@ pre.teamtextbox {
 	white-space: pre-wrap;
 	overflow-wrap: break-word;
 }
+.teamtextbox[aria-readonly="true"] {
+	cursor: text;
+}
 .teamtextbox[aria-readonly="true"] ~ .teamoverlays {
 	pointer-events: none;
+}
+.team-export-columns {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: 20px;
+	padding: 0;
+	--divider: #999;
+}
+.dark .team-export-columns {
+	--divider: #707070;
+}
+.team-export-set {
+	box-sizing: border-box;
+	position: relative;
+	width: 430px;
+	min-height: 136px;
+	padding: 8px 6px 0 100px;
+}
+.team-export-set > span {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.team-export-set:nth-child(2n+3)::before {
+	/* the horizontal line between every two sets */
+	content: "";
+	position: absolute;
+	top: 0;
+	left: 10px;
+	width: 860px;
+	border-top: 1px solid var(--divider);
+}
+.team-export-set:nth-child(even)::after {
+	/* the vertical line between sets */
+	content: "";
+	position: absolute;
+	left: -10px;
+	top: 10px;
+	bottom: 10px;
+	border-left: 1px solid var(--divider);
 }
 .teaminnertextbox {
 	width: 320px;
@@ -430,10 +472,6 @@ pre.teamtextbox {
 		height: var(--teameditor-mobile-search-height);
 	}
 
-	.tiny-layout .teameditor-zoom-out-forms .setdetails,
-	.tiny-layout .teameditor-zoom-out-forms .setstats {
-		display: block;
-	}
 	.tiny-layout .teameditor-zoom-out-forms .set-form .label {
 		font-size: inherit;
 	}
@@ -541,9 +579,6 @@ pre.teamtextbox {
 	background: #F8FBFD;
 	color: black;
 }
-.tiny-layout .setdetails, .tiny-layout .setstats {
-	display: none;
-}
 .setdetails label, .setstats label {
 	cursor: pointer;
 }
@@ -575,13 +610,13 @@ pre.teamtextbox {
 	height: 100px;
 } */
 .setdetails .detailcell, .set-form .detailcell {
-	padding: 2px 4px;
+	padding: 2px 0;
 	display: block;
 	font-size: 9pt;
 	text-align: center;
 }
 .set-form .detailcell {
-	padding-top: 1px;
+	padding: 1px 4px 2px;
 }
 .setdetails .detailcell + .detailcell {
 	border-top: 1px solid #CCC;

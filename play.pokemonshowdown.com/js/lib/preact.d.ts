@@ -79,7 +79,8 @@ declare namespace preact {
 		componentWillReceiveProps?(nextProps: Readonly<P>, nextContext: any): void;
 		shouldComponentUpdate?(nextProps: Readonly<P>, nextState: Readonly<S>, nextContext: any): boolean;
 		componentWillUpdate?(nextProps: Readonly<P>, nextState: Readonly<S>, nextContext: any): void;
-		componentDidUpdate?(previousProps: Readonly<P>, previousState: Readonly<S>, previousContext: any): void;
+		getSnapshotBeforeUpdate?(previousProps: Readonly<P>, previousState: Readonly<S>): any;
+		componentDidUpdate?(previousProps: Readonly<P>, previousState: Readonly<S>, snapshot: any): void;
 	}
 
 	abstract class Component<P, S> {

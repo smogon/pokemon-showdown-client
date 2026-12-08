@@ -1,420 +1,167 @@
 /** @jsx preact.h */
 /** @jsxFrag preact.Fragment */
 import preact from '../../play.pokemonshowdown.com/js/lib/preact';
-import { PSIcon, getShowdownUsername, unpackTeam, query, Page } from './utils';
+import { getShowdownUsername, query } from './utils';
 import { BattleLog } from '../../play.pokemonshowdown.com/src/battle-log';
-import type { PageProps } from './teams';
-import { Dex } from '../../play.pokemonshowdown.com/src/battle-dex';
-import { BattleStatNames } from '../../play.pokemonshowdown.com/src/battle-dex-data';
-import { Config } from '../../play.pokemonshowdown.com/src/client-main';
+import { PSRouter } from './teams';
+import { Dex, toID, type ID } from '../../play.pokemonshowdown.com/src/battle-dex';
+import { TeamEditor } from '../../play.pokemonshowdown.com/src/battle-team-editor';
 
-declare const toID: (str: any) => string;
-declare const BattleAliases: Record<string, string>;
-
-const MODES: Record<string, { width: number, colGap: string }> = {
-	'1col': { width: 100, colGap: '' },
-	'2col': { width: 50, colGap: '2rem' },
-	'3col': { width: 33, colGap: '2rem' },
-};
-
-const SPRITE_OPTS = [
-	{ title: 'Gen 1', val: 1 },
-	{ title: 'Gen 2', val: 2 },
-	{ title: 'Gen 3', val: 3 },
-	{ title: 'Gen 4', val: 4 },
-	{ title: 'Gen 5', val: 5 },
-	{ title: 'Gen 6', val: 6 },
-	{ val: 'home', title: 'Home' },
-];
+/** Defined inline in index.html. */
+declare const TeamTheme: { getMode(): string, setMode(mode: string | null): void };
 
 interface Team {
 	team: string;
 	title: string;
 	views: number;
 	ownerid: string;
-	format: string;
-	teamid: string;
-	private: number;
+	format: ID;
+	private: string | null;
 }
 
-function exportSet(set: Dex.PokemonSet) {
-	let out = ``;
+type TeamEdits = { format?: string, private?: 0 | 1 };
 
-	// core
-	if (set.name && set.name !== set.species) {
-		out += `${set.name} (${set.species})`;
-	} else {
-		out += set.species;
-	}
-	if (set.gender === 'M') out += ` (M)`;
-	if (set.gender === 'F') out += ` (F)`;
-	if (set.item) out += ` @ ${set.item}`;
-	out += `  \n`;
-
-	if (set.ability) {
-		out += `Ability: ${set.ability}  \n`;
-	}
-
-	// details
-	if (set.level && set.level !== 100) {
-		out += `Level: ${set.level}  \n`;
-	}
-	if (set.shiny) {
-		out += `Shiny: Yes  \n`;
-	}
-	if (typeof set.happiness === 'number' && set.happiness !== 255 && !isNaN(set.happiness)) {
-		out += `Happiness: ${set.happiness}  \n`;
-	}
-	if (set.pokeball) {
-		out += `Pokeball: ${set.pokeball}  \n`;
-	}
-	if (set.hpType) {
-		out += `Hidden Power: ${set.hpType}  \n`;
-	}
-	if (typeof set.dynamaxLevel === 'number' && set.dynamaxLevel !== 10 && !isNaN(set.dynamaxLevel)) {
-		out += `Dynamax Level: ${set.dynamaxLevel}  \n`;
-	}
-	if (set.gigantamax) {
-		out += `Gigantamax: Yes  \n`;
-	}
-	if (set.teraType) {
-		out += `Tera Type: ${set.teraType}  \n`;
-	}
-
-	// stats
-	let first = true;
-	if (set.evs) {
-		for (const stat of Dex.statNames) {
-			if (!set.evs[stat]) continue;
-			if (first) {
-				out += `EVs: `;
-				first = false;
-			} else {
-				out += ` / `;
-			}
-			out += `${set.evs[stat]} ${BattleStatNames[stat]}`;
-		}
-	}
-	if (!first) {
-		out += `  \n`;
-	}
-	if (set.nature) {
-		out += `${set.nature} Nature  \n`;
-	}
-	first = true;
-	if (set.ivs) {
-		for (const stat of Dex.statNames) {
-			if (set.ivs[stat] === undefined || isNaN(set.ivs[stat]) || set.ivs[stat] === 31) continue;
-			if (first) {
-				out += `IVs: `;
-				first = false;
-			} else {
-				out += ` / `;
-			}
-			out += `${set.ivs[stat]} ${BattleStatNames[stat]}`;
-		}
-	}
-	if (!first) {
-		out += `  \n`;
-	}
-
-	// moves
-	for (let move of set.moves) {
-		if (move.startsWith(`Hidden Power `) && move.charAt(13) !== '[') {
-			move = `Hidden Power [${move.slice(13)}]`;
-		}
-		out += `- ${move}  \n`;
-	}
-
-	return out;
+interface TeamViewerProps {
+	loc: string;
 }
 
-function isOMNickname(nickname?: string) {
-	if (!nickname) return;
-	// allow nicknames named after other mons/types/abilities/items - to support those OMs
-	if (Dex.species.get(nickname).exists) {
-		// I have a Forretress named Cathy and having it renamed to Trevenant (Forretress) is annoying
-		if (toID(nickname) === 'cathy') return 'cathy';
-		return Dex.species.get(nickname).name;
-	} else if (Dex.items.get(nickname).exists) {
-		return Dex.items.get(nickname).name;
-	} else if (Dex.abilities.get(nickname).exists) {
-		return Dex.abilities.get(nickname).name;
-	} else if (Dex.types.get(nickname).exists) {
-		return Dex.types.get(nickname).name;
-	}
-}
-
-function PokemonSet({ set }: { set: Dex.PokemonSet }) {
-	const omName = isOMNickname(set.name);
-	return <article class="psset">
-		{omName && omName !== set.species ? <>{omName} ({set.species})</> : <>{set.species}</>}
-		{set.gender ? <> ({set.gender})</> : <></>}
-		{set.item ? <> @ {set.item} </> : <></>}
-		<br />
-		{set.ability ? <>Ability: {set.ability}<br /></> : <></>}
-		{set.level && set.level !== 100 ? <>Level: {set.level}<br /></> : <></>}
-		{set.shiny ? <>Shiny: Yes<br /></> : <></>}
-		{set.teraType ? <>Tera Type: {set.teraType}<br /></> : <></>}
-
-		{set.evs ? <>{Dex.statNames.filter(stat => set.evs![stat]).map((stat, index, arr) => (
-			<>
-				{index === 0 ? 'EVs: ' : ''}
-				{set.evs![stat]} {BattleStatNames[stat]}
-				{index !== (arr.length - 1) ? ' / ' : ''}
-			</>
-		))}<br /></> : <></>}
-
-		{set.nature ? <>{set.nature.charAt(0).toUpperCase() + set.nature.slice(1)} Nature<br /></> : <></>}
-
-		{set.ivs ? <>{Dex.statNames
-			.filter(stat => !(set.ivs![stat] === undefined || isNaN(set.ivs![stat]) || set.ivs![stat] === 31))
-			.map((stat, index, arr) =>
-				<>
-					{index === 0 ? 'IVs: ' : ''}
-					{set.ivs![stat]} {BattleStatNames[stat]}
-					{index !== (arr.length - 1) ? ' / ' : ''}
-				</>
-			)}<br /></> : <></>}
-
-		{set.moves ? set.moves.map(move => {
-			if (move.substr(0, 13) === 'Hidden Power ') {
-				const hpType = move.slice(13);
-				move = move.slice(0, 13);
-				move = `${move}[${hpType}]`;
-			}
-			// hide the alt so it doesn't interfere w/ copy/pasting
-			return <>- {move} <PSIcon type={Dex.moves.get(move).type} hideAlt /><br /></>;
-		}) : <></>}
-
-		{typeof set.happiness === 'number' && set.happiness !== 255 && !isNaN(set.happiness) ?
-			<>Happiness: {set.happiness}<br /></> :
-			<></>}
-		{typeof set.dynamaxLevel === 'number' && set.dynamaxLevel !== 10 && !isNaN(set.dynamaxLevel) ?
-			<>Dynamax Level: {set.dynamaxLevel}<br /></> :
-			<></>}
-		{set.gigantamax ? <>Gigantamax: Yes<br /></> : <></>}
-	</article>;
-}
-
-class SetBlock extends preact.Component<{
-	set: Dex.PokemonSet, gen: number | string, mode?: string | null,
-}> {
-	render() {
-		const set = this.props.set;
-		const gen = this.props.gen || (Dex.prefs('noanim') ? 5 : 6);
-		const spriteData = Dex.getSpriteData(
-			Dex.species.get(set.species),
-			true,
-			// home unsupported by this, hack it a bit
-			{ gen: gen as number, shiny: set.shiny, gender: set.gender as 'F' }
-		);
-		let forceResize = 150;
-		if (matchMedia("(max-width: 450px)").matches && this.props.mode === '2col') {
-			forceResize /= 2;
-		}
-		if (spriteData.w > forceResize) {
-			const w = spriteData.w;
-			spriteData.w *= (forceResize / w);
-			spriteData.h *= (forceResize / w);
-		}
-		if (gen === 'home') {
-			spriteData.url = spriteData.url.replace(/gen\d/, 'home');
-		}
-		return (
-			<div style={{ display: "flex", alignItems: "center" }}>
-				<div
-					style={{
-						flex: "0 0 20%",
-						display: "flex",
-						justifyContent: "flex-start",
-						alignItems: "center",
-						alignSelf: "flex-start",
-						padding: "5px",
-					}}
-				>
-					<div>
-						<img
-							src={spriteData.url}
-							width={spriteData.w}
-							height={spriteData.h}
-							alt=""
-						/>
-						{set.item && <PSIcon item={set.item} />}
-					</div>
-				</div>
-
-				<div
-					style={{
-						flex: "0 0 60%",
-						minWidth: 0,
-						textAlign: "left",
-						padding: "5px",
-						overflowWrap: "anywhere",
-						wordBreak: "break-word",
-					}}
-				>
-					<PokemonSet set={set} />
-				</div>
-			</div>
-		);
-	}
-}
-
-export class TeamViewer extends preact.Component<PageProps> {
+export class TeamViewer extends preact.Component<TeamViewerProps> {
 	id: string;
 	pw?: string;
-	static getSpriteGen() {
-		const val = localStorage.getItem('spritegen') || 6;
-		if (val === 'home') return val;
-		return Number(val) || 6;
-	}
 	override state = {
 		team: undefined as null | void | Team,
 		error: undefined as string | undefined,
-		copyButtonUsed: undefined as number | undefined,
-		displayMode: localStorage.getItem('teamdisplaymode') || null,
-		spriteGen: TeamViewer.getSpriteGen(),
 		manageOpen: false,
-		changesMade: false,
-		teamEdits: null as { format?: string, private?: number } | null,
+		teamEdits: {} as TeamEdits,
 		editError: null as null | string,
 		copied: null as null | string,
 		copyError: null as null | string,
 	};
-	constructor(props: PageProps) {
+	constructor(props: TeamViewerProps) {
 		super(props);
-		this.id = props.args.id;
+		[this.id, this.pw] = props.loc.split('-');
 
+		void Dex.loadTextData();
 		this.checkTeamID();
-		if (this.state.displayMode === 'default') {
-			this.state.displayMode = '1col';
-			localStorage.setItem('teamdisplaymode', this.state.displayMode);
-		}
 	}
-	render() {
-		if (this.state.error) {
-			return <div class="message-error">{this.state.error}</div>;
-		}
-		if (!this.state.team) {
-			return <Page center>{
-				typeof this.state.team === 'undefined' ?
-					'Loading...' :
-					<>
-						<h2 class="message-error">Team not found.</h2><br />
-						<em>Either it doesn't exist or it's password protected. Check the link?</em>
-					</>
-			}</Page>;
-		}
-		const { team, title, ownerid, format, views } = this.state.team;
-		const teamData = unpackTeam(team);
-		const modeName = (this.state.displayMode?.charAt(0) || '1') + '-column';
-		const mode = MODES[this.state.displayMode || '1col'];
-
-		const isDark = document.querySelector('html')?.classList[0] === 'dark';
+	renderTeamInfo(team: Team) {
+		const { ownerid, format, views } = team;
+		const changes = this.getTeamChanges(team);
 		const loggedin = toID(getShowdownUsername());
-		const manageClass = this.state.manageOpen ? `button notifying` : `button`;
+		return <>
+			<p>
+				By <strong style={{ color: BattleLog.usernameColor(ownerid as any) }}>{ownerid}</strong> · {}
+				{format && <>[{format}] · </>}
+				{team.private ? <><i class="fa fa-lock" aria-hidden="true"></i> private · </> : null}
+				{views} {views === 1 ? 'view' : 'views'} {}
+				<div style="float:right;margin-top:-5px">{loggedin === ownerid ? (
+					<button class="button" aria-expanded={this.state.manageOpen} onClick={() => this.changeManage()}>
+						<i class="fa fa-wrench" aria-hidden="true"></i> Manage
+					</button>
+				) : loggedin && (
+					<button class="button" onClick={() => this.copyToBuilder()}>
+						Copy to builder
+					</button>
+				)}</div>
+			</p>
+			{this.state.copied && <p>Copied to your teambuilder! <a href={`/view/${this.state.copied}`}>View</a></p>}
+			{this.state.copyError && <p class="message-error">Error copying team: {this.state.copyError}</p>}
+			{this.state.manageOpen && <fieldset class="fieldset" style="margin-bottom:1em">
+				<h2>Manage team</h2>
+				<p><label>
+					Team visibility: {}
+					<select
+						class="select" name="private"
+						value={this.state.teamEdits.private ?? (team.private ? 1 : 0)}
+						onChange={this.editTeam}
+					>
+						<option value={1}>private</option>
+						<option value={0}>public</option>
+					</select>
+				</label></p>
+				<p><label>
+					Team format: {}
+					<input
+						class="textbox" name="format" value={this.state.teamEdits.format ?? format}
+						onInput={this.editTeam}
+					/>
+				</label></p>
+				{this.state.editError && <p class="message-error">{this.state.editError}</p>}
+				<p>
+					<button class="button" onClick={() => this.runDelete()}>
+						<i class="fa fa-trash" aria-hidden="true"></i> Delete team
+					</button>
+				</p>
+				<p>
+					<button
+						class={changes ? 'button notifying' : 'button'} disabled={!changes}
+						onClick={() => changes && this.commitEdit(changes)}
+					><strong>Save changes</strong></button> {}
+					<button class="button" onClick={() => this.setState({ manageOpen: false, teamEdits: {}, editError: null })}>
+						Cancel
+					</button>
+				</p>
+			</fieldset>}
+		</>;
+	}
+	override render() {
+		const back = !PSRouter.showingLeft() && <a href={PSRouter.leftLoc || '/'} class="button teams-back" data-close-viewer>
+			<i class="fa fa-caret-left" aria-hidden="true"></i> Teams
+		</a>;
+		if (this.state.error) {
+			return <section class="section message-error">{back}{this.state.error}</section>;
+		}
+		const team = this.state.team;
+		if (team === null) {
+			return <section class="section">
+				{back}
+				<h2 class="message-error">Team not found.</h2>
+				<p>Either it doesn't exist or it's password protected. Check the link?</p>
+			</section>;
+		}
+		const canShowTwoColumns = PSRouter.width >= PSRouter.twoColumnWidth;
+		const twoColumns = canShowTwoColumns && PSRouter.twoColumns;
 
-		return <Page wrap>
-			<div name="header" className="noselect">
-
-				<div style={{ display: 'flex', alignItems: 'stretch', flexWrap: 'wrap', gap: '1rem' }}>
-					<div style={{ flex: '0 0 25%' }}>
-						<a href={'//' + Config.routes.teams} class="button">
-							<i class="fa fa-caret-left"></i> Back
-						</a>
-					</div>
-					<h1 style={{ flex: '0 0 50%', margin: 0 }}>{title}</h1>
-					<div name="buffer1" style={{ flex: '0 0 15%' }}></div>
-					<div name="buffer2" style={{ flex: '0 0 25%' }}></div>
-					<i style={{ flex: '0 0 70%', alignItems: 'center' }}>
-						By <strong style={{ color: BattleLog.usernameColor(ownerid as any) }}>{ownerid}</strong> [{format}]<br />
-						Views: {views}
-					</i>
-					<div name="buffer3" style={{ flex: '0 0 25%' }}></div>
-					<div name="managecontainer" style={{ flex: '0 0 70%' }}>
-						<div name="manage" style={{ display: 'flex', gap: '5px', padding: '3px' }}>
-							{loggedin === this.state.team.ownerid ?
-								<button class={manageClass} onClick={() => this.changeManage()}>Manage</button> :
-								loggedin && <button class="button" onClick={() => this.copyToBuilder()}>Copy to builder</button>}
-							<button
-								class={`button ${this.state.copyButtonUsed ? 'disabled' : ''}`}
-								disabled={!this.state.team}
-								onClick={() => this.copyTeam()}
-							>{this.state.copyButtonUsed ? 'Copied!' : 'Copy team'}</button>
-							<button class="button" onClick={() => this.changeDisplayMode()}>Display: {modeName}</button>
-							<button class="button" onClick={() => this.changeColorMode()}>Use {isDark ? 'light' : 'dark'} mode</button>
-							<select
-								onChange={ev => this.changeSpriteGen(ev)}
-								value={this.state.spriteGen}
-								class="button"
-							>
-								{SPRITE_OPTS.map(({ val, title: spriteTitle }) => <option value={val}>{spriteTitle} Sprites</option>)}
-							</select>
-						</div>
-					</div>
-					<div name="errors">
-						{(this.state.editError || this.state.copied || this.state.copyError || this.state.manageOpen) && <hr />}
-						{this.state.editError && <>
-							<div class="message-error">{this.state.editError}</div>
-							<hr />
-						</>}
-						{this.state.copied && <>
-							<br />Copied to your teambuilder! <a href={`/view/${this.state.copied}`}>View</a><hr />
-						</>}
-						{this.state.copyError && <>
-							<br /><div className="message-error">Error copying team: {this.state.copyError}</div><hr />
-						</>}
-						{this.state.manageOpen && <>
-							<label>Team visibility: </label>
-							<select
-								class="button"
-								value={this.state.teamEdits?.private || this.state.team.private ? 1 : 0}
-								onChange={ev => this.editTeamValue('private', ev)}
-							>
-								{[1, 0].map(n => <option value={n}>{n ? 'private' : 'public'}</option>)}
-							</select><br />
-							<label>Team format: </label><input onInput={ev => this.editTeamValue('format', ev)} />
-							{this.state.changesMade && <>
-								<br /><button class="button notifying" onClick={() => this.commitEdit()}>Save changes</button>
-							</>}
-							<br />
-							<button class="button" onClick={() => this.runDelete()}>Delete team</button>
-						</>}
-					</div>
-				</div>
-
+		return <section class={twoColumns ? 'section teams-two-columns' : 'section teams-one-column'}>
+			{back}
+			<h1>{team ? team.title || `Untitled ${this.id}` : 'Loading...'}</h1>
+			{team ? this.renderTeamInfo(team) : <p>Loading...</p>}
+			<div class="teams-view-options">
+				{canShowTwoColumns && <label class="label">
+					Team layout:<br />
+					<select
+						name="teamcolumns" class="select" value={PSRouter.twoColumns ? '2' : '1'}
+						onChange={e => PSRouter.setColumns((e.currentTarget as HTMLSelectElement).value === '2')}
+					>
+						<option value="1">One column</option>
+						<option value="2">Two columns</option>
+					</select>
+				</label>}
+				<label class="label">
+					Dark mode:<br />
+					<select
+						name="darkmode" class="select" value={TeamTheme.getMode()}
+						onChange={e => TeamTheme.setMode((e.currentTarget as HTMLSelectElement).value)}
+					>
+						<option value="">Automatic</option>
+						<option value="dark">Dark</option>
+						<option value="light">Light</option>
+					</select>
+				</label>
 			</div>
-			<hr />
-			<div
-				name="sets"
-				style={{
-					display: 'flex',
-					alignItems: 'stretch',
-					flexWrap: 'wrap',
-					rowGap: '1rem',
-					colGap: mode.colGap,
+			{team && <TeamEditor
+				key={team.format + '|' + team.team} exportOnly twoColumns={twoColumns}
+				team={{
+					name: team.title, format: team.format, packedTeam: team.team,
+					key: this.id, folder: '', iconCache: null, isBox: false,
 				}}
-			>
-				{teamData.map(
-					set => (
-						<div style={{ flex: `0 0 ${mode.width}%` }}>
-							<span style={{ display: 'flex' }}>
-								<SetBlock set={set} gen={this.state.spriteGen} mode={this.state.displayMode} />
-							</span>
-						</div>
-					)
-				)}
-			</div>
-		</Page>;
+			/>}
+		</section>;
 	}
 
 	checkTeamID() {
-		if (this.id.includes('-')) {
-			[this.id, this.pw] = this.id.split('-');
-		}
 		if (!/^\d+$/.test(this.id)) {
-			this.setState({ error: "Invalid team ID: " + JSON.stringify(this.props.args) });
+			this.setState({ error: "Invalid team ID: " + JSON.stringify(this.props.loc) });
 			return;
 		}
 		this.loadTeamData();
@@ -424,34 +171,18 @@ export class TeamViewer extends preact.Component<PageProps> {
 		this.setState({ manageOpen: !this.state.manageOpen });
 	}
 
-	changeSpriteGen(event: any) {
-		localStorage.setItem('spritegen', `${event.target.value}`);
-		this.setState({ spriteGen: event.target.value });
-	}
-
-	changeDisplayMode() {
-		const keys = Object.keys(MODES);
-		let next = keys.indexOf(this.state.displayMode || '1col') + 1;
-		if (!keys[next]) {
-			next = 0;
+	showTeam(team: Team | null) {
+		if (!team || Dex.formats.get(team.format).mod === Dex.modid || window.BattleTeambuilderTable) {
+			this.setState({ team });
+			return;
 		}
-		this.state.displayMode = keys[next];
-		localStorage.setItem('teamdisplaymode', this.state.displayMode);
-		this.setState({ displayMode: this.state.displayMode });
-	}
-
-	changeColorMode() {
-		const classList = document.querySelector('html')?.classList;
-		const isDark = classList?.[0] === 'dark';
-		if (isDark) {
-			classList.remove('dark');
-			localStorage.removeItem('darkmode');
-		} else {
-			classList?.add('dark');
-			localStorage.setItem('darkmode', 'true');
-		}
-		// not something we keep in elem state but... still gotta poke it to update
-		this.forceUpdate();
+		// Past generations and other mods need the teambuilder's overrides for their stats and sprites.
+		this.setState({ team: undefined });
+		const script = document.createElement('script');
+		script.src = `${Dex.resourcePrefix}data/teambuilder-tables.js`;
+		script.onload = () => this.setState({ team });
+		script.onerror = () => this.setState({ error: 'Could not load data for this team format.' });
+		document.head.appendChild(script);
 	}
 
 	loadTeamData() {
@@ -459,16 +190,16 @@ export class TeamViewer extends preact.Component<PageProps> {
 			if (result.actionerror) {
 				this.setState({ error: result.actionerror });
 			} else {
-				this.setState({ team: result.team === null ? result.team : result });
+				this.showTeam(result.team === null ? null : result);
 			}
 		}).catch(e => {
-			this.setState({ error: `HTTP${e.code}: ${e.message}` });
+			this.setState({ error: `HTTP${e.statusCode}: ${e.message}` });
 		});
 	}
 
 	runDelete() {
-		const conf = toID(prompt("Do you really want to delete this team? Type 'yes' to confirm."));
-		if (conf !== 'yes') {
+		const conf = toID(prompt("Do you really want to delete this team? Type 'delete' to confirm."));
+		if (conf !== 'delete') {
 			return;
 		}
 		void query('deleteteam', { method: 'POST', body: { teamid: this.id } }).then(result => {
@@ -480,20 +211,10 @@ export class TeamViewer extends preact.Component<PageProps> {
 						`Team successfully deleted.` :
 						`Error while deleting team. Please try again later.`
 				);
-				if (result.success) {
-					location.replace('../');
+				if (result.success && PSRouter.rightLoc === this.props.loc) {
+					PSRouter.go(new URL(PSRouter.leftLoc || '/', location.href), 'replace', { keepViewer: false });
 				}
 			}
-		});
-	}
-
-	copyTeam() {
-		if (!this.state.team) return;
-		const team = unpackTeam(this.state.team.team);
-		navigator.clipboard.writeText(team.map(exportSet).join('\n\n'));
-		clearTimeout(this.state.copyButtonUsed);
-		this.setState({
-			copyButtonUsed: setTimeout(() => this.setState({ copyButtonUsed: undefined }), 3000),
 		});
 	}
 
@@ -507,42 +228,44 @@ export class TeamViewer extends preact.Component<PageProps> {
 		});
 	}
 
-	editTeamValue(val: 'format' | 'private', { currentTarget }: any) {
-		(this.state.teamEdits ||= {})[val] = currentTarget.value;
-		let changes;
-		if (val === 'format') {
-			let format = toID(currentTarget.value);
-			format = toID(BattleAliases[format]) || format;
-			if (!/^gen\d+/.test(format)) {
-				format = `gen9${format}`;
-			}
-			changes = changes || format !== this.state.team?.format;
-		} else if (val === 'private') {
-			changes = changes || currentTarget.value !== this.state.team?.private;
+	editTeam = (ev: Event) => {
+		const { name, value } = ev.currentTarget as HTMLInputElement | HTMLSelectElement;
+		const edits: TeamEdits = {};
+		if (name === 'private') edits.private = value === '1' ? 1 : 0;
+		if (name === 'format') edits.format = value;
+		this.setState((state: this['state']) => ({ teamEdits: { ...state.teamEdits, ...edits } }));
+	};
+
+	getTeamChanges(team: Team) {
+		const edits = this.state.teamEdits;
+		const changes: TeamEdits = {};
+		let format: string = toID(edits.format);
+		if (format && format !== team.format) {
+			format = toID(window.BattleAliases?.[format]) || format;
+			if (!/^gen\d+/.test(format)) format = Dex.modid + format;
+			if (format !== team.format) changes.format = format;
 		}
-		this.setState({
-			teamEdits: this.state.teamEdits,
-			changesMade: changes,
-		});
+		if (edits.private !== undefined && edits.private !== (team.private ? 1 : 0)) {
+			changes.private = edits.private;
+		}
+		return changes.format || changes.private !== undefined ? changes : null;
 	}
 
-	commitEdit() {
-		if (!this.state.changesMade || !this.state.team) return;
+	commitEdit(changes: TeamEdits) {
 		void query('editteam', {
 			method: 'POST',
-			body: { teamid: this.id, ...this.state.teamEdits },
+			body: { teamid: this.id, ...changes },
 		}).then(result => {
 			if (result.actionerror) {
-				this.setState({ editError: result.actionerror, changesMade: false, teamEdits: null });
+				this.setState({ editError: result.actionerror, teamEdits: {} });
 				return;
 			}
 			if (result.team.private !== this.state.team?.private) {
-				history.pushState({}, '', new URL(
-					location.href.split(this.id)[0] + this.id +
-					(result.team.private ? `-${result.team.private}` : '')
-				));
+				const path = `/view/${this.id}${result.team.private ? `-${result.team.private}` : ''}`;
+				if (PSRouter.rightLoc === this.props.loc) PSRouter.go(new URL(path, location.href), 'replace');
 			}
-			this.setState({ team: result.team, changesMade: false, teamEdits: null });
-		});
+			this.setState({ teamEdits: {}, editError: null });
+			this.showTeam(result.team);
+		}).catch(e => this.setState({ editError: e.message }));
 	}
 }

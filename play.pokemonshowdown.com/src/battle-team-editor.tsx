@@ -62,7 +62,8 @@ export class TeamEditorState extends PSModel {
 		set: Dex.PokemonSet,
 		index: number,
 	} | null = null;
-	search = new DexSearch();
+	/** Initialized when needed; not used in Teams. */
+	search!: DexSearch;
 	format = Dex.formats.get(`gen${this.gen}`);
 	originalSpecies: string | null = null;
 	narrow = false;
@@ -76,7 +77,6 @@ export class TeamEditorState extends PSModel {
 		super();
 		this.team = team;
 		this.updateTeam(false);
-		window.search = this.search;
 	}
 	updateTeam(readonly: boolean) {
 		if (this.team.format !== this.format.id) this.setFormat(this.team.format);
@@ -426,7 +426,7 @@ export class TeamEditorState extends PSModel {
 		return teams;
 	}
 	canAdd(): boolean {
-		return this.sets.length < 6 || this.team.isBox;
+		return !this.readonly && (this.sets.length < 6 || this.team.isBox);
 	}
 	showItem(set: Dex.PokemonSet) {
 		return !!(this.gen > 1 && !this.format.isLetsGo || set.item);
@@ -923,7 +923,8 @@ export class TeamEditorState extends PSModel {
 }
 
 export class TeamEditor extends preact.Component<{
-	team: Team, narrow?: boolean, onChange?: () => void, readOnly?: boolean,
+	team: Team, width?: number, onChange?: () => void, readOnly?: boolean,
+	exportOnly?: boolean, twoColumns?: boolean,
 	children?: preact.ComponentChildren, resources?: preact.ComponentChildren,
 	editorRef?: (editor: TeamEditorState) => void,
 }> {
@@ -1069,13 +1070,29 @@ export class TeamEditor extends preact.Component<{
 		}
 		const editor = this.editor;
 		window.editor = editor; // debug
-		editor.updateTeam(!!this.props.readOnly);
+		editor.updateTeam(!!(this.props.readOnly || this.props.exportOnly));
+		const width = this.props.width ?? window.innerWidth;
+		const narrow = width < 550;
+		const showStats = width >= 620;
+		if (this.props.exportOnly) {
+			editor.narrow = narrow;
+			return <div class="teameditor">
+				<TeamTextbox
+					key={this.props.twoColumns ? 'columns' : 'text'} editor={editor}
+					twoColumns={this.props.twoColumns} showStats={showStats}
+				/>
+			</div>;
+		}
+		if (!editor.search) {
+			editor.search = new DexSearch();
+			// purely for debugging
+			window.search = editor.search;
+		}
 		const mobileOptions = window.innerWidth < 635;
 		const spacious = this.getSpacious();
 		const zoomOutForms = this.getZoomOutForms();
 		const zoomOutSearch = this.getZoomOutSearch();
 		const useZoomedOutForms = this.mode === 'form' && zoomOutForms && mobileOptions;
-		const narrow = this.props.narrow ?? window.innerWidth < 500;
 		editor.narrow = !useZoomedOutForms && narrow;
 		editor.narrowStats = useZoomedOutForms || narrow;
 		const useSpaciousCSS = spacious && !mobileOptions || useZoomedOutForms;
@@ -1120,7 +1137,7 @@ export class TeamEditor extends preact.Component<{
 			{this.mode === 'form' ? (
 				<TeamEditorForm editor={editor} onChange={this.props.onChange} onUpdate={this.update} />
 			) : (
-				<TeamTextbox editor={editor} onChange={this.props.onChange} onUpdate={this.update} />
+				<TeamTextbox editor={editor} showStats={showStats} onChange={this.props.onChange} onUpdate={this.update} />
 			)}
 			{!this.editor.innerFocus && <div class="team-pad">
 				{this.props.children}
@@ -1135,7 +1152,7 @@ export class TeamEditor extends preact.Component<{
 }
 
 class TeamTextbox extends preact.Component<{
-	editor: TeamEditorState,
+	editor: TeamEditorState, twoColumns?: boolean, showStats: boolean,
 	onChange?: () => void, onUpdate?: () => void,
 }> {
 	override state = {
@@ -1215,14 +1232,14 @@ class TeamTextbox extends preact.Component<{
 				}
 			}
 			return BattleLog.escapeHTML(line);
-		}).join('\n') + '\n';
+		}).join('\n');
 	}
 	getYAt(index: number, fullLine?: boolean) {
 		if (index < 0) return 10;
 		if (index === 0) return 31;
 		const newValue = this.getValue().slice(0, index);
 		const prefix = fullLine && !newValue.endsWith('\n') ? newValue + '\n' : newValue;
-		if (this.miniedit) this.heightTester.innerHTML = TeamTextbox.formatExportable(prefix);
+		if (this.miniedit) this.heightTester.innerHTML = TeamTextbox.formatExportable(prefix) + '\n';
 		else (this.heightTester as HTMLTextAreaElement).value = prefix;
 		return this.heightTester.scrollHeight;
 	}
@@ -1771,11 +1788,16 @@ class TeamTextbox extends preact.Component<{
 		this.miniedit?.destroy();
 		this.miniedit = null;
 		this.textbox = textbox;
+		if (this.props.twoColumns) {
+			this.miniedit = new MiniEdit(textbox, { setContent: this.setColumnsContent, readOnly: true });
+			this.miniedit.setValue(text, null);
+			return;
+		}
 		this.heightTester = this.base!.querySelector<HTMLElement>('.heighttester')!;
 		if (textbox.tagName === 'PRE') {
 			const formatted = document.createElement('div');
 			const setContent = (value: string) => {
-				formatted.innerHTML = TeamTextbox.formatExportable(value);
+				formatted.innerHTML = TeamTextbox.formatExportable(value) + '\n';
 				textbox.classList.toggle('empty', !value);
 				if (textbox.innerHTML === formatted.innerHTML) return false;
 				textbox.innerHTML = formatted.innerHTML;
@@ -1795,11 +1817,11 @@ class TeamTextbox extends preact.Component<{
 				if (!key || key === 'formattextboxes') this.forceUpdate();
 			});
 		}
-		setTimeout(() => { if (this.textbox) this.updateText(); });
+		if (!this.props.twoColumns) setTimeout(() => { if (this.textbox) this.updateText(); });
 	}
 	override componentDidUpdate() {
 		this.bindTextbox();
-		if (this.heightTester.style.width !== `${this.textbox.offsetWidth}px`) this.updateText();
+		if (this.heightTester && this.heightTester.style.width !== `${this.textbox.offsetWidth}px`) this.updateText();
 	}
 	override componentWillUnmount() {
 		this.prefsSubscription?.unsubscribe();
@@ -1846,6 +1868,42 @@ class TeamTextbox extends preact.Component<{
 		if (searchResults) searchResults.scrollTop = 0;
 	}
 
+	renderSprite(set: Dex.PokemonSet, top: number) {
+		const dex = this.props.editor.dex;
+		const species = dex.species.get(set.species);
+		const spriteData = Dex.getTeambuilderSpriteData(set, dex);
+		return <div
+			aria-hidden={this.props.twoColumns || undefined} class={spriteData.pixelated ? 'pixelated' : ''}
+			style={`top:${top}px;left:0;position:absolute;text-align:right;` +
+				`width:94px;padding:103px 5px 0 0;min-height:24px;pointer-events:none;` +
+				Dex.getTeambuilderSprite(set, dex)}
+		>
+			<div>
+				{species.types.map(type => <PSIcon type={type} hideAlt={this.props.editor.readonly} />)}
+				<PSIcon item={set.item || null} />
+			</div>
+		</div>;
+	}
+	setColumnsContent = (text: string) => {
+		const sets = text.match(/[\s\S]+?(?:\n\n|$)/g) || [];
+		preact.render(<>
+			{sets.map((setText, i) => {
+				const set = this.props.editor.sets[i];
+				const finalNewline = i === sets.length - 1 ? '\n' : '';
+				return <div class="team-export-set">
+					{set && this.renderSprite(set, 0)}
+					<span dangerouslySetInnerHTML={{ __html: TeamTextbox.formatExportable(setText) + finalNewline }} />
+				</div>;
+			})}
+		</>, this.textbox);
+	};
+	copyColumns = (ev: ClipboardEvent) => {
+		const selection = this.miniedit?.getSelection();
+		if (!selection || !ev.clipboardData) return;
+		ev.clipboardData.setData('text/plain', this.getValue().slice(selection.start, selection.end));
+		ev.preventDefault();
+	};
+
 	renderDetails(set: Dex.PokemonSet, i: number) {
 		const editor = this.editor;
 		const species = editor.dex.species.get(set.species);
@@ -1854,7 +1912,9 @@ class TeamTextbox extends preact.Component<{
 		// em dash
 		const gender = genderID === 'N' ? '\u2014' : TL.gender[genderID] || genderID;
 
-		return <button class="textbox setdetails" name="details" value={i} onClick={this.clickDetails}>
+		return <button
+			class="textbox setdetails" name="details" value={i} disabled={editor.readonly} onClick={this.clickDetails}
+		>
 			<span class="detailcell">
 				<label>{TL`Level`}</label>{set.level || editor.format.defaultLevel}
 			</span>
@@ -1881,7 +1941,7 @@ class TeamTextbox extends preact.Component<{
 		const editor = this.editor;
 
 		// stat cell
-		return <button class="textbox setstats" name="stats" value={i} onClick={this.clickDetails}>
+		return <button class="textbox setstats" name="stats" value={i} disabled={editor.readonly} onClick={this.clickDetails}>
 			{StatForm.renderStatGraph(set, editor)}
 		</button>;
 	}
@@ -1909,7 +1969,7 @@ class TeamTextbox extends preact.Component<{
 			copyButtonUsed: setTimeout(() => this.setState({ copyButtonUsed: undefined }), 3000),
 		});
 	};
-	render() {
+	override render() {
 		const editor = this.props.editor;
 		const statsDetailsOffset = editor.gen >= 3 ? 18 : -1;
 		const resultsCSS = this.innerFocus && (
@@ -1917,17 +1977,28 @@ class TeamTextbox extends preact.Component<{
 		);
 		const richText = this.useMiniEdit();
 		const Field = richText ? 'pre' : 'textarea';
-		const padding = `padding-left:${editor.narrow ? '50px' : '100px'}`;
+		const copyButton = <p>
+			<button class={`button ${this.state.copyButtonUsed ? 'cur' : ''}`} onClick={this.copyAll}>
+				{this.state.copyButtonUsed ? (
+					<><i class="fa fa-check" aria-hidden></i> {TL`Copied!`}</>
+				) : (
+					<><i class="fa fa-copy" aria-hidden></i> {TL`[Copy]`}</>
+				)}
+			</button>
+		</p>;
+		if (this.props.twoColumns) {
+			return <div class="team-pad">
+				{copyButton}
+				<div
+					class="textbox teamtextbox team-export-columns" role="textbox" aria-label={TL`Import/Export`}
+					aria-multiline="true" aria-readonly="true" tabIndex={0} onKeyDown={this.readOnlyKeyDown} onCopy={this.copyColumns}
+				/>
+			</div>;
+		}
+		const { showStats } = this.props;
+		const padding = `padding-left:${editor.narrow ? 50 : 100}px;padding-right:${showStats ? 208 : 3}px`;
 		return <div class="team-pad">
-			<p>
-				<button class={`button ${this.state.copyButtonUsed ? 'cur' : ''}`} onClick={this.copyAll}>
-					{this.state.copyButtonUsed ? (
-						<><i class="fa fa-check" aria-hidden></i> {TL`Copied!`}</>
-					) : (
-						<><i class="fa fa-copy" aria-hidden></i> {TL`[Copy]`}</>
-					)}
-				</button>
-			</p>
+			{copyButton}
 			<div class="teameditor-text">
 				<Field
 					class="textbox teamtextbox" style={padding} role={richText ? 'textbox' : undefined}
@@ -1963,25 +2034,19 @@ class TeamTextbox extends preact.Component<{
 						if (editor.narrow) {
 							return <div style={`top:${prevOffset + 1}px;left:5px;position:absolute;text-align:center;pointer-events:none`}>
 								<div><PSIcon pokemon={species.id} /></div>
-								{species.types.map(type => <div><PSIcon type={type} /></div>)}
+								{species.types.map(type => <div><PSIcon type={type} hideAlt={editor.readonly} /></div>)}
 								<div><PSIcon item={set.item || null} /></div>
 							</div>;
 						}
-						const spriteData = Dex.getTeambuilderSpriteData(set, editor.dex);
-						return [<div
-							class={spriteData.pixelated ? 'pixelated' : ''}
-							style={
-								`top:${prevOffset - 7}px;left:0;position:absolute;text-align:right;` +
-								`width:94px;padding:103px 5px 0 0;min-height:24px;pointer-events:none;` +
-								Dex.getTeambuilderSprite(set, editor.dex)
-							}
-						>
-							<div>{species.types.map(type => <PSIcon type={type} />)}<PSIcon item={set.item || null} /></div>
-						</div>, <div style={`top:${prevOffset + statsDetailsOffset}px;right:9px;position:absolute`}>
-							{this.renderStats(set, i)}
-						</div>, <div style={`top:${prevOffset + statsDetailsOffset}px;right:145px;position:absolute`}>
-							{this.renderDetails(set, i)}
-						</div>];
+						return [
+							this.renderSprite(set, prevOffset - 7),
+							showStats && <div style={`top:${prevOffset + statsDetailsOffset}px;right:9px;position:absolute`}>
+								{this.renderStats(set, i)}
+							</div>,
+							showStats && <div style={`top:${prevOffset + statsDetailsOffset}px;right:145px;position:absolute`}>
+								{this.renderDetails(set, i)}
+							</div>,
+						];
 					})}
 					{editor.canAdd() && !(this.innerFocus && this.innerFocus.setIndex >= this.setInfo.length) && (
 						<div style={`top:${this.bottomY() - 3}px;left:${editor.narrow ? 55 : 105}px;position:absolute`}>
