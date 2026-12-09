@@ -689,7 +689,12 @@ class OptionsPanel extends PSRoomPanel {
 		}
 		case 'bwgfx': {
 			PS.prefs.set('bwgfx', value);
-			Dex.loadSpriteData(value || PS.prefs.noanim ? 'bw' : 'xy');
+			Dex.loadSpriteData(value || PS.prefs.noanim || PS.prefs.noidleanim ? 'bw' : 'xy');
+			break;
+		}
+		case 'noidleanim': {
+			PS.prefs.set('noidleanim', value);
+			if (value) Dex.loadSpriteData('bw');
 			break;
 		}
 		case 'language': {
@@ -703,7 +708,11 @@ class OptionsPanel extends PSRoomPanel {
 			break;
 		}
 		case 'refreshprompt':
-		case 'noanim':
+		case 'noanim': {
+			PS.prefs.set('noanim', value);
+			if (value) Dex.loadSpriteData('bw');
+			break;
+		}
 		case 'nopastgens':
 		case 'noselfhighlight':
 		case 'leavePopupRoom':
@@ -813,6 +822,11 @@ class OptionsPanel extends PSRoomPanel {
 				<label class="checkbox"> <input
 					name="noanim" checked={PS.prefs.noanim || false} type="checkbox" onChange={this.handleOnChange}
 				/> {TL`Disable animations`}</label>
+			</p>
+			<p>
+				<label class="checkbox"><input
+					name="noidleanim" checked={PS.prefs.noidleanim || false} type="checkbox" onChange={this.handleOnChange}
+				/> {TL`Disable idle animations`}</label>
 			</p>
 			<p>
 				<label class="checkbox"><input

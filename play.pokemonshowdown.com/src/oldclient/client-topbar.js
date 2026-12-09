@@ -463,6 +463,7 @@
 		events: {
 			'change input[name=noanim]': 'setNoanim',
 			'change input[name=nogif]': 'setNogif',
+			'change input[name=noidleanim]': 'setNoidleanim',
 			'change input[name=bwgfx]': 'setBwgfx',
 			'change input[name=nopastgens]': 'setNopastgens',
 			'change select[name=tournaments]': 'setTournaments',
@@ -536,6 +537,7 @@
 			}
 			buf += '<p><label class="optlabel">Background: <button class="button" name="background">Change background</button></label></p>';
 			buf += '<p><label class="checkbox"><input type="checkbox" name="noanim"' + (Dex.prefs('noanim') ? ' checked' : '') + ' /> Disable animations</label></p>';
+			buf += '<p><label class="checkbox"><input type="checkbox" name="noidleanim"' + (Dex.prefs('noidleanim') ? ' checked' : '') + ' /> Disable idle animations</label></p>';
 			if (navigator.userAgent.includes(' Chrome/64.')) {
 				buf += '<p><label class="checkbox"><input type="checkbox" name="nogif"' + (Dex.prefs('nogif') ? ' checked' : '') + ' /> Disable GIFs for Chrome 64 bug</label></p>';
 			}
@@ -617,7 +619,12 @@
 		setNoanim: function (e) {
 			var noanim = !!e.currentTarget.checked;
 			Storage.prefs('noanim', noanim);
-			Dex.loadSpriteData(noanim || Dex.prefs('bwgfx') ? 'bw' : 'xy');
+			Dex.loadSpriteData(noanim || Dex.prefs('bwgfx') || Dex.prefs('noidleanim') ? 'bw' : 'xy');
+		},
+		setNoidleanim: function (e) {
+			var noidleanim = !!e.currentTarget.checked;
+			Storage.prefs('noidleanim', noidleanim);
+			Dex.loadSpriteData(noidleanim || Dex.prefs('noanim') || Dex.prefs('bwgfx') ? 'bw' : 'xy');
 		},
 		setNogif: function (e) {
 			var nogif = !!e.currentTarget.checked;
@@ -644,7 +651,7 @@
 		setBwgfx: function (e) {
 			var bwgfx = !!e.currentTarget.checked;
 			Storage.prefs('bwgfx', bwgfx);
-			Dex.loadSpriteData(bwgfx || Dex.prefs('noanim') ? 'bw' : 'xy');
+			Dex.loadSpriteData(bwgfx || Dex.prefs('noanim') || Dex.prefs('noidleanim') ? 'bw' : 'xy');
 		},
 		setNopastgens: function (e) {
 			var nopastgens = !!e.currentTarget.checked;
