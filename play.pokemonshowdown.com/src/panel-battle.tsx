@@ -42,7 +42,7 @@ export class BattlesRoom extends PSRoom {
 		super(options);
 		this.refresh();
 		// If graphics preference is set to use BW sprites
-		if (PS.prefs.bwgfx) {
+		if (PS.prefs.bwgfx || PS.prefs.noanim || PS.prefs.noidleanim) {
 			Dex.loadSpriteData('bw');
 		}
 	}

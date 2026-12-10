@@ -108,6 +108,11 @@ class PSPrefs extends PSStreamModel<string | null> {
 
 	/* Graphics Preferences */
 	noanim: boolean | null = null;
+	/**
+	 * Shows still sprites instead of animated GIFs, so Pokemon do not
+	 * idle in place. Move animations and other battle animations still play.
+	 */
+	noidleanim: boolean | null = null;
 	bwgfx: boolean | null = null;
 	nopastgens: boolean | null = null;
 
