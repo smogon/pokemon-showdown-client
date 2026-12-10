@@ -1587,7 +1587,7 @@ export class Ability implements Effect {
 
 	readonly rating: number;
 	readonly flags: AbilityFlags;
-	readonly isNonstandard: boolean;
+	readonly isNonstandard: string | null;
 
 	constructor(id: ID, name: string, data: any) {
 		if (!data || typeof data !== 'object') data = {};
@@ -1601,7 +1601,7 @@ export class Ability implements Effect {
 		this.desc = data.desc || data.shortDesc || '';
 		this.rating = data.rating || 1;
 		this.flags = data.flags || {};
-		this.isNonstandard = !!data.isNonstandard;
+		this.isNonstandard = data.isNonstandard || null;
 		if (!this.gen) {
 			if (this.num >= 234) {
 				this.gen = 8;
