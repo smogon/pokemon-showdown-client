@@ -545,7 +545,7 @@ class FormatDropdownPanel extends PSRoomPanel {
 							class={`option${curFormat === format.id ? ' cur' : ''}`}
 						>
 							{format.name.startsWith('[Gen 9] National Dex') ? format.name :
-							format.name.replace('[Gen 8 ', '[').replace('[Gen 9] ', '').replace('[Gen 7 ', '[')}
+							format.name.replace('[Gen 8 ', '[').replace('[Gen 9] ', '').replace('[Gen 9 ', '[').replace('[Gen 7 ', '[')}
 							{format.section === 'No Format' && <em> {TL`(uncategorized)`}</em>}
 							<i class="star fa fa-star-o" data-cmd={`/star ${format.id}`}></i>
 						</button></li>)}</ul>;
