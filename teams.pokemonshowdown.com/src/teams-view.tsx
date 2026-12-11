@@ -186,6 +186,13 @@ export class TeamViewer extends preact.Component<TeamViewerProps> {
 	}
 
 	loadTeamData() {
+		const elem = document.getElementById(`teamdata-${this.props.loc}`);
+		if (elem) {
+			const team: Team = JSON.parse(elem.textContent);
+			elem.remove();
+			this.showTeam(team);
+			return;
+		}
 		void query('getteam', { query: { teamid: this.id, password: this.pw, full: 1 } }).then(result => {
 			if (result.actionerror) {
 				this.setState({ error: result.actionerror });

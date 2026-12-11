@@ -128,8 +128,6 @@ compiledFiles += compiler.compileToDir(`play.pokemonshowdown.com/src`, `play.pok
 
 compiledFiles += compiler.compileToDir(`replay.pokemonshowdown.com/src`, `replay.pokemonshowdown.com/js`, compileOpts);
 
-compiledFiles += compiler.compileToDir(`teams.pokemonshowdown.com/src`, `teams.pokemonshowdown.com/js`, compileOpts);
-
 try {
 	fs.statSync('play.pokemonshowdown.com/data/text/en.js');
 	// English text exists, we can compile battledata
@@ -289,10 +287,5 @@ replaysContents = replaysContents.replace('<?php', "<?php\n\nchdir(dirname(__DIR
 replaysContents = cachebust(replaysContents, 'replay.pokemonshowdown.com');
 fs.mkdirSync('replay.pokemonshowdown.com/caches', { recursive: true });
 fs.writeFileSync('replay.pokemonshowdown.com/caches/index.php', replaysContents);
-
-let teamsContents = fs.readFileSync('teams.pokemonshowdown.com/index.html', UTF8);
-teamsContents = cachebust(teamsContents, 'teams.pokemonshowdown.com');
-fs.mkdirSync('teams.pokemonshowdown.com/caches', { recursive: true });
-fs.writeFileSync('teams.pokemonshowdown.com/caches/index.html', teamsContents);
 
 console.log("DONE");
