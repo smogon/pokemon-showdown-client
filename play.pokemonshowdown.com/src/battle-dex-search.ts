@@ -977,6 +977,32 @@ abstract class BattleTypedSearch<T extends SearchType> {
 
 		return '' as ID;
 	}
+	protected isLearnsetMoveAvailable(move: Dex.Move) {
+		if (!this.formatType?.includes('natdex') && move.isNonstandard === 'Past') return false;
+		if (
+			this.formatType?.startsWith('dlc1') &&
+			BattleTeambuilderTable['gen8dlc1']?.nonstandardMoves.includes(move.id)
+		) {
+			return false;
+		}
+		if (
+			this.formatType?.includes('predlc') &&
+			BattleTeambuilderTable['gen9predlc']?.nonstandardMoves.includes(move.id)
+		) {
+			return false;
+		}
+		if (
+			this.formatType?.includes('svdlc1') &&
+			BattleTeambuilderTable['gen9dlc1']?.nonstandardMoves.includes(move.id)
+		) {
+			return false;
+		}
+		return true;
+	}
+	protected canSketch(move: Dex.Move) {
+		if (!move.exists || move.gen > this.dex.gen || move.flags.nosketch || move.isMax || move.isZ) return false;
+		return !move.isNonstandard || (move.isNonstandard === 'Past' && this.formatType === 'natdex');
+	}
 	protected canLearn(speciesid: ID, moveid: ID) {
 		const move = this.dex.moves.get(moveid);
 		if (this.formatType?.includes('natdex') && move.isNonstandard &&
@@ -1011,6 +1037,14 @@ abstract class BattleTypedSearch<T extends SearchType> {
 			if (learnset && (moveid in learnset) && (!this.format.startsWith('tradebacks') ? learnset[moveid].includes(genChar) :
 				learnset[moveid].includes(genChar) || (learnset[moveid].includes(`${gen + 1}`) && move.gen === gen)) &&
 				(!eggMovesOnly || (learnset[moveid].includes('e') && this.dex.gen === 9))
+			) {
+				return true;
+			}
+			const sketch = learnset?.sketch;
+			if (
+				sketch?.includes(genChar) && sketch.includes(`${gen}`) &&
+				(!eggMovesOnly || (gen === 9 && sketch.includes('e'))) &&
+				this.canSketch(move) && this.isLearnsetMoveAvailable(this.dex.moves.get('sketch'))
 			) {
 				return true;
 			}
@@ -1859,27 +1893,7 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 					) {
 						continue;
 					}
-					if (!this.formatType?.includes('natdex') && move.isNonstandard === "Past") {
-						continue;
-					}
-					if (
-						this.formatType?.startsWith('dlc1') &&
-						BattleTeambuilderTable['gen8dlc1']?.nonstandardMoves.includes(moveid)
-					) {
-						continue;
-					}
-					if (
-						this.formatType?.includes('predlc') &&
-						BattleTeambuilderTable['gen9predlc']?.nonstandardMoves.includes(moveid)
-					) {
-						continue;
-					}
-					if (
-						this.formatType?.includes('svdlc1') &&
-						BattleTeambuilderTable['gen9dlc1']?.nonstandardMoves.includes(moveid)
-					) {
-						continue;
-					}
+					if (!this.isLearnsetMoveAvailable(move)) continue;
 					if (moves.includes(moveid)) continue;
 					moves.push(moveid);
 					if (moveid === 'sketch') sketch = true;
@@ -1897,13 +1911,10 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 			for (let id in BattleMovedex) {
 				if (!format.startsWith('cap') && (id === 'paleowave' || id === 'shadowstrike')) continue;
 				const move = dex.moves.get(id);
-				if (move.gen > dex.gen || !move.exists) continue;
 				if (sketch) {
-					if (move.flags['nosketch'] || move.isMax || move.isZ) continue;
-					if (move.isNonstandard && move.isNonstandard !== 'Past') continue;
-					if (move.isNonstandard === 'Past' && this.formatType !== 'natdex') continue;
-					sketchMoves.push(move.id);
+					if (this.canSketch(move)) sketchMoves.push(move.id);
 				} else {
+					if (move.gen > dex.gen || !move.exists) continue;
 					if (!(dex.gen < 8 || this.formatType === 'natdex') && move.isZ) continue;
 					if (typeof move.isMax === 'string') continue;
 					if (move.isMax && dex.gen > 8) continue;
