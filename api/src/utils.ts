@@ -11,6 +11,15 @@ export function toID(text: any): string {
 	return `${text}`.toLowerCase().replace(/[^a-z0-9]+/g, '');
 }
 
+export function parseGameOrigin(origin: string, allowLocalhost: boolean) {
+	const url = URL.parse(origin);
+	if (url?.origin !== origin) return null;
+	if (allowLocalhost && origin === 'http://localhost:8080') return url;
+	if (!['http:', 'https:'].includes(url.protocol) || url.port) return null;
+	if (!/^[a-z0-9_.-]+\.psim\.us$/.test(url.hostname)) return null;
+	return url;
+}
+
 export function time() {
 	// Date.now() is in milliseconds but Unix timestamps are in seconds
 	return Math.trunc(Date.now() / 1000);

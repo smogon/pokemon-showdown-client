@@ -3,7 +3,7 @@
  *
  * Handles authentication, renaming, etc.
  *
- * @author mia-pi-git, Zarel
+ * @author Zarel, mia-pi-git
  */
 
 import * as bcrypt from 'bcrypt';
@@ -11,7 +11,7 @@ import { Config } from './config-loader.ts';
 import * as crypto from 'node:crypto';
 import * as gal from 'google-auth-library';
 import { SQL } from './database.ts';
-import type { ActionContext } from './server.ts';
+import type { ActionContext, ActionRequest } from './server.ts';
 import { toID, time, signAsync } from './utils.ts';
 import {
 	ladder, loginthrottle, loginattempts, sessions, users, usermodlog,
@@ -41,6 +41,20 @@ export class User {
 	constructor(name?: string) {
 		if (name) this.setName(name);
 	}
+	static nameError(name?: string | null) {
+		if (!name) return 'Please enter a username.';
+		return /[,|;]/.test(name) ? "Usernames can't contain a comma (,), vertical bar (|), or semicolon (;)." : '';
+	}
+	static validateName(name?: string): asserts name is string {
+		const error = User.nameError(name);
+		if (error) throw new ActionError(error);
+	}
+	static async getLoginMethod(name: string) {
+		const account = await users.get(toID(name));
+		if (!account) return null;
+		if (account.banstate >= 100 || ((account as any).password && account.nonce)) return 'unavailable';
+		return account.email?.endsWith('@') ? 'google' : 'password';
+	}
 	static async fromSid(cookie?: string, session?: Session) {
 		const parts = cookie?.split(',').filter(Boolean);
 		if (parts?.length !== 3) return null;
@@ -62,18 +76,24 @@ export class User {
 			return null;
 		}
 
-		const user = await new User().login(name);
+		const account = await users.get(row.userid, ['username', 'group', 'banstate']);
+		if (account && account.banstate >= 100) {
+			session?.deleteCookie();
+			return null;
+		}
+		const displayName = account?.username && toID(account.username) === row.userid ?
+			account.username.replace(/[,|;]/g, '') : name;
 		if (session) session.session = sessionId;
-		return user;
+		return new User().setLoggedIn(displayName, account?.group || 0);
 	}
 	setName(name: string) {
 		this.name = name;
 		this.id = toID(name);
 	}
-	async login(name: string) {
+	setLoggedIn(name: string, group: number) {
 		this.setName(name);
 		this.loggedIn = this.id;
-		this.group = (await users.get(this.id))?.group || 0;
+		this.group = group;
 		return this;
 	}
 	logout() {
@@ -88,6 +108,17 @@ export class User {
 		// 6 - admin (no 2fa)
 		return [2, 6].includes(this.group);
 	}
+}
+
+export type LoginFields = { password: string } | { idToken: string };
+
+interface AssertionChallenge {
+	keyId?: number;
+	challenge: string;
+	token?: string;
+	prefix: string;
+	serverHost: string;
+	error?: string;
 }
 
 export class Session {
@@ -182,24 +213,26 @@ export class Session {
 			// 0 affected rows almost always means user already exists
 			return null;
 		}
-		return this.login(username, password);
+		return this.login(username, { password });
 	}
-	async login(name: string, pass: string) {
+	async login(name: string, loginFields: LoginFields | { pass: string }) {
 		const curTime = time();
 		const user = await this.context.getUser();
-		await this.logout();
 		const userid = toID(name);
-		const info = await users.get(userid);
-		if (!info) {
-			// unregistered. just do the thing
-			return user.login(name);
+		const account = await users.get(userid);
+		if (!account) {
+			if (!('pass' in loginFields)) throw new ActionError('This username is not registered.');
+			// unregistered
+			await this.logout();
+			return user.setLoggedIn(name, 0);
 		}
-		// previously, there was a case for banstate here in the php.
-		// this is not necessary, as getAssertion handles that. Proceed to verification.
-		const verified = await this.passwordVerify(name, pass);
+		// THIS IS ACTUALLY IMPORTANT TO CHECK HERE. DO NOT DELETE. -Zarel
+		if (account.banstate >= 100) throw new ActionError('Your username is no longer available.');
+		const verified = await this.verifyPassword(account, loginFields);
 		if (!verified) {
 			throw new ActionError('Wrong password.');
 		}
+		await this.logout();
 		const timeout = (curTime + SID_DURATION);
 		const ip = this.context.getIp();
 		const sidhash = this.sidhash = await this.makeSid();
@@ -211,7 +244,7 @@ export class Session {
 			ip,
 		});
 		this.session = res.insertId || 0;
-		return user.login(name);
+		return user.setLoggedIn(name, account.group);
 	}
 	async logout(deleteCookie = false) {
 		if (!this.session) return false;
@@ -222,17 +255,83 @@ export class Session {
 		if (deleteCookie) this.deleteCookie();
 		user.logout();
 	}
-	async getAssertion(
-		userid: string, challengekeyid = -1, user: User | null, challenge = '', challengeprefix = ''
-	) {
+	static unpackChallenge(
+		{ challengekeyid, challenge, challstr }: { challengekeyid?: string, challenge?: string, challstr?: string },
+		requireChallenge: boolean | 'packed' = false
+	): { rawChallenge: string, challenge: string, keyId?: number, token?: string, error?: string } {
+		if (challstr !== undefined && challenge !== undefined) {
+			throw new ActionError('Please supply only one of challstr and challenge.');
+		}
+		const rawChallenge = challstr ?? challenge ?? '';
+		if (!rawChallenge && requireChallenge) throw new ActionError('No challstr provided.');
+
+		challenge = rawChallenge;
+		const delimiter = [';', '%7C', '|'].find(delim => rawChallenge.includes(delim));
+		let token;
+		if (delimiter) {
+			[challengekeyid, challenge, token] = rawChallenge.split(delimiter);
+		}
+		if (requireChallenge === 'packed') {
+			if (!delimiter || !challengekeyid || !/^\d+$/.test(challengekeyid)) {
+				throw new ActionError('Send the full challstr from the game server, including its key ID.');
+			}
+			if (!challenge) throw new ActionError('The challenge string is missing its challenge.');
+		}
+
+		const keyId = delimiter || challengekeyid ? Number(challengekeyid) : undefined;
+		if (!challenge && keyId !== undefined) throw new ActionError('No challstr provided.');
+		if (challenge && keyId === undefined) throw new ActionError('The challenge is missing its key ID.');
+
+		const parsed = { rawChallenge, keyId, challenge, token: token || undefined };
+		// Return any errors that getLegacyAssertion needs to convert to the legacy error format
+		if (challenge && toID(challenge) !== challenge) return { ...parsed, error: 'Corrupt challenge' };
+		if (keyId === undefined) return parsed;
+		if (!Number.isInteger(keyId) || keyId < 1) {
+			return { ...parsed, error: (
+				'This server is requesting an invalid login key. ' +
+				'This probably means that either you are not connected to a server, ' +
+				'or the server is set up incorrectly.'
+			) };
+		}
+		if (Config.compromisedkeys.includes(keyId)) {
+			return { ...parsed, error: (
+				`This server is using login key ${keyId}, which is no longer supported. ` +
+				`Please tell the server operator to update their config.js file.`
+			) };
+		}
+		if (Config.challengekeyid !== keyId) return { ...parsed, error: 'Unknown key ID' };
+		return parsed;
+	}
+	async getChallenge(
+		params: ActionRequest,
+		{ prefix = '', requireChallenge }: { prefix?: string, requireChallenge?: boolean | 'packed' } = {}
+	): Promise<AssertionChallenge> {
+		const { rawChallenge, ...parsed } = Session.unpackChallenge(params, requireChallenge);
+		const serverHost = await this.context.getHostForAssertion();
+		return { ...parsed, prefix, serverHost };
+	}
+	async getLegacyAssertion(request: { userid: string, user?: User | null, challenge: AssertionChallenge }) {
+		const result = await this.getAssertion(request);
+		if ('actionerror' in result) return ';;' + result.actionerror;
+		if (result.status === 'password-required') return ';';
+		if (result.status === 'google-required') return ';;@gmail';
+		return result.assertion || '';
+	}
+	async getAssertion({ userid, user, challenge }: {
+		userid: string, user?: User | null, challenge: AssertionChallenge,
+	}): Promise<
+		{ actionerror: string } |
+		{ status: 'guest' | 'signed-in' | 'google-required' | 'password-required', assertion?: string }
+		> {
+		if (challenge.error) return { actionerror: challenge.error };
 		if (userid === 'guest') {
-			return ';';
+			return { status: 'password-required' };
 		} else if (userid.startsWith('guest')) {
-			return ';;Your username cannot start with \'guest\'.';
+			return { actionerror: 'Your username cannot start with \'guest\'.' };
 		} else if (userid.length > 18) {
-			return ';;Your username must be less than 19 characters long.';
+			return { actionerror: 'Your username must be less than 19 characters long.' };
 		} else if (!Session.isUseridAllowed(userid)) {
-			return ';;Your username contains disallowed text.';
+			return { actionerror: 'Your username contains disallowed text.' };
 		}
 		let data;
 		const ip = this.context.getIp();
@@ -246,8 +345,7 @@ export class Session {
 		const { banstate, group, registertime, logintime } = userData || {
 			banstate: 0, registertime: 0, logintime: 0, group: 0,
 		};
-		const server = await this.context.getServer();
-		const serverHost = server?.server || 'sim3.psim.us';
+		const { serverHost } = challenge;
 
 		if (user.loggedIn === userid) {
 			// already logged in
@@ -265,7 +363,7 @@ export class Session {
 				} else if (banstate <= -10) {
 					userType = '4';
 				} else if (banstate >= 100) {
-					return ';;Your username is no longer available.';
+					return { actionerror: 'Your username is no longer available.' };
 				} else if (banstate >= 40) {
 					userType = '2';
 				} else if (banstate >= 30) {
@@ -291,68 +389,27 @@ export class Session {
 			data = `${userid},${userType},${time()},${serverHost}`;
 		} else {
 			if (userid.length < 1 || !/[a-z]/.test(userid)) {
-				return ';;Your username must contain at least one letter.';
+				return { actionerror: 'Your username must contain at least one letter.' };
 			}
-			const userstate = await users.get(userid);
-			if (userstate) {
-				if (userstate.banstate >= 100 || ((userstate as any).password && userstate.nonce)) {
-					return ';;Your username is no longer available.';
-				}
-				if (userstate.email?.endsWith('@')) {
-					return ';;@gmail';
-				}
-				return ';';
-			} else {
-				// Unregistered username.
-				userType = '1';
-				if (forceUsertype) userType = forceUsertype;
-				data = `${userid},${userType},${time()},${serverHost}`;
-			}
-		}
-		let splitChallenge: string[] = [];
-		for (const delim of [';', '%7C', '|']) {
-			splitChallenge = challenge.split(delim);
-			if (splitChallenge.length > 1) break;
-		}
+			const method = await User.getLoginMethod(userid);
+			if (method === 'unavailable') return { actionerror: 'Your username is no longer available.' };
+			if (method) return { status: `${method}-required` };
 
-		let challengetoken;
-		if (splitChallenge.length > 1) {
-			challengekeyid = parseInt(splitChallenge[0]);
-			challenge = splitChallenge[1];
-			if (splitChallenge[2] && !challengetoken) challengetoken = splitChallenge[2];
+			// Unregistered username.
+			userType = forceUsertype || '1';
+			data = `${userid},${userType},${time()},${serverHost}`;
 		}
+		const status = user.loggedIn === userid ? 'signed-in' : 'guest';
+		if (challenge.keyId === undefined) return { status };
 
-		if (challenge && toID(challenge) !== challenge) {
-			// Bogus challenge.
-			return ';;Corrupt challenge';
-		}
-		if (challengekeyid < 1) {
-			return (
-				';;This server is requesting an invalid login key. ' +
-				'This probably means that either you are not connected to a server, ' +
-				'or the server is set up incorrectly.'
-			);
-		} else if (Config.compromisedkeys.includes(challengekeyid)) {
-			// Compromised keys - no longer supported.
-			return (
-				`;;This server is using login key ${challengekeyid}, which is no longer supported. ` +
-				`Please tell the server operator to update their config.js file.`
-			);
-		} else if (Config.challengekeyid !== challengekeyid) {
-			// Bogus key id.
-			return ';;Unknown key ID';
-		} else {
-			// Include the challenge in the assertion.
-			data = (challengeprefix || '') + challenge + ',' + data;
-		}
-
+		data = challenge.prefix + challenge.challenge + ',' + data;
 		if (Config.validateassertion) {
 			data = await Config.validateassertion.call(
-				this, challengetoken, user, data, serverHost
+				this, challenge.token, user, data, serverHost
 			);
 		}
 
-		return data + ';' + await signAsync('RSA-SHA1', data, Config.privatekey);
+		return { status, assertion: data + ';' + await signAsync('RSA-SHA1', data, Config.privatekey) };
 	}
 	static getBannedNameTerms() {
 		return [
@@ -394,13 +451,16 @@ export class Session {
 		});
 		await sessions.deleteAll()`WHERE userid = ${userid}`;
 		if (user.id === userid) {
-			await this.login(name, pass);
+			await this.login(name, { pass });
 		}
 		return true;
 	}
-	async passwordVerify(name: string, pass: string) {
+	async verifyPassword(
+		account: { userid: string, email: string | null, passwordhash: string | null },
+		loginFields: LoginFields | { pass: string }
+	) {
 		const ip = this.context.getIp();
-		const userid = toID(name);
+		const { userid } = account;
 		let attempts = (await loginattempts.get(userid)) as { time: number, count: number };
 		if (attempts) {
 			const shouldBeBlocked = (
@@ -409,7 +469,7 @@ export class Session {
 					// has an active login session on that IP - it's them, let them through
 					await sessions.selectOne()`WHERE ip = ${ip} AND userid = ${userid}` ||
 					// 2fa, allow them through
-					!!(await users.get(userid))?.email
+					!!account.email
 				)
 			);
 			if (shouldBeBlocked) {
@@ -445,15 +505,16 @@ export class Session {
 			}
 		}
 
-		const userData = await users.get(userid);
-		if (userData?.email?.endsWith('@')) {
+		if (account.email?.endsWith('@')) {
+			if ('password' in loginFields || !Config.gapi_clientid) return false;
+			const idToken = 'pass' in loginFields ? loginFields.pass : loginFields.idToken;
 			try {
 				const ticket = await Session.oauth.verifyIdToken({
-					idToken: pass,
+					idToken,
 					audience: Config.gapi_clientid,
 				});
 				const payload = ticket.getPayload()!; // dunno why this would happen.
-				if (payload.email?.toLowerCase() !== userData.email.slice(0, -1).toLowerCase()) {
+				if (payload.email?.toLowerCase() !== account.email.slice(0, -1).toLowerCase()) {
 					throw new ActionError(
 						`Wrong Google account for this Showdown account (${payload.email!} doesn't match this account)`
 					);
@@ -465,10 +526,12 @@ export class Session {
 			}
 		}
 
+		if ('idToken' in loginFields) return false;
+		const password = 'pass' in loginFields ? loginFields.pass : loginFields.password;
 		let rehash = false;
-		if (userData?.passwordhash) {
-			userData.passwordhash = Session.sanitizeHash(userData.passwordhash);
-			if (!(await bcrypt.compare(pass, userData.passwordhash))) {
+		if (account.passwordhash) {
+			const passwordhash = Session.sanitizeHash(account.passwordhash);
+			if (!(await bcrypt.compare(password, passwordhash))) {
 				if (throttleTable) {
 					throttleTable.count++;
 					await loginthrottle.update(ip, {
@@ -491,18 +554,16 @@ export class Session {
 			}
 			// i don't know how often this is actually necessary. so let's make this configurable.
 			if (Config.passwordNeedsRehash) {
-				rehash = await Config.passwordNeedsRehash.call(
-					this, userid, userData['passwordhash']
-				);
+				rehash = await Config.passwordNeedsRehash.call(this, userid, passwordhash);
 			}
 		} else {
 			return false;
 		}
 		if (rehash) {
 			// create a new password hash for the user
-			const hash = await bcrypt.hash(pass, Config.passwordSalt);
+			const hash = await bcrypt.hash(password, Config.passwordSalt);
 			if (hash) {
-				await users.update(toID(name), {
+				await users.update(userid, {
 					passwordhash: hash, nonce: null,
 				});
 			}

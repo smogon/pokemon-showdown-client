@@ -2,6 +2,7 @@ import preact from "../js/lib/preact";
 import { toID, toRoomid, toUserid, Dex, PSUtils, TL } from "./battle-dex";
 import type { ID } from "./battle-dex-data";
 import { BattleLog } from "./battle-log";
+import { PSLoginPopup } from "./login-popup";
 import { PSLoginServer } from "./client-connection";
 import { PSBackground } from "./client-core";
 import {
@@ -905,7 +906,7 @@ class OptionsPanel extends PSRoomPanel {
 class GooglePasswordBox extends preact.Component<{ name: string }> {
 	override componentDidMount() {
 		window.gapiCallback = (response: any) => {
-			PS.user.changeNameWithPassword(this.props.name, response.credential, { needsGoogle: true });
+			PS.user.login(this.props.name, { idToken: response.credential });
 		};
 
 		PS.user.gapiLoaded = true;
@@ -963,7 +964,7 @@ class LoginPanel extends PSRoomPanel {
 		ev.preventDefault();
 		const passwordBox = this.base!.querySelector<HTMLInputElement>('input[name=password]');
 		if (passwordBox) {
-			PS.user.changeNameWithPassword(this.getUsername(), passwordBox.value);
+			PS.user.login(this.getUsername(), { password: passwordBox.value });
 		} else {
 			PS.user.changeName(this.getUsername());
 		}
@@ -990,6 +991,20 @@ class LoginPanel extends PSRoomPanel {
 	override render() {
 		const room = this.props.room;
 		const loginState = room.args as PSLoginState;
+		if (PS.user.unsupportedTestclientLogin) {
+			return <PSPanelWrapper room={room} width={280}><div class="pad">
+				<p>You can't log in on testclient unless it's running on localhost.</p>
+				<p><a href="https://github.com/smogon/pokemon-showdown-client#test-keys" target="_blank" rel="noopener">
+					See the README for how to set up a test key.
+				</a></p>
+			</div></PSPanelWrapper>;
+		}
+		if (PS.user.usesTestclientPopup) {
+			return <PSPanelWrapper room={room} width={280}><div class="pad">
+				{loginState?.error && <p class="error">{loginState.error}</p>}
+				<button type="button" class="button" onClick={() => PS.user.openLoginPopup()}>{TL`[Choose name]`}</button>
+			</div></PSPanelWrapper>;
+		}
 		return <PSPanelWrapper room={room} width={280}><div class="pad">
 			<h3>{TL`[Log in]`}</h3>
 			<form onSubmit={this.handleSubmit}>
@@ -1022,7 +1037,11 @@ class LoginPanel extends PSRoomPanel {
 				</p>}
 				{loginState?.needsGoogle && <>
 					<p><i class="fa fa-level-up fa-rotate-90" aria-hidden></i> <strong>{TL`if you registered this name:`}</strong></p>
-					<p><GooglePasswordBox name={this.getUsername()} /></p>
+					{PSLoginPopup.needed() ? <p>
+						<button type="button" class="button" onClick={() => PS.user.openLoginPopup(this.getUsername())}>
+							{TL`[Log in]`} with Google
+						</button>
+					</p> : <p><GooglePasswordBox name={this.getUsername()} /></p>}
 				</>}
 				<p class="buttonbar">
 					{PS.user.loggingIn ? (

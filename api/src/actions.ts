@@ -15,7 +15,7 @@ import { Replays } from './replays.ts';
 import {
 	type ActionContext, type ActionRequest, type QueryHandler, Server, DISPATCH_PREFIX,
 } from './server.ts';
-import { ActionError, Session } from './user.ts';
+import { ActionError, Session, User } from './user.ts';
 import {
 	toID, updateserver, bash, time, signAsync, TimeSorter,
 } from './utils.ts';
@@ -153,18 +153,41 @@ function exportTeam(team: string) {
 
 function requireTeamMutationRequest(context: ActionContext, params: ActionRequest) {
 	if (context.request.method !== 'POST' ||
-		(!params.sid && !OAuth.isSameOriginRequest(context))) {
+		(!params.sid && !context.isSameOriginRequest())) {
 		throw new ActionError("Invalid team change request.");
 	}
 }
+
+const legacyLogin: QueryHandler = async function (params) {
+	if (params.password !== undefined || params.idToken !== undefined) {
+		throw new ActionError('pass is the legacy API and password/idToken is the new API');
+	}
+	const { name } = params;
+	if (!name || !params.pass) {
+		throw new ActionError('incorrect login data, you need "name" and "pass" fields');
+	}
+	User.validateName(name);
+	const userid = toID(name);
+	if (!userid) {
+		throw new ActionError('incorrect login data, userid must contain at least one letter or number');
+	}
+
+	const challenge = await this.session.getChallenge(params, { requireChallenge: true });
+	const user = await this.session.login(name, { pass: params.pass });
+	const assertion = await this.session.getLegacyAssertion({ userid, user, challenge });
+	await this.session.setSid();
+	return {
+		actionsuccess: true,
+		assertion,
+		curuser: { loggedin: true, username: name, userid },
+	};
+};
 
 export const actions: { [k: string]: QueryHandler } = {
 	async register(params) {
 		this.verifyCrossDomainRequest();
 		const { username, password, cpassword, captcha } = params;
-		if (!username) {
-			throw new ActionError(`You must specify a username.`);
-		}
+		User.validateName(username);
 		const userid = toID(username);
 		if (!/[a-z]/.test(userid)) {
 			throw new ActionError(`Your username must include at least one letter.`);
@@ -192,17 +215,15 @@ export const actions: { [k: string]: QueryHandler } = {
 		if (regcount && regcount > 2) {
 			throw new ActionError(`You cannot register more than 2 names every 2 hours.`);
 		}
+		const challenge = await this.session.getChallenge(params, { requireChallenge: true });
 		const user = await this.session.addUser(username, password);
 		if (user === null) {
 			throw new ActionError(`Your username is already taken.`);
 		}
-		const challengekeyid = parseInt(params.challengekeyid!) || -1;
-		const challenge = params.challstr || params.challenge || "";
-		if (!challenge) throw new ActionError(`Invalid challenge string argument.`);
-		const assertion = await this.session.getAssertion(userid, challengekeyid, user, challenge);
+		const assertion = await this.session.getLegacyAssertion({ userid, user, challenge });
 		return {
 			assertion,
-			actionsuccess: !assertion.startsWith(';'),
+			actionsuccess: !!assertion && !assertion.startsWith(';'),
 			curuser: { loggedin: true, username, userid },
 		};
 	},
@@ -220,31 +241,74 @@ export const actions: { [k: string]: QueryHandler } = {
 	},
 
 	async login(params) {
-		this.setPrefix('');
-		const challengeprefix = this.verifyCrossDomainRequest();
 		if (this.request.method !== 'POST') {
-			throw new ActionError(`For security reasons, logins must happen with POST data.`);
+			throw new ActionError('For security reasons, logins must happen with POST data.');
 		}
-		if (!params.name || !params.pass) {
-			throw new ActionError(`incorrect login data, you need "name" and "pass" fields`);
+		if (params.pass !== undefined) return legacyLogin.call(this, params);
+
+		if (!this.isSameOriginRequest()) {
+			this.response.statusCode = 403;
+			throw new ActionError('Login requires a same-origin request.');
 		}
-		const userid = toID(params.name);
-		if (!userid) {
-			throw new ActionError(`incorrect login data, userid must contain at least one letter or number`);
+		const { name, password, idToken } = params;
+		User.validateName(name);
+		const userid = toID(name);
+		if (!userid) throw new ActionError('Your username must contain at least one letter or number.');
+
+		if (password !== undefined && idToken !== undefined) {
+			throw new ActionError('Please supply only one login credential.');
 		}
-		const challengekeyid = parseInt(params.challengekeyid!) || -1;
-		const actionsuccess = await this.session.login(params.name, params.pass);
-		if (!actionsuccess) return { actionsuccess, assertion: false };
-		const challenge = params.challstr || params.challenge || "";
-		const assertion = await this.session.getAssertion(
-			userid, challengekeyid, null, challenge, challengeprefix
-		);
-		await this.session.setSid();
+		if (password === '') throw new ActionError('Please enter a password.');
+		if (idToken === '') throw new ActionError('Missing ID token.');
+		const challenge = await this.session.getChallenge(params);
+		const loginFields = password ? { password } : idToken ? { idToken } : undefined;
+		if (loginFields) await this.session.login(name, loginFields);
+
+		const user = await this.getUser();
+		const result = await this.session.getAssertion({ userid, user, challenge });
+		if ('actionerror' in result) return result;
+
+		if (loginFields) await this.session.setSid();
+		const loggedin = result.status === 'signed-in';
 		return {
-			actionsuccess: true,
-			assertion,
-			curuser: { loggedin: true, username: params.name, userid },
+			...result,
+			curuser: { loggedin, username: loggedin ? user.name : name, userid },
+			actionsuccess: loginFields && true,
 		};
+	},
+
+	// Google redirects the login popup here with a POST.
+	async 'login/google'(params) {
+		this.setHeader('Cache-Control', 'no-store');
+		const idToken = params.credential;
+		delete params.credential;
+		const csrf = this.session.cookies.get('g_csrf_token');
+		if (this.request.method !== 'POST' || !csrf || params.g_csrf_token !== csrf || !idToken) {
+			this.response.statusCode = 403;
+			return 'Invalid Google sign-in request.';
+		}
+		const state = new URLSearchParams(params.state);
+		const name = state.get('name') || '';
+		const next = new URLSearchParams({ name });
+		for (const key of ['origin', 'popup']) {
+			if (state.has(key)) next.set(key, state.get(key)!);
+		}
+		try {
+			User.validateName(name);
+			if (await User.getLoginMethod(name) !== 'google') {
+				throw new ActionError('This account doesn\'t use Google to log in.');
+			}
+			await this.session.login(name, { idToken });
+			if (!this.session.session) throw new ActionError('Could not log in.');
+			await this.session.setSid();
+			next.set('submitted', '');
+		} catch (error: any) {
+			if (error?.name !== 'ActionError') throw error;
+			next.set('failed', 'google');
+		}
+		this.response.statusCode = 303;
+		this.setHeader('Location', '/login?' + next.toString());
+		return '';
 	},
 
 	async updateuserstats(params) {
@@ -267,20 +331,20 @@ export const actions: { [k: string]: QueryHandler } = {
 	},
 
 	async upkeep(params) {
-		const challengeprefix = this.verifyCrossDomainRequest();
+		const prefix = this.verifyCrossDomainRequest();
+		const challenge = await this.session.getChallenge(params, { prefix });
 		const res = { assertion: '', username: '', loggedin: false };
 		const curuser = await this.getUser();
+		if (curuser.loggedIn && !params.sid && this.session.cookies.get('sid')?.split(',')[0] !== curuser.name) {
+			await this.session.updateCookie();
+		}
 		let userid = '';
 		if (curuser.id !== 'guest') {
 			res.username = curuser.name;
 			userid = curuser.id;
 		}
 		if (userid !== '') {
-			const challengekeyid = !params.challengekeyid ? -1 : parseInt(params.challengekeyid);
-			const challenge = params.challstr || params.challenge || "";
-			res.assertion = await this.session.getAssertion(
-				userid, challengekeyid, curuser, challenge, challengeprefix
-			);
+			res.assertion = await this.session.getLegacyAssertion({ userid, user: curuser, challenge });
 		}
 		res.loggedin = !!curuser.loggedIn;
 		return res;
@@ -384,7 +448,8 @@ export const actions: { [k: string]: QueryHandler } = {
 		if (params.password !== params.cpassword) {
 			throw new ActionError('Your new passwords do not match.');
 		}
-		if (!(await this.session.passwordVerify(user.id, params.oldpassword))) {
+		const account = await tables.users.get(user.id);
+		if (!account || !(await this.session.verifyPassword(account, { pass: params.oldpassword }))) {
 			throw new ActionError('Your old password was incorrect.');
 		}
 		params.password = params.password.replace(/\s/ig, '');
@@ -399,38 +464,29 @@ export const actions: { [k: string]: QueryHandler } = {
 		if (this.request.method !== 'POST') {
 			throw new ActionError('Invalid request (username changing must be done through POST requests).');
 		}
-		if (!params.username) {
-			throw new ActionError(`Specify a username.`);
-		}
+		const { username } = params;
+		User.validateName(username);
 		const user = await this.getUser();
 		if (!user.loggedIn) {
 			throw new ActionError('Your session has expired. Please log in again.');
 		}
-		if (toID(params.username) !== user.id) {
+		if (toID(username) !== user.id) {
 			throw new ActionError('You\'re not logged in as that user.');
 		}
-		// safe to use userid directly because we've confirmed they've logged in.
-		const actionsuccess = await tables.users.update(user.id, {
-			username: params.username,
-		});
+		const actionsuccess = await tables.users.update(user.id, { username });
+		user.setName(username);
 		await this.session.setSid();
 		return { actionsuccess };
 	},
 
 	async getassertion(params) {
-		this.verifyCrossDomainRequest();
+		const prefix = this.verifyCrossDomainRequest();
+		const error = params.userid && User.nameError(params.userid);
+		if (error) return ';;' + error;
 		const user = await this.getUser();
 		params.userid = toID(params.userid) || user.id;
-		// NaN is falsy so this validates
-		const challengekeyid = Number(params.challengekeyid) || -1;
-		const challenge = params.challenge || params.challstr || "";
-		return this.session.getAssertion(
-			params.userid,
-			challengekeyid,
-			user,
-			challenge,
-			this.verifyCrossDomainRequest()
-		);
+		const challenge = await this.session.getChallenge(params, { prefix });
+		return this.session.getLegacyAssertion({ userid: params.userid, user, challenge });
 	},
 
 	async ladderupdate(params) {
@@ -708,21 +764,14 @@ export const actions: { [k: string]: QueryHandler } = {
 	// oauth/page - public-facing part
 	// oauth/api/page - api part (does the actual action)
 	async 'oauth/authorize'(params) {
-		if (!params.redirect_uri) {
-			throw new ActionError("No redirect_uri provided");
-		}
-		const client = await OAuth.getClient(params.client_id, params.redirect_uri, 'redirect_uri');
-		const user = await this.getUser();
-
-		this.response.setHeader('Content-Type', 'text/html');
-		try {
-			const content = OAuth.renderAuthorizePage(client, user.loggedIn ? user.name : '');
-			this.response.setHeader('Content-Length', Buffer.byteLength(content));
-			return content;
-		} catch (e) {
-			Server.crashlog(e, "oauth/authorize", params);
-			return "<body>The OAuth page could not be served at this time. Please try again later.</body>";
-		}
+		const { clientId, redirectUri, challenge } = await OAuth.getAuthorizationRequest(params);
+		const query = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, challenge });
+		if (params.token) query.set('token', params.token);
+		this.response.statusCode = 303;
+		this.setHeader('Cache-Control', 'private, no-store');
+		this.setHeader('Referrer-Policy', 'no-referrer');
+		this.setHeader('Location', 'https://pokemonshowdown.com/login?' + query.toString());
+		return '';
 	},
 
 	// make a token if they don't already have it
@@ -730,14 +779,17 @@ export const actions: { [k: string]: QueryHandler } = {
 		if (this.request.method !== 'POST') {
 			throw new ActionError("OAuth authorization requires POST.");
 		}
-		if (!OAuth.isSameOriginRequest(this)) {
+		if (!this.isSameOriginRequest()) {
 			throw new ActionError("OAuth authorization requires a same-origin request.");
 		}
 		const user = await this.getUser();
 		if (!user.loggedIn) {
 			throw new ActionError("You're not logged in.");
 		}
-		const client = await OAuth.getClient(params.client_id);
+		if (params.userid && params.userid !== user.id) {
+			throw new ActionError("Your login changed. Reload this page to continue.");
+		}
+		const client = await OAuth.getClient(params.client_id, params.redirect_uri, 'redirect_uri');
 		return OAuth.authorize(client, user.id);
 	},
 
@@ -761,17 +813,13 @@ export const actions: { [k: string]: QueryHandler } = {
 		if (!token) {
 			throw new ActionError('No token provided.');
 		}
-		const challstr = params.challenge || params.challstr;
-		if (!challstr) {
-			throw new ActionError('No challstr provided.');
-		}
 		const owner = await OAuth.getTokenOwner(client, token);
 		if (!owner) return { success: false };
+		const challenge = await this.session.getChallenge(params, { requireChallenge: 'packed' });
 		const user = await this.getUser();
-		await user.login(owner);
-		return this.session.getAssertion(
-			user.id, Config.challengekeyid, user, challstr
-		);
+		const account = await tables.users.get(toID(owner), ['group']);
+		user.setLoggedIn(owner, account?.group || 0);
+		return this.session.getLegacyAssertion({ userid: user.id, user, challenge });
 	},
 
 	'oauth/authorized'() {
