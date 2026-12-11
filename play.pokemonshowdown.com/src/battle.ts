@@ -2165,7 +2165,7 @@ export class Battle {
 			let poke = this.getPokemon(args[1])!;
 			let ofpoke = this.getPokemon(kwArgs.of);
 			let effect = Dex.getEffect(args[2]);
-			this.activateAbility(ofpoke || poke, effect);
+			this.activateAbility(ofpoke || poke, effect.id === 'healblock' ? Dex.getEffect(args[3]) : effect);
 			switch (effect.id) {
 			case 'quickguard':
 				poke.addTurnstatus('quickguard' as ID);

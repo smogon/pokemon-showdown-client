@@ -211,6 +211,16 @@ export class BattleTextParser {
 			break;
 		}
 
+		case '-block': {
+			const [, , blocker, recovery] = args;
+			if (BattleTextParser.effectId(blocker) === 'healblock' && recovery && !recovery.includes(':')) {
+				const ability = Dex.abilities.get(recovery);
+				const abilityText = typeof BattleText !== 'undefined' && BattleText.en?.Abilities?.[ability.id];
+				if (kwArgs.of || ability.exists || abilityText) args[3] = `ability: ${recovery}`;
+			}
+			break;
+		}
+
 		case '-heal': {
 			const id = BattleTextParser.effectId(kwArgs.from);
 			if (['dryskin', 'eartheater', 'voltabsorb', 'waterabsorb'].includes(id)) kwArgs.of = '';
@@ -1541,7 +1551,8 @@ export class BattleTextParser {
 
 		case '-block': {
 			let [, pokemon, effect, move, attacker] = args;
-			const line1 = this.maybeAbility(effect, kwArgs.of || pokemon);
+			const healBlock = BattleTextParser.effectId(effect) === 'healblock';
+			const line1 = this.maybeAbility(healBlock ? move : effect, kwArgs.of || pokemon);
 			const template = this.template('block', effect);
 			return line1 + this.render(template, {
 				POKEMON: this.pokemon(pokemon),
