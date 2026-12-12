@@ -1376,7 +1376,10 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 					<button class="button" data-cmd="/close">
 						<strong>{TL`[Main menu]`}</strong><br /><small>{TL`(closes this battle)`}</small>
 					</button> {}
-					<button class="button" data-cmd={`/closeand /challenge ${room.battle.farSide.id},${room.battle.tier}`}>
+					<button
+						class="button" onClick={this.handleRematch}
+						disabled={this.rematching && room.connected === true}
+					>
 						<strong>{TL`[Rematch]`}</strong><br /><small>{TL`(closes this battle)`}</small>
 					</button>
 				</p>
@@ -1392,6 +1395,29 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 			)}
 		</div>;
 	}
+
+	rematching = false;
+	handleRematch = (e: MouseEvent) => {
+		e.stopPropagation();
+		const room = this.props.room;
+		if (this.rematching && room.connected === true) return;
+		const opponent = room.battle.farSide.id;
+		const fallbackFormat = room.battle.tier;
+		const rematch = (format?: string | null) => {
+			this.rematching = false;
+			if (!PS.rooms[room.id]) return;
+			room.send(`/closeand /challenge ${opponent},${format || fallbackFormat}`);
+		};
+		if (room.connected !== true) {
+			rematch();
+			return;
+		}
+		this.rematching = true;
+		this.forceUpdate();
+		PS.mainmenu.makeQuery('fullformat', room.id, true).then(
+			data => rematch(typeof data === 'string' ? data : null)
+		);
+	};
 
 	handleDownloadReplay = (e: MouseEvent) => {
 		let room = this.props.room;
