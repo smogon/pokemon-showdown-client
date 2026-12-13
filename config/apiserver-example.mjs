@@ -66,8 +66,10 @@ export const config = {
 	 */
 	bannedTerms: [],
 
-	// To use for password hashing.
-	passwordSalt: 10,
+	/** bcrypt cost for passwords */
+	passwordCost: 10,
+	/** bcrypt cost for session IDs */
+	sidCost: 4,
 
 	routes: {
 		root: "pokemonshowdown.com",

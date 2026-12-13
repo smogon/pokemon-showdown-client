@@ -170,7 +170,7 @@ export class Session {
 		return result?.['regcount'] || 0;
 	}
 	async addUser(username: string, password: string) {
-		const hash = await bcrypt.hash(password, Config.passwordSalt);
+		const hash = await bcrypt.hash(password, Config.passwordCost);
 		const userid = toID(username);
 		const ip = this.context.getIp();
 
@@ -205,7 +205,7 @@ export class Session {
 		const sidhash = this.sidhash = await this.makeSid();
 		const res = await sessions.insert({
 			userid,
-			sid: await bcrypt.hash(sidhash, Config.passwordSalt),
+			sid: await bcrypt.hash(sidhash, Config.sidCost),
 			time: time(),
 			timeout,
 			ip,
@@ -388,7 +388,7 @@ export class Session {
 		await usermodlog.insert({
 			userid, actorid: userid, date: time(), ip: this.context.getIp(), entry,
 		});
-		const passwordhash = await bcrypt.hash(pass, Config.passwordSalt);
+		const passwordhash = await bcrypt.hash(pass, Config.passwordCost);
 		await users.update(userid, {
 			passwordhash, nonce: null,
 		});
@@ -500,7 +500,7 @@ export class Session {
 		}
 		if (rehash) {
 			// create a new password hash for the user
-			const hash = await bcrypt.hash(pass, Config.passwordSalt);
+			const hash = await bcrypt.hash(pass, Config.passwordCost);
 			if (hash) {
 				await users.update(toID(name), {
 					passwordhash: hash, nonce: null,

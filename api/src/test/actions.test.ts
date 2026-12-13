@@ -4,7 +4,9 @@
 import { strict as assert } from 'node:assert';
 import * as crypto from 'node:crypto';
 import { after, suite, test } from 'node:test';
+import * as bcrypt from 'bcrypt';
 
+import { Config } from '../config-loader.ts';
 import { Ladder } from '../ladder.ts';
 import { Server } from '../server.ts';
 import * as tables from '../tables.ts';
@@ -39,7 +41,9 @@ void suite('Loginserver actions', () => {
 			});
 			// note: actionsuccess is false here because test config has no signing key
 			assert(registration.result.curuser.userid === 'catra');
-			assert(await tables.users.get('catra'), 'User was not registered');
+			const user = await tables.users.get('catra');
+			assert(user?.passwordhash, 'User was not registered');
+			assert.equal(bcrypt.getRounds(user.passwordhash), Config.passwordCost);
 
 			const login = await server.request('login', {
 				name: 'catra',
@@ -55,6 +59,9 @@ void suite('Loginserver actions', () => {
 			const cookieMatch = /^sid=([^;]+)/.exec(setCookie);
 			assert(cookieMatch, 'Login did not set a session cookie');
 			const sid = decodeURIComponent(cookieMatch[1]);
+			const session = await tables.sessions.get(sid.split(',')[1]);
+			assert(session);
+			assert.equal(bcrypt.getRounds(session.sid), Config.sidCost);
 
 			const { result } = await server.request('changepassword', {
 				username: 'Catra',
