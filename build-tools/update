@@ -107,47 +107,32 @@ let compiledFiles = 0;
 const compileOpts = Object.assign(eval('(' + fs.readFileSync('.babelrc') + ')'), {
 	babelrc: false,
 	incremental: true,
-	ignore: ['play.pokemonshowdown.com/src/battle-animations.js', 'play.pokemonshowdown.com/src/battle-animations-moves.js'],
+	ignore: [],
 });
+const buildGraphics = process.argv[2] === 'full' || fs.existsSync('play.pokemonshowdown.com/data/graphics.js');
 if (process.argv[2] === 'full') {
-	delete compileOpts.ignore;
-	compiler.compileToDir(
+	await compiler.compileToDir(
 		['caches/pokemon-showdown/server/chat-formatter.ts', 'caches/pokemon-showdown/sim/teams.ts'],
 		'play.pokemonshowdown.com/js/server/',
 		compileOpts
 	);
-} else {
-	try {
-		fs.statSync('play.pokemonshowdown.com/data/graphics.js');
-		// graphics.js exists, recompile it
-		delete compileOpts.ignore;
-	} catch {}
+} else if (!buildGraphics) {
+	compileOpts.ignore.push(
+		'play.pokemonshowdown.com/src/battle-animations.js',
+		'play.pokemonshowdown.com/src/battle-animations-moves.js'
+	);
 }
 
-compiledFiles += compiler.compileToDir(`play.pokemonshowdown.com/src`, `play.pokemonshowdown.com/js`, compileOpts);
+// without a full build, `data/text/en` doesn't exist, and testclient loads `battledata` from the live site.
+if (!fs.existsSync('play.pokemonshowdown.com/data/text/en.js')) {
+	compileOpts.ignore.push('play.pokemonshowdown.com/src/battledata.ts');
+}
 
-compiledFiles += compiler.compileToDir(`replay.pokemonshowdown.com/src`, `replay.pokemonshowdown.com/js`, compileOpts);
+for (const site of ['play.pokemonshowdown.com', 'replay.pokemonshowdown.com']) {
+	compiledFiles += await compiler.compileToDir(`${site}/src`, `${site}/js`, compileOpts);
+}
 
-try {
-	fs.statSync('play.pokemonshowdown.com/data/text/en.js');
-	// English text exists, we can compile battledata
-	compiledFiles += await compiler.compileToFile(
-		[
-			'play.pokemonshowdown.com/src/battle-dex.ts',
-			'play.pokemonshowdown.com/src/battle-teams.ts',
-			'play.pokemonshowdown.com/src/battle-dex-data.ts',
-			'play.pokemonshowdown.com/src/battle-log.ts',
-			'play.pokemonshowdown.com/src/battle-log-misc.js',
-			'caches/pokemon-showdown/server/chat-formatter.ts',
-			'play.pokemonshowdown.com/data/text/en.js',
-			'play.pokemonshowdown.com/src/battle-text-parser.ts',
-		],
-		'play.pokemonshowdown.com/js/battledata.js',
-		compileOpts
-	);
-} catch {}
-
-if (!compileOpts.ignore) {
+if (buildGraphics) {
 	compiledFiles += await compiler.compileToFile(
 		['play.pokemonshowdown.com/src/battle-animations.ts', 'play.pokemonshowdown.com/src/battle-animations-moves.ts'],
 		'play.pokemonshowdown.com/data/graphics.js',
