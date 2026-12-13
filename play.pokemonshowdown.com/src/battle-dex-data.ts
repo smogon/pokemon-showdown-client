@@ -793,6 +793,8 @@ export const BattlePokemonIconIndexes: { [id: string]: number } = {
 	ramnarokradiant: 1560 + 79,
 	flox: 1560 + 80,
 	obliteryx: 1560 + 81,
+	scraptor: 1560 + 82,
+	mysteria: 1560 + 83,
 };
 
 export const BattlePokemonIconIndexesLeft: { [id: string]: number } = {
