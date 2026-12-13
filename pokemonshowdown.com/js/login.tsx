@@ -36,7 +36,7 @@ class OAuthConsent extends preact.Component<{
 	request: AuthorizationRequest, username: string, chooseAnother: () => void,
 }, { busy: boolean, message: string }> {
 	override state = { busy: false, message: '' };
-	userid = this.props.username.toLowerCase().replace(/[^a-z0-9]/g, '');
+	userid = LoginForm.toID(this.props.username);
 	tokenKey = 'ps-' + this.props.request.clientId + '-' + this.userid + '-token';
 
 	override componentDidMount() {
@@ -134,6 +134,10 @@ class LoginForm extends preact.Component<LoginFormProps, LoginState & { busy: bo
 		});
 	}
 
+	static toID(name: string) {
+		return name.toLowerCase().replace(/[^a-z0-9]/g, '');
+	}
+
 	static parseLoginResponse(text: string) {
 		return JSON.parse(text.startsWith(']') ? text.slice(1) : text);
 	}
@@ -195,7 +199,23 @@ class LoginForm extends preact.Component<LoginFormProps, LoginState & { busy: bo
 	}
 
 	chooseAnotherName = () => {
-		this.setState({ name: '', method: null, signedIn: '', message: '' });
+		this.setState({ name: '', method: null, signedIn: '', message: '', busy: false });
+	};
+
+	logOut = () => {
+		if (this.state.busy) return;
+		this.setState({ busy: true, message: 'Logging out…' });
+		const userid = LoginForm.toID(this.state.signedIn);
+		Net('/api/logout').post({}, { userid }).then(text => {
+			const result = LoginForm.parseLoginResponse(text);
+			if (result.actionsuccess) {
+				this.chooseAnotherName();
+			} else {
+				this.setState({ busy: false, message: result.actionerror || 'Could not log out. Reload the page and try again.' });
+			}
+		}).catch(() => {
+			this.setState({ busy: false, message: 'Could not reach the login server. Please try again.' });
+		});
 	};
 
 	onSubmit = (event: Event) => {
@@ -259,13 +279,22 @@ class LoginForm extends preact.Component<LoginFormProps, LoginState & { busy: bo
 		const { name, method, signedIn, busy, message } = this.state;
 		const { popupRequestId } = this.props;
 		const fixedName = popupRequestId && this.props.requestedName;
-		const chooseAnother = !fixedName && <p><button type="button" class="button" disabled={busy}
-			onClick={this.chooseAnotherName}>Switch account</button></p>;
+		const switchAccount = <button type="button" class="button" disabled={busy} onClick={this.chooseAnotherName}>
+			Switch account
+		</button>;
+		const chooseAnother = !fixedName && <p>{switchAccount}</p>;
 		if (signedIn && this.props.oauth) {
 			return <OAuthConsent request={this.props.oauth} username={signedIn} chooseAnother={this.chooseAnotherName} />;
 		}
 		if (signedIn || method === 'guest') {
-			if (popupRequestId === null) return <p>You’re logged in as <strong>{signedIn}</strong>.</p>;
+			if (popupRequestId === null) return <div>
+				<p>You’re logged in as <strong>{signedIn}</strong>.</p>
+				<p>
+					{switchAccount} {}
+					<button type="button" class="button" disabled={busy} onClick={this.logOut}>Log out</button>
+				</p>
+				<p role="status" class={busy ? undefined : 'message-error'}>{message}</p>
+			</div>;
 			return <div>
 				<button type="button" class="button alt-notifying" disabled={busy} onClick={() => popupRequestId ? this.submit(signedIn || name) : this.props.connection!.complete()}>
 					Continue as {signedIn || name}
