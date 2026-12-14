@@ -66,12 +66,11 @@ Astro.response.headers.set('Cache-Control', 'private, no-store');
 Astro.response.headers.set('Referrer-Policy', 'no-referrer');
 if (popup || oauth) Astro.response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
 
-const props = { ...state, oauth, origin, popupRequestId, googleClientId: Config.gapi_clientid };
+const props = { ...state, site, oauth, origin, popupRequestId, googleClientId: Config.gapi_clientid };
 const Layout = popup || oauth ? PopupLayout : SiteLayout;
 ---
 <Layout title="Log in">
 	<link slot="head" rel="stylesheet" href="https://play.pokemonshowdown.com/style/battle-log.css?v0.1" />
-	<h1>{site ? 'Log in to continue to ' + site : 'Log in'}</h1>
 	{popup && <p id="popup-status" role="status">{popupRequestId ? 'Connecting to the game…' : ''}</p>}
 	<div id="login-content" data-props={JSON.stringify(props)}></div>
 	<noscript>Please enable JavaScript to log in.</noscript>
