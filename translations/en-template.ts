@@ -252,6 +252,7 @@ export const translations: TranslationCatalog = {
 	"Password (confirm)": null,
 	"An Electric-type mouse that is the mascot of the Pokémon franchise.": null,
 	"What is this Pokémon?": null,
+	"Disable idle animations": null,
 
 	// #endregion Popups
 
