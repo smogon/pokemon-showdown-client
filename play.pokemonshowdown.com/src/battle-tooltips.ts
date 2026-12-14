@@ -1559,7 +1559,8 @@ export class BattleTooltips {
 			const or = TL` or `;
 
 			if (random) {
-				return `<p><small>${speName}</small> ${min}${or}${max} <small>${beforeExternalModifiers}</small></p>`;
+				const speeds = min === max ? min : `${min}${or}${max}`;
+				return `<p><small>${speName}</small> ${speeds} <small>${beforeExternalModifiers}</small></p>`;
 			} else if (tier.includes("Let's Go")) {
 				return `<p><small>${speName}</small> ${min}<small class="gray">&ndash;${ev0}&ndash;</small>${max} <small>${beforeExternalModifiers}</small></p>`;
 			} else if (tier.includes('Roster Ranch Rumble')) {
@@ -1664,8 +1665,7 @@ export class BattleTooltips {
 		if (rules['Scalemons Mod']) {
 			const bstWithoutHp = species.bst - species.baseStats.hp;
 			const scale = 600 - species.baseStats.hp;
-			baseSpe = tr(baseSpe * scale / bstWithoutHp);
-			enforceRange(baseSpe);
+			baseSpe = enforceRange(tr(baseSpe * scale / bstWithoutHp));
 		}
 		if (rules['Frantic Fusions Mod']) {
 			const fusionSpecies = this.battle.dex.species.get(pokemon.name);
@@ -1705,17 +1705,23 @@ export class BattleTooltips {
 		let ev252;
 		let max;
 		if (tier.includes("Let's Go")) {
-			const spe = (nature = 1) =>
-				tr(tr(tr((2 * baseSpe + 31) * level / 100 + 5) * nature) * tr((70 / 255 / 10 + 1) * 100) / 100);
+			const friendshipValue = tr((70 / 255 / 10 + 1) * 100);
+			const spe = (iv = 31, nature = 1) =>
+				tr(tr(tr((2 * baseSpe + iv) * level / 100 + 5) * nature) * friendshipValue / 100);
 
-			min = spe(minNatureMult);
+			if (random) {
+				// Let's Go Randbat sets always have 31 Spe IVs and 20 AVs.
+				const speed = spe() + 20;
+				return { min: speed, ev0: speed, ev252: speed, max: speed };
+			}
+			min = spe(0, minNatureMult);
 			ev0 = spe();
 			ev252 = ev0;
-			max = spe(maxNatureMult) + (random ? 20 : 0);
+			max = spe(31, maxNatureMult);
 
 		} else if (tier.includes('Champions')) {
 			const spe = (sp = 32, nature = 1) =>
-				tr((tr((2 * baseSpe + 31 + Math.max(2 * sp - 1, 0)) * level / 100) + 5) * nature);
+				tr(Dex.getChampionsStat('spe', baseSpe, sp, level) * nature);
 
 			min = spe(0, minNatureMult);
 			ev0 = spe(0);
