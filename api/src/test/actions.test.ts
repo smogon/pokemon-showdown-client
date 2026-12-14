@@ -228,7 +228,7 @@ void suite('Loginserver actions', () => {
 			assert(getAccount.mock.callCount() <= 1);
 		});
 
-		void test('a wrong password preserves the current session until a successful account switch', async () => {
+		void test('switching accounts requires valid credentials but not a valid assertion', async () => {
 			const passwordhash = await bcrypt.hash('fixture-password', 4);
 			for (const name of ['SwitchAlice', 'SwitchBob']) {
 				await tables.users.insert({ userid: toID(name), username: name, passwordhash });
@@ -242,6 +242,7 @@ void suite('Loginserver actions', () => {
 					name: 'SwitchBob', [field]: 'wrong', challstr: `${Config.challengekeyid}|abc`,
 				}, { origin, cookie });
 				assert.equal(failed.result.actionerror, 'Wrong password.');
+				assert.equal(failed.result.curuser, undefined);
 				assert.equal(failed.response.headers.get('Set-Cookie'), null);
 				const current = await upkeep(cookie);
 				assert.equal(current.loggedin, true);
@@ -254,7 +255,12 @@ void suite('Loginserver actions', () => {
 			assert.match(mismatch.result.actionerror, /does not match/);
 			assert.equal((await upkeep(cookie)).username, 'SwitchAlice');
 
-			const bob = await requestLogin({ name: 'SwitchBob', password: 'fixture-password' }, { origin, cookie });
+			const bob = await requestLogin({
+				name: 'SwitchBob', password: 'fixture-password', challstr: '0|abc',
+			}, { origin, cookie });
+			assert.match(bob.result.actionerror, /invalid login key/);
+			assert.deepEqual(bob.result.curuser, { loggedin: true, username: 'SwitchBob', userid: 'switchbob' });
+			assert.equal(bob.result.assertion, undefined);
 			const newCookie = bob.response.headers.get('Set-Cookie')!.split(';')[0];
 			const current = await upkeep(newCookie);
 			assert.equal(current.loggedin, true);

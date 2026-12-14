@@ -779,6 +779,13 @@ class PSUser extends PSStreamModel<PSLoginState | null> {
 		this.update(null);
 		PSLoginServer.query('login', { name, challstr: this.challstr, ...passwordOrToken }).then(result => {
 			this.loggingIn = null;
+			if (result?.curuser?.loggedin) {
+				this.registered = { name: result.curuser.username, userid: result.curuser.userid };
+				if (result.actionerror) {
+					this.updateLogin({ error: result.actionerror });
+					return;
+				}
+			}
 			switch (result?.status) {
 			case 'password-required':
 				this.updateLogin({ name, needsPassword: true });
@@ -787,9 +794,7 @@ class PSUser extends PSStreamModel<PSLoginState | null> {
 				this.updateLogin({ name, needsGoogle: true });
 				return;
 			case 'guest': case 'signed-in':
-				this.registered = result.curuser.loggedin ? {
-					name: result.curuser.username, userid: result.curuser.userid,
-				} : null;
+				if (result.status === 'guest') this.registered = null;
 				this.handleAssertion(name, result.assertion);
 				this.updateRegExp();
 				return;

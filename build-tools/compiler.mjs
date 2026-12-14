@@ -104,13 +104,10 @@ async function combineResults(fileResults, sourceMapOptions, opts) {
 
 function noRebuildNeeded(src, dest) {
 	try {
-		const srcStat = fs.statSync(src, { throwIfNoEntry: false });
-		if (!srcStat) return true;
-		const destStat = fs.statSync(dest);
-		if (srcStat.ctimeMs < destStat.ctimeMs) return true;
-	} catch {}
-
-	return false;
+		return fs.statSync(src).ctimeMs < fs.statSync(dest).ctimeMs;
+	} catch {
+		return false;
+	}
 }
 
 // Only imports with a trailing `// @bundle` contribute code. Other imports describe globals.
@@ -125,8 +122,12 @@ function getBundleInputs(src, source, opts) {
 		const comment = node.trailingComments?.[0];
 		if (comment?.type !== 'CommentLine' || comment.loc.start.line !== node.loc.end.line) continue;
 		if (comment.value.trim() !== '@bundle') continue;
-		const file = path.join(path.dirname(src), node.source.value);
-		inputs.push(path.extname(file) ? file : file + '.ts');
+		let file = path.join(path.dirname(src), node.source.value);
+		if (!path.extname(file)) file += '.ts';
+		if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
+			throw new Error(`${src}:${node.loc.start.line} could not find @bundle input ${file}`);
+		}
+		inputs.push(file);
 	}
 	// A file containing only imports doesn't need its own "use strict" and source map.
 	if (inputs.length && ast.program.body.some(node => node.type !== 'ImportDeclaration')) inputs.push(src);
@@ -216,8 +217,6 @@ async function compileToFile(srcFile, destFile, opts) {
 	const results = [];
 
 	for (const src of srcFiles) {
-		if (!fs.existsSync(src)) continue;
-
 		const res = babel.transformFileSync(src, opts);
 
 		if (res) results.push(res);

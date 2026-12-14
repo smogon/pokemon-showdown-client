@@ -159,11 +159,11 @@ class LoginForm extends preact.Component<LoginFormProps, LoginState & { busy: bo
 		return params;
 	}
 
-	showSignedIn(signedIn: string) {
-		if (this.props.origin && this.props.popupRequestId === null) {
+	showSignedIn(signedIn: string, message = '') {
+		if (!message && this.props.origin && this.props.popupRequestId === null) {
 			location.replace(this.props.origin);
 		} else {
-			this.setState({ signedIn, switching: false, method: null, busy: false, message: '' });
+			this.setState({ signedIn, switching: false, method: null, busy: false, message });
 		}
 	}
 
@@ -173,12 +173,15 @@ class LoginForm extends preact.Component<LoginFormProps, LoginState & { busy: bo
 		Net('/api/login').post({}, { name, ...this.props.challenge, ...passwordOrToken }).then(text => {
 			const result = LoginForm.parseLoginResponse(text);
 			if (result.actionerror) {
+				if (result.curuser?.loggedin) return this.showSignedIn(result.curuser.username, result.actionerror);
 				this.setState({ busy: false, message: result.actionerror });
 			} else if (result.status === 'google-required' && !this.props.googleClientId) {
 				this.setState({ busy: false, message: 'Google sign-in is unavailable right now.' });
 			} else if (result.status === 'password-required' || result.status === 'google-required') {
 				const method = result.status === 'password-required' ? 'password' : 'google';
-				this.setState({ name, method, message: '', busy: false });
+				// If the session expired, clear signed-in state
+				const signedIn = this.state.switching ? this.state.signedIn : '';
+				this.setState({ name, method, signedIn, message: '', busy: false });
 			} else if (result.status === 'signed-in' || result.status === 'guest') {
 				const { username, loggedin } = result.curuser;
 				if (this.props.popupRequestId) {
@@ -299,7 +302,7 @@ class LoginForm extends preact.Component<LoginFormProps, LoginState & { busy: bo
 			{switching ? 'Choose another username' : 'Switch account'}
 		</button>;
 		const chooseAnother = !fixedName && <p>{switchAccount}</p>;
-		if (signedIn && !switching && this.props.oauth) {
+		if (signedIn && !switching && !message && this.props.oauth) {
 			return <OAuthConsent request={this.props.oauth} username={signedIn} chooseAnother={this.chooseAnotherName} />;
 		}
 		if ((signedIn && !switching) || method === 'guest') {
