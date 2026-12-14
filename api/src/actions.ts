@@ -261,19 +261,19 @@ export const actions: { [k: string]: QueryHandler } = {
 		if (password === '') throw new ActionError('Please enter a password.');
 		if (idToken === '') throw new ActionError('Missing ID token.');
 		const challenge = await this.session.getChallenge(params);
-		const loginFields = password ? { password } : idToken ? { idToken } : undefined;
-		if (loginFields) await this.session.login(name, loginFields);
+		const passwordOrToken = password ? { password } : idToken ? { idToken } : undefined;
+		if (passwordOrToken) await this.session.login(name, passwordOrToken);
 
 		const user = await this.getUser();
 		const result = await this.session.getAssertion({ userid, user, challenge });
 		if ('actionerror' in result) return result;
 
-		if (loginFields) await this.session.setSid();
+		if (passwordOrToken) await this.session.setSid();
 		const loggedin = result.status === 'signed-in';
 		return {
 			...result,
 			curuser: { loggedin, username: loggedin ? user.name : name, userid },
-			actionsuccess: loginFields && true,
+			actionsuccess: passwordOrToken && true,
 		};
 	},
 

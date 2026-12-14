@@ -2,7 +2,7 @@
 import preact from '../../play.pokemonshowdown.com/js/lib/preact';
 import { Net } from './net';
 import type { OAuth } from '../../api/src/oauth';
-import type { LoginFields } from '../../api/src/user';
+import type { PasswordOrToken } from '../../api/src/user';
 
 type AuthorizationRequest = Awaited<ReturnType<typeof OAuth.getAuthorizationRequest>>;
 
@@ -165,10 +165,10 @@ class LoginForm extends preact.Component<LoginFormProps, LoginState & { busy: bo
 		}
 	}
 
-	submit(name: string, loginFields?: LoginFields) {
+	submit(name: string, passwordOrToken?: PasswordOrToken) {
 		if (this.state.busy) return;
-		this.setState({ busy: true, message: loginFields ? 'Logging in…' : 'Checking username…' });
-		Net('/api/login').post({}, { name, ...this.props.challenge, ...loginFields }).then(text => {
+		this.setState({ busy: true, message: passwordOrToken ? 'Logging in…' : 'Checking username…' });
+		Net('/api/login').post({}, { name, ...this.props.challenge, ...passwordOrToken }).then(text => {
 			const result = LoginForm.parseLoginResponse(text);
 			if (result.actionerror) {
 				this.setState({ busy: false, message: result.actionerror });

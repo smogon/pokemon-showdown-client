@@ -110,7 +110,7 @@ export class User {
 	}
 }
 
-export type LoginFields = { password: string } | { idToken: string };
+export type PasswordOrToken = { password: string } | { idToken: string };
 
 interface AssertionChallenge {
 	keyId?: number;
@@ -215,20 +215,20 @@ export class Session {
 		}
 		return this.login(username, { password });
 	}
-	async login(name: string, loginFields: LoginFields | { pass: string }) {
+	async login(name: string, passwordOrToken: PasswordOrToken | { pass: string }) {
 		const curTime = time();
 		const user = await this.context.getUser();
 		const userid = toID(name);
 		const account = await users.get(userid);
 		if (!account) {
-			if (!('pass' in loginFields)) throw new ActionError('This username is not registered.');
+			if (!('pass' in passwordOrToken)) throw new ActionError('This username is not registered.');
 			// unregistered
 			await this.logout();
 			return user.setLoggedIn(name, 0);
 		}
 		// THIS IS ACTUALLY IMPORTANT TO CHECK HERE. DO NOT DELETE. -Zarel
 		if (account.banstate >= 100) throw new ActionError('Your username is no longer available.');
-		const verified = await this.verifyPassword(account, loginFields);
+		const verified = await this.verifyPassword(account, passwordOrToken);
 		if (!verified) {
 			throw new ActionError('Wrong password.');
 		}
@@ -457,7 +457,7 @@ export class Session {
 	}
 	async verifyPassword(
 		account: { userid: string, email: string | null, passwordhash: string | null },
-		loginFields: LoginFields | { pass: string }
+		passwordOrToken: PasswordOrToken | { pass: string }
 	) {
 		const ip = this.context.getIp();
 		const { userid } = account;
@@ -506,8 +506,8 @@ export class Session {
 		}
 
 		if (account.email?.endsWith('@')) {
-			if ('password' in loginFields || !Config.gapi_clientid) return false;
-			const idToken = 'pass' in loginFields ? loginFields.pass : loginFields.idToken;
+			if ('password' in passwordOrToken || !Config.gapi_clientid) return false;
+			const idToken = 'pass' in passwordOrToken ? passwordOrToken.pass : passwordOrToken.idToken;
 			try {
 				const ticket = await Session.oauth.verifyIdToken({
 					idToken,
@@ -526,8 +526,8 @@ export class Session {
 			}
 		}
 
-		if ('idToken' in loginFields) return false;
-		const password = 'pass' in loginFields ? loginFields.pass : loginFields.password;
+		if ('idToken' in passwordOrToken) return false;
+		const password = 'pass' in passwordOrToken ? passwordOrToken.pass : passwordOrToken.password;
 		let rehash = false;
 		if (account.passwordhash) {
 			const passwordhash = Session.sanitizeHash(account.passwordhash);

@@ -9,7 +9,7 @@
  * @license AGPLv3
  */
 
-import type { LoginFields } from '../../api/src/user';
+import type { PasswordOrToken } from '../../api/src/user';
 import { PSConnection, PSLoginServer } from './client-connection';
 import { PSLoginPopup } from './login-popup';
 import { PSModel, PSStreamModel } from './client-core';
@@ -770,14 +770,14 @@ class PSUser extends PSStreamModel<PSLoginState | null> {
 		}
 		this.login(name);
 	}
-	login(name: string, loginFields?: LoginFields) {
+	login(name: string, passwordOrToken?: PasswordOrToken) {
 		if (this.unsupportedTestclientLogin) {
 			this.updateLogin({});
 			return;
 		}
 		this.loggingIn = name;
 		this.update(null);
-		PSLoginServer.query('login', { name, challstr: this.challstr, ...loginFields }).then(result => {
+		PSLoginServer.query('login', { name, challstr: this.challstr, ...passwordOrToken }).then(result => {
 			this.loggingIn = null;
 			switch (result?.status) {
 			case 'password-required':
@@ -795,12 +795,12 @@ class PSUser extends PSStreamModel<PSLoginState | null> {
 				return;
 			}
 			const error = result?.actionerror || TL`Error logging in.`;
-			if (loginFields && 'idToken' in loginFields) {
+			if (passwordOrToken && 'idToken' in passwordOrToken) {
 				try {
 					gapi.auth2.getAuthInstance().signOut();
 				} catch {}
 				this.updateLogin({ name, error, needsGoogle: true });
-			} else if (loginFields) {
+			} else if (passwordOrToken) {
 				this.updateLogin({ name, error, needsPassword: true });
 			} else {
 				this.updateLogin({ error });
