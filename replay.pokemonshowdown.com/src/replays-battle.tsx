@@ -1,13 +1,11 @@
 /** @jsx preact.h */
 import preact from '../../play.pokemonshowdown.com/js/lib/preact';
 import $ from 'jquery';
-import { Net } from './utils';
+import { Net, toID, type ID } from '../../play.pokemonshowdown.com/src/utils';
 import { PSRouter, PSReplays } from './replays';
 import { Battle } from '../../play.pokemonshowdown.com/src/battle';
 import { BattleLog } from '../../play.pokemonshowdown.com/src/battle-log';
 import { BattleSound } from '../../play.pokemonshowdown.com/src/battle-sound';
-import type { ID } from '../../play.pokemonshowdown.com/src/battle-dex';
-declare function toID(input: string): string;
 
 class ReplayAd extends preact.Component<{ replayId: string | null }> {
 	static shown = false;

@@ -1,10 +1,7 @@
 /** @jsx preact.h */
 import preact from '../../play.pokemonshowdown.com/js/lib/preact';
 import { type PSReplays, PSRouter } from "./replays";
-import { Net } from './utils';
-
-type ID = Lowercase<string>;
-declare function toID(input: string): ID;
+import { Net, toID, type ID } from '../../play.pokemonshowdown.com/src/utils';
 
 interface ReplayResult {
 	uploadtime: number;
