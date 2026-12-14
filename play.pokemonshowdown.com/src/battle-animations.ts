@@ -11,15 +11,15 @@
  * @license MIT
  */
 
-import type { Battle, HPColor, Pokemon, Side, WeatherState } from './battle';
-import type { BattleSceneStub } from './battle-scene-stub';
-import { BattleMoveAnims } from './battle-animations-moves';
-import { BattleLog, eHTML } from './battle-log';
-import { type BattleBGM, BattleSound } from './battle-sound';
-import { Dex, TL, toID, type ID, type SpriteData } from './battle-dex';
-import { BattleNatures } from './battle-dex-data';
-import { BattleTooltips } from './battle-tooltips';
-import { BattleTextParser, type Args, type KWArgs } from './battle-text-parser';
+import type { Battle, HPColor, Pokemon, Side, WeatherState } from './battle.ts';
+import type { BattleSceneStub } from './battle-scene-stub.ts';
+import { BattleMoveAnims } from './battle-animations-moves.ts';
+import { BattleLog, eHTML } from './battle-log.ts';
+import { type BattleBGM, BattleSound } from './battle-sound.ts';
+import { Dex, TL, toID, type ID, type SpriteData } from './battle-dex.ts';
+import { BattleNatures } from './battle-dex-data.ts';
+import { BattleTooltips } from './battle-tooltips.ts';
+import { BattleTextParser, type Args, type KWArgs } from './battle-text-parser.ts';
 
 /*
 

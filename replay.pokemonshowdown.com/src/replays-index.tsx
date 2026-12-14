@@ -1,7 +1,7 @@
 /** @jsx preact.h */
 import preact from '../../play.pokemonshowdown.com/js/lib/preact';
-import { type PSReplays, PSRouter } from "./replays";
-import { Net, toID, type ID } from '../../play.pokemonshowdown.com/src/utils';
+import { type PSReplays, PSRouter } from "./replays.tsx";
+import { Net, toID, type ID } from '../../play.pokemonshowdown.com/src/utils.ts';
 
 interface ReplayResult {
 	uploadtime: number;

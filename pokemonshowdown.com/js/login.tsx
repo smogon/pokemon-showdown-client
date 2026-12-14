@@ -1,8 +1,8 @@
 /** @jsx preact.h */
 import preact from '../../play.pokemonshowdown.com/js/lib/preact';
-import { Net } from './net';
-import type { OAuth } from '../../api/src/oauth';
-import type { PasswordOrToken } from '../../api/src/user';
+import { Net } from './net.ts';
+import type { OAuth } from '../../api/src/oauth.ts';
+import type { PasswordOrToken } from '../../api/src/user.ts';
 
 type AuthorizationRequest = Awaited<ReturnType<typeof OAuth.getAuthorizationRequest>>;
 

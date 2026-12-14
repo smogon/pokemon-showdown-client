@@ -122,8 +122,7 @@ function getBundleInputs(src, source, opts) {
 		const comment = node.trailingComments?.[0];
 		if (comment?.type !== 'CommentLine' || comment.loc.start.line !== node.loc.end.line) continue;
 		if (comment.value.trim() !== '@bundle') continue;
-		let file = path.join(path.dirname(src), node.source.value);
-		if (!path.extname(file)) file += '.ts';
+		const file = path.join(path.dirname(src), node.source.value);
 		if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
 			throw new Error(`${src}:${node.loc.start.line} could not find @bundle input ${file}`);
 		}

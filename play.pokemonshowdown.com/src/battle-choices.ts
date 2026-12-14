@@ -12,8 +12,8 @@
  * @license MIT
  */
 
-import type { Battle, ServerPokemon } from "./battle";
-import { Dex, toID, type ID } from "./battle-dex";
+import type { Battle, ServerPokemon } from "./battle.ts";
+import { Dex, toID, type ID } from "./battle-dex.ts";
 
 export interface BattleRequestSideInfo {
 	name: string;

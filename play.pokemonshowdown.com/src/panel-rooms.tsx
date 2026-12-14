@@ -5,10 +5,10 @@
  * @license AGPLv3
  */
 
-import { Config, PS, PSRoom, type RoomID, type RoomOptions } from "./client-main";
-import { PSPanelWrapper, PSRoomPanel } from "./panels";
-import type { RoomInfo } from "./panel-mainmenu";
-import { Dex, TL, toID } from "./battle-dex";
+import { Config, PS, PSRoom, type RoomID, type RoomOptions } from "./client-main.ts";
+import { PSPanelWrapper, PSRoomPanel } from "./panels.tsx";
+import type { RoomInfo } from "./panel-mainmenu.tsx";
+import { Dex, TL, toID } from "./battle-dex.ts";
 
 const ROOM_ALIASES: Record<string, string> = {
 	tmg: 'toursminigames',

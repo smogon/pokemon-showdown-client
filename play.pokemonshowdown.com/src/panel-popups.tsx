@@ -1,18 +1,18 @@
 import preact from "../js/lib/preact";
-import { toID, toRoomid, toUserid, Dex, PSUtils, TL } from "./battle-dex";
-import type { ID } from "./battle-dex-data";
-import { BattleLog } from "./battle-log";
-import { PSLoginPopup } from "./login-popup";
-import { PSLoginServer } from "./client-connection";
-import { PSBackground } from "./client-core";
+import { toID, toRoomid, toUserid, Dex, PSUtils, TL } from "./battle-dex.ts";
+import type { ID } from "./battle-dex-data.ts";
+import { BattleLog } from "./battle-log.ts";
+import { PSLoginPopup } from "./login-popup.ts";
+import { PSLoginServer } from "./client-connection.ts";
+import { PSBackground } from "./client-core.ts";
 import {
 	PS, PSRoom, Config, type PSRoomFocusOptions, type RoomOptions, type PSLoginState, type RoomID,
 	type TimestampOptions, type BattleLayoutPreference, VERTICAL_HEADER_WIDTH,
-} from "./client-main";
-import { type BattleRoom } from "./panel-battle";
-import { ChatUserList, PSTextarea, type ChatRoom } from "./panel-chat";
-import { PSRoomPanel, PSPanelWrapper, PSView } from "./panels";
-import { PSHeader } from "./panel-topbar";
+} from "./client-main.ts";
+import { type BattleRoom } from "./panel-battle.tsx";
+import { ChatUserList, PSTextarea, type ChatRoom } from "./panel-chat.tsx";
+import { PSRoomPanel, PSPanelWrapper, PSView } from "./panels.tsx";
+import { PSHeader } from "./panel-topbar.tsx";
 
 const WARNING_SECONDS = 5;
 // a function because it's evaluated before translations have loaded

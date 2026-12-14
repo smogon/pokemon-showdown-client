@@ -8,11 +8,11 @@
  */
 
 import preact from "../js/lib/preact";
-import { PS, PSRoom, type RoomOptions } from "./client-main";
-import { PSPanelWrapper, PSRoomPanel } from "./panels";
-import { BattleLog } from "./battle-log";
-import { TL } from "./battle-dex";
-import type { Args } from "./battle-text-parser";
+import { PS, PSRoom, type RoomOptions } from "./client-main.ts";
+import { PSPanelWrapper, PSRoomPanel } from "./panels.tsx";
+import { BattleLog } from "./battle-log.ts";
+import { TL } from "./battle-dex.ts";
+import type { Args } from "./battle-text-parser.ts";
 
 export class SanitizedHTML extends preact.Component<{ children: string }> {
 	override componentDidMount() {

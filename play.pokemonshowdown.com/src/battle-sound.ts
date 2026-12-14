@@ -1,4 +1,4 @@
-import { Config, PS } from "./client-main";
+import { Config, PS } from "./client-main.ts";
 
 export class BattleBGM {
 	/**

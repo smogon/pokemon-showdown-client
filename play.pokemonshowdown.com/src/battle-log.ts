@@ -13,13 +13,13 @@
  * @license MIT
  */
 
-import type { Battle } from './battle';
-import type { BattleScene } from './battle-animations';
-import { Dex, TL, toID, toRoomid, toUserid, type ID } from './battle-dex';
-import { Teams } from './battle-teams';
-import { BattleTextParser, type Args, type KWArgs } from './battle-text-parser';
-import { Net } from './utils';
-import { Config } from './client-main';
+import type { Battle } from './battle.ts';
+import type { BattleScene } from './battle-animations.ts';
+import { Dex, TL, toID, toRoomid, toUserid, type ID } from './battle-dex.ts';
+import { Teams } from './battle-teams.ts';
+import { BattleTextParser, type Args, type KWArgs } from './battle-text-parser.ts';
+import { Net } from './utils.ts';
+import { Config } from './client-main.ts';
 
 // Caja
 declare const html4: any;

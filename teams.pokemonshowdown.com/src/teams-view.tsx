@@ -1,11 +1,11 @@
 /** @jsx preact.h */
 /** @jsxFrag preact.Fragment */
 import preact from '../../play.pokemonshowdown.com/js/lib/preact';
-import { getShowdownUsername, query } from './utils';
-import { BattleLog } from '../../play.pokemonshowdown.com/src/battle-log';
-import { PSRouter } from './teams';
-import { Dex, toID, type ID } from '../../play.pokemonshowdown.com/src/battle-dex';
-import { TeamEditor } from '../../play.pokemonshowdown.com/src/battle-team-editor';
+import { getShowdownUsername, query } from './utils.tsx';
+import { BattleLog } from '../../play.pokemonshowdown.com/src/battle-log.ts';
+import { PSRouter } from './teams.tsx';
+import { Dex, toID, type ID } from '../../play.pokemonshowdown.com/src/battle-dex.ts';
+import { TeamEditor } from '../../play.pokemonshowdown.com/src/battle-team-editor.tsx';
 
 /** Defined inline in index.html. */
 declare const TeamTheme: { getMode(): string, setMode(mode: string | null): void };

@@ -5,11 +5,11 @@
  * @license AGPLv3
  */
 
-import { PS, type Team } from "./client-main";
-import { PSIcon, PSPanelWrapper, PSRoomPanel } from "./panels";
-import { Dex, TL, toID, type ID } from "./battle-dex";
-import { type FormatData } from "./battle-dex-data";
-import { Teams } from "./battle-teams";
+import { PS, type Team } from "./client-main.ts";
+import { PSIcon, PSPanelWrapper, PSRoomPanel } from "./panels.tsx";
+import { Dex, TL, toID, type ID } from "./battle-dex.ts";
+import { type FormatData } from "./battle-dex-data.ts";
+import { Teams } from "./battle-teams.ts";
 
 export class PSTeambuilder {
 	static exportPackedTeam(team: Team) {

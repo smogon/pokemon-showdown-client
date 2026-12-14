@@ -2,9 +2,9 @@
  * A panel displaying lists of commands and some basic informational resources
  * @author mia-pi-git
  */
-import { PS } from "./client-main";
-import { PSPanelWrapper, PSRoomPanel } from "./panels";
-import { PSUtils, TL, toID } from "./battle-dex";
+import { PS } from "./client-main.ts";
+import { PSPanelWrapper, PSRoomPanel } from "./panels.tsx";
+import { PSUtils, TL, toID } from "./battle-dex.ts";
 declare const BattleChatCommands: Record<string, string[]>;
 
 class ResourcePanel extends PSRoomPanel {

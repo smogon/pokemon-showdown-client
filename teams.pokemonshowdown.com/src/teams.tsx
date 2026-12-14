@@ -1,8 +1,8 @@
 /** @jsx preact.h */
 import preact from '../../play.pokemonshowdown.com/js/lib/preact';
-import { StickyPaneRouter, StickyPanes } from '../../play.pokemonshowdown.com/src/sticky-panes';
-import { TeamViewer } from './teams-view';
-import { TeamIndex } from './teams-index';
+import { StickyPaneRouter, StickyPanes } from '../../play.pokemonshowdown.com/src/sticky-panes.tsx';
+import { TeamViewer } from './teams-view.tsx';
+import { TeamIndex } from './teams-index.tsx';
 
 export const PSRouter = new class extends StickyPaneRouter {
 	twoColumns = false;

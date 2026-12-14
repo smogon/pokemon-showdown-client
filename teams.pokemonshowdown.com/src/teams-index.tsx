@@ -1,10 +1,10 @@
 /** @jsx preact.h */
 /** @jsxFrag preact.Fragment */
 import preact from '../../play.pokemonshowdown.com/js/lib/preact';
-import { toID } from '../../play.pokemonshowdown.com/src/utils';
-import { MiniTeam, query, type ServerTeam } from './utils';
-import { TeamSearcher } from './teams-search';
-import { Config } from '../../play.pokemonshowdown.com/src/client-main';
+import { toID } from '../../play.pokemonshowdown.com/src/utils.ts';
+import { MiniTeam, query, type ServerTeam } from './utils.tsx';
+import { TeamSearcher } from './teams-search.tsx';
+import { Config } from '../../play.pokemonshowdown.com/src/client-main.ts';
 
 export interface TeamListProps {
 	loc: string;

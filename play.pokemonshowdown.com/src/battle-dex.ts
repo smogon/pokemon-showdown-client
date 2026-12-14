@@ -18,16 +18,16 @@
  * @license MIT
  */
 
-import { toID } from "./utils"; // @bundle
-import { Pokemon, type ServerPokemon } from "./battle";
+import { toID } from "./utils.ts"; // @bundle
+import { Pokemon, type ServerPokemon } from "./battle.ts";
 import {
 	BattleAvatarNumbers, BattleBaseSpeciesChart, BattlePokemonIconIndexes, BattlePokemonIconIndexesLeft,
 	Ability, Item, Move, Species, PureEffect, BattleFormat, type FormatData, type ID, type NatureEffect, type Type,
-} from "./battle-dex-data"; // @bundle
-import type * as DexData from "./battle-dex-data";
-import type { Teams } from "./battle-teams";
-import { Config } from "./client-main";
-import { BattleLog } from "./battle-log";
+} from "./battle-dex-data.ts"; // @bundle
+import type * as DexData from "./battle-dex-data.ts";
+import type { Teams } from "./battle-teams.ts";
+import { Config } from "./client-main.ts";
+import { BattleLog } from "./battle-log.ts";
 
 export declare namespace Dex {
 	/* eslint-disable @typescript-eslint/no-shadow */
@@ -60,7 +60,7 @@ export declare namespace Dex {
 	export type PokemonSet = Teams.PokemonSet;
 }
 export type { ID };
-export { PSUtils, toID, toUserid, toRoomid, toName } from "./utils";
+export { PSUtils, toID, toUserid, toRoomid, toName } from "./utils.ts";
 
 declare const require: any;
 declare const global: any;

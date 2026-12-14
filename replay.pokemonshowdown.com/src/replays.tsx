@@ -1,9 +1,9 @@
 /** @jsx preact.h */
 import preact from '../../play.pokemonshowdown.com/js/lib/preact';
-import { StickyPaneRouter, StickyPanes } from '../../play.pokemonshowdown.com/src/sticky-panes';
-import { Net } from '../../play.pokemonshowdown.com/src/utils';
-import { BattlePanel } from './replays-battle';
-import { SearchPanel } from './replays-index';
+import { StickyPaneRouter, StickyPanes } from '../../play.pokemonshowdown.com/src/sticky-panes.tsx';
+import { Net } from '../../play.pokemonshowdown.com/src/utils.ts';
+import { BattlePanel } from './replays-battle.tsx';
+import { SearchPanel } from './replays-index.tsx';
 declare const Config: any;
 
 export const PSRouter = new class extends StickyPaneRouter {

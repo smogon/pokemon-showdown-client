@@ -10,17 +10,17 @@
  */
 
 import preact from "../js/lib/preact";
-import type { Pokemon, ServerPokemon } from "./battle";
-import { Dex, PSUtils, TL, toID } from "./battle-dex";
-import type { Args } from "./battle-text-parser";
-import { BattleTooltips } from "./battle-tooltips";
-import { Net } from "./client-connection";
-import type { PSModel, PSStreamModel, PSSubscription } from "./client-core";
+import type { Pokemon, ServerPokemon } from "./battle.ts";
+import { Dex, PSUtils, TL, toID } from "./battle-dex.ts";
+import type { Args } from "./battle-text-parser.ts";
+import { BattleTooltips } from "./battle-tooltips.ts";
+import { Net } from "./client-connection.ts";
+import type { PSModel, PSStreamModel, PSSubscription } from "./client-core.ts";
 import {
 	NARROW_MODE_HEADER_WIDTH, PS, type PSRoom, type PSRoomFocusOptions, type RoomID, VERTICAL_HEADER_WIDTH,
-} from "./client-main";
-import type { ChatRoom } from "./panel-chat";
-import { PSHeader, PSMiniHeader } from "./panel-topbar";
+} from "./client-main.ts";
+import type { ChatRoom } from "./panel-chat.tsx";
+import { PSHeader, PSMiniHeader } from "./panel-topbar.tsx";
 
 export const EXTERNAL_REDIRECTS = /^(appeals?|rooms?suggestions?|suggestions?|adminrequests?|bugs?|bugreports?|rules?|faq|credits?|privacy|contact|dex|insecure|oldclient)$/;
 

@@ -9,8 +9,8 @@
  * @license CC0-1.0
  */
 
-import { type AnimTable, BattleOtherAnims } from './battle-animations';
-import { Config } from './client-main';
+import { type AnimTable, BattleOtherAnims } from './battle-animations.ts';
+import { Config } from './client-main.ts';
 
 export const BattleMoveAnims: AnimTable = {
 	taunt: {

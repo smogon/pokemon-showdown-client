@@ -1,5 +1,5 @@
 declare const SockJS: any;
-import type { ServerInfo } from "./client-main";
+import type { ServerInfo } from "./client-main.ts";
 
 const KEEPALIVE_INTERVAL = 25000;
 const KEEPALIVE_RANGE = 20000;

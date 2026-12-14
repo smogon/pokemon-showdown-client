@@ -5,13 +5,13 @@
  * @license AGPLv3
  */
 
-import { PS, PSRoom, type RoomID, type Team } from "./client-main";
-import { PSPanelWrapper, PSRoomPanel } from "./panels";
-import { PSTeambuilder, TeamBox } from "./panel-teamdropdown";
-import { Dex, PSUtils, TL, toID, type ID } from "./battle-dex";
-import { Teams } from "./battle-teams";
-import { BattleLog } from "./battle-log";
-import { TeamEditorState } from "./battle-team-editor";
+import { PS, PSRoom, type RoomID, type Team } from "./client-main.ts";
+import { PSPanelWrapper, PSRoomPanel } from "./panels.tsx";
+import { PSTeambuilder, TeamBox } from "./panel-teamdropdown.tsx";
+import { Dex, PSUtils, TL, toID, type ID } from "./battle-dex.ts";
+import { Teams } from "./battle-teams.ts";
+import { BattleLog } from "./battle-log.ts";
+import { TeamEditorState } from "./battle-team-editor.tsx";
 
 const ADD_FORMAT_FOLDER_VALUE = '+';
 const ADD_FOLDER_VALUE = '++';

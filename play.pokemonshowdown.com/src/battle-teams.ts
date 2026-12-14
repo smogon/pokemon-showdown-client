@@ -1,5 +1,5 @@
-import { Dex, toID, type ModdedDex } from "./battle-dex";
-import { BattleNatures, BattleStatNames, BattleStatIDs, type StatNameExceptHP, type ID } from "./battle-dex-data";
+import { Dex, toID, type ModdedDex } from "./battle-dex.ts";
+import { BattleNatures, BattleStatNames, BattleStatIDs, type StatNameExceptHP, type ID } from "./battle-dex-data.ts";
 
 export declare namespace Teams {
 	/**

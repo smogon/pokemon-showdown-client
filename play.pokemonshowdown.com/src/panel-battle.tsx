@@ -8,21 +8,21 @@
 import preact from "../js/lib/preact";
 import {
 	PS, PSRoom, type RoomOptions, type RoomID, Config, type BattlePanelLayout,
-} from "./client-main";
-import { PSIcon, PSPanelWrapper, PSRoomPanel } from "./panels";
-import { ChatLog, ChatRoom, ChatTextEntry, ChatUserList } from "./panel-chat";
-import { FormatDropdown } from "./panel-mainmenu";
-import { Battle, type Pokemon, type ServerPokemon } from "./battle";
-import { BattleScene } from "./battle-animations";
-import { Dex, TL, toID, type ID } from "./battle-dex";
+} from "./client-main.ts";
+import { PSIcon, PSPanelWrapper, PSRoomPanel } from "./panels.tsx";
+import { ChatLog, ChatRoom, ChatTextEntry, ChatUserList } from "./panel-chat.tsx";
+import { FormatDropdown } from "./panel-mainmenu.tsx";
+import { Battle, type Pokemon, type ServerPokemon } from "./battle.ts";
+import { BattleScene } from "./battle-animations.ts";
+import { Dex, TL, toID, type ID } from "./battle-dex.ts";
 import {
 	BattleChoiceBuilder, type BattleRequestActivePokemon, type BattleRequestSideInfo,
 	type BattleRequest, type BattleMoveRequest, type BattleSwitchRequest, type BattleTeamRequest,
-} from "./battle-choices";
-import { BattleTextParser, type Args } from "./battle-text-parser";
-import { ModifiableValue } from "./battle-tooltips";
-import { Net } from "./client-connection";
-import { BattleLog } from "./battle-log";
+} from "./battle-choices.ts";
+import { BattleTextParser, type Args } from "./battle-text-parser.ts";
+import { ModifiableValue } from "./battle-tooltips.ts";
+import { Net } from "./client-connection.ts";
+import { BattleLog } from "./battle-log.ts";
 
 type BattleDesc = {
 	id: RoomID,

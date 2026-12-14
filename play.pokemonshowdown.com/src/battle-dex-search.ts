@@ -11,8 +11,8 @@
  * @license MIT
  */
 
-import { Dex, type ModdedDex, TL, toID, type ID } from "./battle-dex";
-import type { PSSearchResults } from "./battle-searchresults";
+import { Dex, type ModdedDex, TL, toID, type ID } from "./battle-dex.ts";
+import type { PSSearchResults } from "./battle-searchresults.tsx";
 
 export type SearchType = (
 	'pokemon' | 'type' | 'tier' | 'move' | 'item' | 'ability' | 'egggroup' | 'category' | 'article'

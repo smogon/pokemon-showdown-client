@@ -6,19 +6,19 @@
  */
 
 import preact from "../js/lib/preact";
-import type { PSSubscription } from "./client-core";
-import { PS, PSRoom, type RoomOptions, type RoomID, type Team, Config } from "./client-main";
-import { PSView, PSPanelWrapper, PSRoomPanel, ReconnectTimer } from "./panels";
-import { TeamForm } from "./panel-mainmenu";
-import { BattleLog, eHTML } from "./battle-log";
-import type { Battle } from "./battle";
-import { MiniEdit } from "./miniedit";
-import { Dex, PSUtils, TL, toID, type ID } from "./battle-dex";
-import { BattleTextParser, type Args } from "./battle-text-parser";
-import { PSLoginServer } from "./client-connection";
-import type { BattleRoom } from "./panel-battle";
-import { BattleChoiceBuilder } from "./battle-choices";
-import { ChatTournament, TournamentBox } from "./panel-chat-tournament";
+import type { PSSubscription } from "./client-core.ts";
+import { PS, PSRoom, type RoomOptions, type RoomID, type Team, Config } from "./client-main.ts";
+import { PSView, PSPanelWrapper, PSRoomPanel, ReconnectTimer } from "./panels.tsx";
+import { TeamForm } from "./panel-mainmenu.tsx";
+import { BattleLog, eHTML } from "./battle-log.ts";
+import type { Battle } from "./battle.ts";
+import { MiniEdit } from "./miniedit.ts";
+import { Dex, PSUtils, TL, toID, type ID } from "./battle-dex.ts";
+import { BattleTextParser, type Args } from "./battle-text-parser.ts";
+import { PSLoginServer } from "./client-connection.ts";
+import type { BattleRoom } from "./panel-battle.tsx";
+import { BattleChoiceBuilder } from "./battle-choices.ts";
+import { ChatTournament, TournamentBox } from "./panel-chat-tournament.tsx";
 
 declare const formatText: any; // from js/server/chat-formatter.js
 

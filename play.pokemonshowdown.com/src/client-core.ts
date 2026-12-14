@@ -12,7 +12,7 @@
  * @license AGPLv3
  */
 
-import { Config, PS } from "./client-main";
+import { Config, PS } from "./client-main.ts";
 declare const ColorThief: any;
 
 /**********************************************************************

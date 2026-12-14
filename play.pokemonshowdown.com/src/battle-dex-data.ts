@@ -14,8 +14,8 @@
  * @license MIT
  */
 
-import { Dex, toID } from "./battle-dex";
-import type { ID } from "./utils";
+import { Dex, toID } from "./battle-dex.ts";
+import type { ID } from "./utils.ts";
 
 export type { ID };
 

@@ -6,20 +6,20 @@
  */
 
 import preact from "../js/lib/preact";
-import { PSLoginServer } from "./client-connection";
-import { PSBackground } from "./client-core";
+import { PSLoginServer } from "./client-connection.ts";
+import { PSBackground } from "./client-core.ts";
 import {
 	Config, PS, PSRoom, type PSRoomFocusOptions, type RoomID, type Team,
-} from "./client-main";
-import { PSIcon, PSPanelErrorBoundary, PSPanelWrapper, PSRoomPanel, PSView, ReconnectTimer } from "./panels";
-import type { BattlesRoom } from "./panel-battle";
-import type { ChatRoom } from "./panel-chat";
-import type { LadderFormatRoom } from "./panel-ladder";
-import type { RoomsRoom } from "./panel-rooms";
-import { TeamBox, type SelectType } from "./panel-teamdropdown";
-import { Dex, TL, toID, type ID } from "./battle-dex";
-import type { Args } from "./battle-text-parser";
-import { BattleLog } from "./battle-log"; // optional
+} from "./client-main.ts";
+import { PSIcon, PSPanelErrorBoundary, PSPanelWrapper, PSRoomPanel, PSView, ReconnectTimer } from "./panels.tsx";
+import type { BattlesRoom } from "./panel-battle.tsx";
+import type { ChatRoom } from "./panel-chat.tsx";
+import type { LadderFormatRoom } from "./panel-ladder.tsx";
+import type { RoomsRoom } from "./panel-rooms.tsx";
+import { TeamBox, type SelectType } from "./panel-teamdropdown.tsx";
+import { Dex, TL, toID, type ID } from "./battle-dex.ts";
+import type { Args } from "./battle-text-parser.ts";
+import { BattleLog } from "./battle-log.ts"; // optional
 
 export type RoomInfo = {
 	title: string, id?: RoomID, desc?: string, userCount?: number, section?: string, privacy?: 'hidden',

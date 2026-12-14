@@ -1,9 +1,9 @@
 /** @jsx preact.h */
 /** @jsxFrag preact.Fragment */
 import preact from "../../play.pokemonshowdown.com/js/lib/preact";
-import { Teams } from "../../play.pokemonshowdown.com/src/battle-teams";
-import { Dex, toID } from "../../play.pokemonshowdown.com/src/battle-dex";
-import { Net, type NetRequestOptions } from "../../play.pokemonshowdown.com/src/utils";
+import { Teams } from "../../play.pokemonshowdown.com/src/battle-teams.ts";
+import { Dex, toID } from "../../play.pokemonshowdown.com/src/battle-dex.ts";
+import { Net, type NetRequestOptions } from "../../play.pokemonshowdown.com/src/utils.ts";
 
 export class PSIcon extends preact.Component<{
 	pokemon?: string, item?: string, type?: string, category?: string, hideAlt?: boolean,

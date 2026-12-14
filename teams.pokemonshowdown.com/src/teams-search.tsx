@@ -1,11 +1,11 @@
 /** @jsx preact.h */
 /** @jsxFrag preact.Fragment */
 import preact from '../../play.pokemonshowdown.com/js/lib/preact';
-import { Dex } from '../../play.pokemonshowdown.com/src/battle-dex';
-import { Net, toID } from '../../play.pokemonshowdown.com/src/utils';
-import { type ServerTeam, MiniTeam, query } from './utils';
-import { PSRouter } from './teams';
-import type { TeamListProps } from './teams-index';
+import { Dex } from '../../play.pokemonshowdown.com/src/battle-dex.ts';
+import { Net, toID } from '../../play.pokemonshowdown.com/src/utils.ts';
+import { type ServerTeam, MiniTeam, query } from './utils.tsx';
+import { PSRouter } from './teams.tsx';
+import type { TeamListProps } from './teams-index.tsx';
 
 type SearchQuery = { uploader?: string, format?: string };
 

@@ -9,17 +9,17 @@
  * @license AGPLv3
  */
 
-import type { PasswordOrToken } from '../../api/src/user';
-import { PSConnection, PSLoginServer } from './client-connection';
-import { PSLoginPopup } from './login-popup';
-import { PSModel, PSStreamModel } from './client-core';
-import type { PSRoomPanel, PSRouter } from './panels';
-import { ChatRoom } from './panel-chat';
-import type { MainMenuRoom } from './panel-mainmenu';
-import { Dex, TL, toID, type ID } from './battle-dex';
-import { BattleTextParser, type Args } from './battle-text-parser';
-import type { BattleRoom } from './panel-battle';
-import { Teams } from './battle-teams';
+import type { PasswordOrToken } from '../../api/src/user.ts';
+import { PSConnection, PSLoginServer } from './client-connection.ts';
+import { PSLoginPopup } from './login-popup.ts';
+import { PSModel, PSStreamModel } from './client-core.ts';
+import type { PSRoomPanel, PSRouter } from './panels.tsx';
+import { ChatRoom } from './panel-chat.tsx';
+import type { MainMenuRoom } from './panel-mainmenu.tsx';
+import { Dex, TL, toID, type ID } from './battle-dex.ts';
+import { BattleTextParser, type Args } from './battle-text-parser.ts';
+import type { BattleRoom } from './panel-battle.tsx';
+import { Teams } from './battle-teams.ts';
 import type preact from '../js/lib/preact';
 declare const gapi: any;
 

@@ -28,12 +28,12 @@
  */
 
 // import $ from 'jquery';
-import { BattleSceneStub } from './battle-scene-stub';
-import { BattleLog } from './battle-log';
-import { BattleScene, type PokemonSprite, BattleStatusAnims } from './battle-animations';
-import { Dex, PSUtils, toID, toUserid, type ID, type ModdedDex } from './battle-dex';
-import { BattleTextParser, type Args, type KWArgs, type SideID } from './battle-text-parser';
-import { Teams } from './battle-teams';
+import { BattleSceneStub } from './battle-scene-stub.ts';
+import { BattleLog } from './battle-log.ts';
+import { BattleScene, type PokemonSprite, BattleStatusAnims } from './battle-animations.ts';
+import { Dex, PSUtils, toID, toUserid, type ID, type ModdedDex } from './battle-dex.ts';
+import { BattleTextParser, type Args, type KWArgs, type SideID } from './battle-text-parser.ts';
+import { Teams } from './battle-teams.ts';
 declare const app: { user: AnyObject, rooms: AnyObject, ignore?: AnyObject } | undefined;
 
 /** [id, element?, ...misc] */

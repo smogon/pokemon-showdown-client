@@ -7,12 +7,12 @@
  * @license MIT
  */
 
-import { Config, PS, PSRoom } from "./client-main";
-import { Net } from "./client-connection";
-import { PSPanelWrapper, PSRoomPanel } from "./panels";
-import { BattleLog } from "./battle-log";
-import { TL, toID, type ID } from "./battle-dex";
-import { SanitizedHTML } from "./panel-page";
+import { Config, PS, PSRoom } from "./client-main.ts";
+import { Net } from "./client-connection.ts";
+import { PSPanelWrapper, PSRoomPanel } from "./panels.tsx";
+import { BattleLog } from "./battle-log.ts";
+import { TL, toID, type ID } from "./battle-dex.ts";
+import { SanitizedHTML } from "./panel-page.tsx";
 
 type LadderData = {
 	formatid: ID,

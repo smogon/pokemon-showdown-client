@@ -8,12 +8,12 @@
  * @license MIT
  */
 
-import { Pokemon, type Battle, type PPState, type ServerPokemon } from "./battle";
-import { Dex, type ModdedDex, TL, toID, type ID } from "./battle-dex";
-import type { BattleScene } from "./battle-animations";
-import { BattleLog } from "./battle-log";
-import { Move, BattleNatures } from "./battle-dex-data";
-import { BattleTextParser } from "./battle-text-parser";
+import { Pokemon, type Battle, type PPState, type ServerPokemon } from "./battle.ts";
+import { Dex, type ModdedDex, TL, toID, type ID } from "./battle-dex.ts";
+import type { BattleScene } from "./battle-animations.ts";
+import { BattleLog } from "./battle-log.ts";
+import { Move, BattleNatures } from "./battle-dex-data.ts";
+import { BattleTextParser } from "./battle-text-parser.ts";
 
 export class ModifiableValue {
 	value = 0;

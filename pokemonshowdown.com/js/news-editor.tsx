@@ -1,7 +1,7 @@
 /** @jsx preact.h */
 import preact from '../../play.pokemonshowdown.com/js/lib/preact';
-import type { EditableNewsPost } from '../../lib/news';
-import { Net } from './net';
+import type { EditableNewsPost } from '../../lib/news.ts';
+import { Net } from './net.ts';
 
 interface NewsEditorProps {
 	url: string;

@@ -5,11 +5,11 @@
  * @license MIT
  */
 
-import { Config, PS } from "./client-main";
-import { TL } from "./battle-dex";
-import { Net, type PostData } from "./utils";
+import { Config, PS } from "./client-main.ts";
+import { TL } from "./battle-dex.ts";
+import { Net, type PostData } from "./utils.ts";
 
-export { Net } from "./utils";
+export { Net } from "./utils.ts";
 
 declare const SockJS: any;
 declare const POKEMON_SHOWDOWN_TESTCLIENT_KEY: string | undefined;
