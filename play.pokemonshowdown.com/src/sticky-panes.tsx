@@ -16,7 +16,39 @@
 
 /** @jsx preact.h */
 import preact from '../js/lib/preact';
-import { PSModel } from './client-core';
+
+export class PSSubscription {
+	observable: PSModel;
+	listener: () => void;
+	constructor(observable: PSModel, listener: () => void) {
+		this.observable = observable;
+		this.listener = listener;
+	}
+	unsubscribe() {
+		const index = this.observable.subscriptions.indexOf(this);
+		if (index >= 0) this.observable.subscriptions.splice(index, 1);
+	}
+}
+
+/** Simplified version of client-core's PSModel for Teams and Replays. */
+export class PSModel {
+	subscriptions = [] as PSSubscription[];
+	subscribe(listener: () => void) {
+		const subscription = new PSSubscription(this, listener);
+		this.subscriptions.push(subscription);
+		return subscription;
+	}
+	subscribeAndRun(listener: () => void) {
+		const subscription = this.subscribe(listener);
+		subscription.listener();
+		return subscription;
+	}
+	update() {
+		for (const subscription of this.subscriptions) {
+			subscription.listener();
+		}
+	}
+}
 
 export type PaneRoute = { left: string, right?: undefined } | { left?: undefined, right: string };
 

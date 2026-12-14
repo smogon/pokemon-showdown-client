@@ -2,6 +2,10 @@
 
 type Timeout = ReturnType<typeof setTimeout>;
 
+// used in battledata but only available after a full build
+declare module '*/caches/pokemon-showdown/server/chat-formatter.ts';
+declare module '*/data/text/en.js';
+
 // dex data
 ///////////
 

@@ -5,7 +5,7 @@ const path = require('path');
 
 process.chdir(path.resolve(__dirname, '..'));
 
-require(`../play.pokemonshowdown.com/js/battle-dex.js`); // only needed for toID
+require(`../play.pokemonshowdown.com/js/battle-dex.js`);
 global.BattleText = require(`../play.pokemonshowdown.com/data/text/en.js`).BattleText;
 require(`../play.pokemonshowdown.com/js/battle-text-parser.js`);
 

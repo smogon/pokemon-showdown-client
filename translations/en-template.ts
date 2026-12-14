@@ -78,6 +78,7 @@ export const translations: TranslationCatalog = {
 	"Error unknown. Try again later.": null,
 	"Failed to load team: {ERROR}": null,
 	"Error logging in.": null,
+	"Usernames can't contain a comma (,), vertical bar (|), or semicolon (;).": null,
 	"Something is interfering with our connection to the login server. Most likely, your internet provider needs you to re-log-in, or your internet provider is blocking Pokémon Showdown.": null,
 	"Something is interfering with our connection to the login server.": null,
 	"You have been logged out and disconnected.\n\nIf you wanted to change your name while staying connected, use the 'Change Name' button or the '/nick' command.": null,

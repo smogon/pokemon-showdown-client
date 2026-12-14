@@ -93,8 +93,7 @@ directory this README is in, then navigate in your browser to
 Even with a test key, the following things will fail in `testclient`:
 
 + Registering
-+ Logging into other accounts (you can still switch to other unregistered
-  accounts and back, though)
++ Logging into other accounts
 
 Everything else can be tested.
 

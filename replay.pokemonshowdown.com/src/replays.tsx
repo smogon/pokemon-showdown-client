@@ -1,7 +1,7 @@
 /** @jsx preact.h */
 import preact from '../../play.pokemonshowdown.com/js/lib/preact';
 import { StickyPaneRouter, StickyPanes } from '../../play.pokemonshowdown.com/src/sticky-panes';
-import { Net } from './utils';
+import { Net } from '../../play.pokemonshowdown.com/src/utils';
 import { BattlePanel } from './replays-battle';
 import { SearchPanel } from './replays-index';
 declare const Config: any;

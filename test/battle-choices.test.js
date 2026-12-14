@@ -5,7 +5,6 @@ const {describe, it} = require('node:test');
 const vm = require('vm');
 
 global.window = global;
-require('../play.pokemonshowdown.com/js/battle-dex-data.js');
 require('../play.pokemonshowdown.com/js/battle-dex.js');
 
 const battleChoicesPath = path.resolve(__dirname, '../play.pokemonshowdown.com/js/battle-choices.js');

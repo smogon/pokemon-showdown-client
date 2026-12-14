@@ -5,13 +5,10 @@
  */
 import { readFileSync } from 'node:fs';
 import * as crypto from 'node:crypto';
-import { TLSSocket } from 'node:tls';
 import * as url from 'node:url';
 
-import type { ActionContext } from './server.ts';
-import { ActionError } from './user.ts';
+import { ActionError, Session } from './user.ts';
 import * as tables from './tables.ts';
-import { escapeHTML } from './utils.ts';
 
 export type OAuthClient = {
 	owner: string,
@@ -25,10 +22,6 @@ export const OAuth = new class {
 	// intentionally not documented; I don't really want consumers relying on it
 	readonly refreshGraceTime = 7 * 24 * 60 * 60 * 1000;
 
-	readonly authorizePage = readFileSync(
-		import.meta.dirname + "/public/oauth-authorize.html",
-		'utf-8'
-	);
 	readonly authorizedPage = readFileSync(
 		import.meta.dirname + "/public/oauth-authorized.html",
 		'utf-8'
@@ -45,38 +38,6 @@ export const OAuth = new class {
 			throw new ActionError(`Invalid ${label}.`);
 		}
 		return parsed;
-	}
-
-	isSameOriginRequest(context: ActionContext) {
-		const { headers, socket } = context.request;
-		const rawOrigin = headers.origin;
-		if (!rawOrigin) return false;
-		if (headers['sec-fetch-site'] !== undefined) {
-			return headers['sec-fetch-site'] === 'same-origin';
-		}
-
-		let rawHost = headers.host;
-		let protocol = socket instanceof TLSSocket && socket.encrypted ? 'https' : 'http';
-		if (socket.remoteAddress && context.isTrustedProxy(socket.remoteAddress)) {
-			const forwardedProtocol = headers['x-forwarded-proto'];
-			const forwardedHost = headers['x-forwarded-host'];
-			if (forwardedProtocol !== undefined) {
-				if (forwardedProtocol !== 'http' && forwardedProtocol !== 'https') return false;
-				protocol = forwardedProtocol;
-			}
-			if (forwardedHost !== undefined) {
-				if (typeof forwardedHost !== 'string' || forwardedHost.includes(',')) return false;
-				rawHost = forwardedHost;
-			}
-		}
-		if (!rawHost) return false;
-		try {
-			const origin = this.parseURL(rawOrigin, 'request origin');
-			const target = this.parseURL(`${protocol}://${rawHost}`, 'request host');
-			return origin.origin === target.origin;
-		} catch {
-			return false;
-		}
 	}
 
 	async getClient(clientId?: string, rawUrl?: string, label = 'request origin') {
@@ -96,14 +57,13 @@ export const OAuth = new class {
 		return requestedURL;
 	}
 
-	renderAuthorizePage(client: OAuthClient, username: string) {
-		return this.authorizePage
-			.replace(/\{\{client\}\}/g, escapeHTML(client.client_title))
-			.replace(/\{\{client_name\}\}/g, escapeHTML(client.owner))
-			.replace(
-				/\{\{username\}\}/g,
-				username ? ` (logged in as &quot;${escapeHTML(username)}&quot;)` : ''
-			);
+	async getAuthorizationRequest(params: Record<string, string | undefined>) {
+		const redirectUri = params.redirect_uri;
+		if (!redirectUri) throw new ActionError("No redirect_uri provided.");
+		const client = await this.getClient(params.client_id, redirectUri, 'redirect_uri');
+		const { rawChallenge: challenge, error } = Session.unpackChallenge(params, 'packed');
+		if (error) throw new ActionError(error);
+		return { clientId: client.id, title: client.client_title, owner: client.owner, redirectUri, challenge };
 	}
 
 	async rotateToken(token: { id: string }) {

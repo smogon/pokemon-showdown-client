@@ -2,7 +2,6 @@ const assert = require('assert').strict;
 const {describe, it} = require('node:test');
 
 global.BattlePokedex = require('../../play.pokemonshowdown.com/data/pokedex.js').BattlePokedex;
-require('../../play.pokemonshowdown.com/js/battle-dex-data.js');
 require('../../play.pokemonshowdown.com/js/battle-dex.js');
 require('../../play.pokemonshowdown.com/js/battle-tooltips.js');
 

@@ -1,11 +1,10 @@
 /** @jsx preact.h */
 /** @jsxFrag preact.Fragment */
 import preact from '../../play.pokemonshowdown.com/js/lib/preact';
-import { Net, MiniTeam, type ServerTeam } from './utils';
+import { toID } from '../../play.pokemonshowdown.com/src/utils';
+import { MiniTeam, query, type ServerTeam } from './utils';
 import { TeamSearcher } from './teams-search';
 import { Config } from '../../play.pokemonshowdown.com/src/client-main';
-
-declare const toID: (val: any) => string;
 
 export interface TeamListProps {
 	loc: string;
@@ -19,16 +18,7 @@ export class TeamIndex extends preact.Component<TeamListProps> {
 	};
 	constructor(props: TeamListProps) {
 		super(props);
-		void Net('/api/getteams').get({ query: { full: 1 } }).then(resultText => {
-			if (resultText.startsWith(']')) resultText = resultText.slice(1);
-			let result;
-			try {
-				result = JSON.parse(resultText);
-			} catch {
-				result = { actionerror: "Malformed response received. Try again later." };
-			}
-			this.setState(result);
-		});
+		void query('getteams', { query: { full: 1 } }).then(result => this.setState(result));
 	}
 	onInput(e: Event) {
 		this.setState({ search: (e.currentTarget as HTMLInputElement).value });
@@ -36,7 +26,6 @@ export class TeamIndex extends preact.Component<TeamListProps> {
 	searchMatch(team: ServerTeam) {
 		const s = toID(this.state.search);
 		if (!s) return true;
-		if (!toID(this.state.search)) return true;
 		if (toID(team.name).includes(s)) return true;
 		if (toID(team.format).includes(s)) return true;
 		if (team.team.split(',').map(toID).some(x => x.includes(s))) return true;
