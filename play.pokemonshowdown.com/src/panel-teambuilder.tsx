@@ -223,31 +223,9 @@ class TeambuilderRoom extends PSRoom {
 		}
 	}
 	updateSearch = (value: string) => {
-		if (!value) {
-			this.searchTerms = [];
-		} else {
-			this.searchTerms = value.split(",").map(q => q.trim().toLowerCase()).filter(Boolean);
-		}
+		this.searchTerms = PSTeambuilder.parseSearchTerms(value);
 		this.resetExport();
 	};
-	/** Title/format prefix: 0, title/format substring: 1, other matches: 2, no match: -1 */
-	getSearchRank(team: Team) {
-		const title = team.name.toLowerCase();
-		const formattedTitle = toID(team.format + team.name);
-		const packedTeam = team.packedTeam.toLowerCase();
-		let rank = 2;
-		for (const term of this.searchTerms) {
-			const termID = toID(term);
-			if (title.startsWith(term) || (termID && formattedTitle.startsWith(termID))) {
-				rank = 0;
-			} else if (title.includes(term) || (termID && formattedTitle.includes(termID))) {
-				rank = Math.min(rank, 1);
-			} else if (!packedTeam.includes(term)) {
-				return -1;
-			}
-		}
-		return rank;
-	}
 }
 
 class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
@@ -713,8 +691,6 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 		for (const team of PS.teams.list) {
 			if (team.teamid) uploadedTeams[team.teamid] = team;
 		}
-		// const visibleTeams = this.visibleTeams();
-		// alert(`${teams.length} teams imported, ${visibleTeams.length} teams visible now`);
 		PS.teams.clear();
 		for (const team of teams) {
 			const uploadedTeam = team.teamid ? uploadedTeams[team.teamid] : null;
@@ -854,8 +830,21 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 			<div class="folderlistafter"></div>
 		</div>;
 	}
-	renderMobileFolderSelect() {
-		const room = this.props.room;
+	renderFolderTitle() {
+		const { curFolder } = this.props.room;
+		if (window.innerWidth >= 650) {
+			// desktop version
+			if (!curFolder) return TL`All teams`;
+			if (curFolder === '/') {
+				return <><i class="fa fa-folder-open-o" aria-hidden></i> {TL`Teams not in any folders`}</>;
+			}
+			if (curFolder.endsWith('/')) {
+				return <><i class="fa fa-folder-open" aria-hidden></i> {curFolder.slice(0, -1)}</>;
+			}
+			return <><i class="fa fa-folder-open-o" aria-hidden></i> {curFolder}</>;
+		}
+
+		// mobile version, with folder selector
 		const renderedFolders: preact.ComponentChild[] = [];
 		const formatGroups: { [gen: number]: preact.ComponentChild[] | undefined } = {};
 		const gens: number[] = [];
@@ -878,7 +867,7 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 		}
 
 		return <>
-			<select class="select teambuilder-folder-select" value={room.curFolder} onChange={this.changeMobileFolder}>
+			<select class="select teambuilder-folder-select" value={curFolder} onChange={this.changeMobileFolder}>
 				<option value="">{TL`All teams`}</option>
 				{gens.map(gen => (
 					<optgroup label={TL`Gen ${gen}`}>
@@ -897,29 +886,6 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 			></button>
 		</>;
 	}
-	visibleTeams(teams?: Team[]): Team[];
-	visibleTeams(teams: (Team | null)[]): (Team | null)[];
-	visibleTeams(teams: (Team | null)[] = PS.teams.list): (Team | null)[] {
-		const { room } = this.props;
-
-		if (room.curFolder) {
-			if (room.curFolder.endsWith('/')) {
-				const filterFolder = room.curFolder.slice(0, -1);
-				teams = teams.filter(team => !team || team.folder === filterFolder);
-			} else {
-				const filterFormat = room.curFolder;
-				teams = teams.filter(team => !team || team.format === filterFormat);
-			}
-		}
-		if (!room.searchTerms.length) return teams;
-
-		const matches: (Team | null)[][] = [[], [], []];
-		for (const team of teams) {
-			const rank = team ? room.getSearchRank(team) : 2;
-			if (rank >= 0) matches[rank].push(team);
-		}
-		return matches[0].concat(matches[1], matches[2]);
-	}
 	cancelClipboard = () => {
 		TeamEditorState.clipboard = null;
 		this.forceUpdate();
@@ -930,7 +896,7 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 
 		/** the null team is for a placeholder for a possible team being dragged
 		 *  in from the computer, or an undelete button for a deleted team */
-		let teams: (Team | null)[] = PS.teams.list.slice();
+		const teams: (Team | null)[] = PS.teams.list.slice();
 		let isDragging = false;
 		if (PS.dragging?.type === 'team' && typeof PS.dragging.team === 'number') {
 			teams.splice(PS.dragging.team, 0, null);
@@ -940,24 +906,23 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 			teams.splice(undeleteIndex, 0, null);
 		}
 
-		let filterFolder: string | null = null;
-		let filterFormat: string | null = null;
+		let folderTeams = teams;
+		let filterFolder = '';
 		let newTeamLabel = TL`[New team]`;
-		if (room.curFolder) {
-			if (room.curFolder.endsWith('/')) {
-				filterFolder = room.curFolder.slice(0, -1);
-				newTeamLabel = TL`[New team in folder]`;
-			} else {
-				filterFormat = room.curFolder;
-				if (filterFormat !== Dex.modid) newTeamLabel = TL`[New ${BattleLog.formatName(filterFormat)} team]`;
-			}
+		if (room.curFolder.endsWith('/')) {
+			filterFolder = room.curFolder.slice(0, -1);
+			folderTeams = teams.filter(team => !team || team.folder === filterFolder);
+			newTeamLabel = TL`[New team in folder]`;
+		} else if (room.curFolder) {
+			const format = room.curFolder;
+			folderTeams = teams.filter(team => !team || team.format === format);
+			if (format !== Dex.modid) newTeamLabel = TL`[New ${BattleLog.formatName(format)} team]`;
 		}
 
-		const filteredTeams = this.visibleTeams(teams);
+		const filteredTeams = PSTeambuilder.searchTeams(folderTeams, room.searchTerms);
 		this.teamList = filteredTeams.filter((team): team is Team => !!team);
 		this.teamListFocusIndex = Math.min(this.teamListFocusIndex, this.teamList.length - 1);
 		const focusedTeam = this.teamList[this.teamListFocusIndex];
-		const filteredTeamCount = this.teamList.length;
 
 		if (room.exportMode) {
 			const exportedTeams = filteredTeams.filter(Boolean) as Team[];
@@ -996,55 +961,24 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 
 		const clipboard = window.TeamEditorState ? TeamEditorState.clipboard : null;
 		const clipboardTeams = clipboard?.teams;
-		const narrow = window.innerWidth < 650;
+		const total = folderTeams.filter(Boolean).length;
 		const renderLimit = this.getTeamRenderLimit(filteredTeams);
 		return <div class="teampane" onScroll={this.handleTeamScroll}>
 			{window.TeamEditorState && TeamEditorState.renderClipboard(this.cancelClipboard)}
-			{filterFolder ? (
-				<h2>
-					{narrow ? (
-						this.renderMobileFolderSelect()
-					) : (
-						<span class="teambuilder-folder-title">
-							<i class="fa fa-folder-open" aria-hidden></i> {filterFolder} <small>({filteredTeamCount})</small>
-						</span>
-					)}
+			<h2>
+				<span class="teambuilder-folder-title">
+					{this.renderFolderTitle()} {}
+					<small>({room.searchTerms.length ? TL`${this.teamList.length} of ${total}` : total})</small>
+				</span>
+				{filterFolder && <>
 					<button class="button small" style="margin-left:5px" onClick={this.renameFolder}>
 						<i class="fa fa-pencil" aria-hidden></i> {TL`[Rename]`}
 					</button> {}
 					<button class="button small" style="margin-left:5px" onClick={this.promptDeleteFolder}>
 						<i class="fa fa-times" aria-hidden></i> {TL`[Remove]`}
 					</button>
-				</h2>
-			) : filterFolder === '' ? (
-				<h2>
-					{narrow ? (
-						this.renderMobileFolderSelect()
-					) : (
-						<span class="teambuilder-folder-title">
-							<i class="fa fa-folder-open-o" aria-hidden></i> {TL`Teams not in any folders`}
-						</span>
-					)}
-				</h2>
-			) : filterFormat ? (
-				<h2>
-					{narrow ? (
-						this.renderMobileFolderSelect()
-					) : (
-						<span class="teambuilder-folder-title">
-							<i class="fa fa-folder-open-o" aria-hidden></i> {filterFormat} <small>({filteredTeamCount})</small>
-						</span>
-					)}
-				</h2>
-			) : (
-				<h2>
-					{narrow ? (
-						this.renderMobileFolderSelect()
-					) : (
-						<span class="teambuilder-folder-title">{TL`All teams`} <small>({teams.length})</small></span>
-					)}
-				</h2>
-			)}
+				</>}
+			</h2>
 			<p>
 				<button data-cmd="/newteam" class="button big">
 					<i class="fa fa-plus-circle" aria-hidden></i> {}

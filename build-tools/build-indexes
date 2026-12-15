@@ -848,6 +848,7 @@ process.stdout.write("Building `data/teambuilder-tables.js`... ");
 			case 'metalalloy':
 			case 'unremarkableteacup':
 			case 'bignugget':
+			case 'prettyfeather':
 				badItems.push(id);
 				break;
 			// outclassed items

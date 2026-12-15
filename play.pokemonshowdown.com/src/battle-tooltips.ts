@@ -746,8 +746,6 @@ export class BattleTooltips {
 			text += `<p>${TL.label(TL.tag.basepower, value)}</p>`;
 		}
 
-		let accuracy = this.getMoveAccuracy(move, value);
-
 		// Deal with Nature Power special case, indicating which move it calls.
 		if (move.id === 'naturepower') {
 			let called;
@@ -771,9 +769,10 @@ export class BattleTooltips {
 				called = this.battle.dex.moves.get('Swift');
 			}
 			const calledMove = `${Dex.getTypeIcon(this.getMoveType(called, value)[0])} ${TL(called)}`;
-			text += TL`Calls ${calledMove}`;
+			text += `<p class="textaligned-typeicons">${TL`Calls ${calledMove}`}</p>`;
 		}
 
+		const accuracy = this.getMoveAccuracy(move, value);
 		text += `<p>${TL.label(TL.tag.accuracy, accuracy)}</p>`;
 		if (zEffect) text += `<p>${TL.label(TL`Z-Effect`, zEffect)}</p>`;
 

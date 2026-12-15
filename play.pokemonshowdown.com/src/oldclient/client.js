@@ -369,6 +369,7 @@ function toId() {
 		 * Log out from the server (but remain connected as a guest).
 		 */
 		logout: function () {
+			this.setPersistentName(null);
 			$.post(this.getActionPHP(), {
 				act: 'logout',
 				userid: this.get('userid')
@@ -379,8 +380,11 @@ function toId() {
 		},
 		setPersistentName: function (name) {
 			if (location.host !== Config.routes.client) return;
+			// Remove the old cookie that might conflict
+			// TODO: get rid of this after mid-January 2027
+			$.cookie('showdown_username', null, { path: '/' });
 			$.cookie('showdown_username', (name !== undefined) ? name : this.get('name'), {
-				expires: 14
+				expires: 365, path: '/', domain: Config.routes.root
 			});
 		}
 	});
@@ -1171,6 +1175,10 @@ function toId() {
 					}
 				}
 
+				// On init, server will send the guest account before we log in
+				// We don't want this to overwrite our persistent name
+				if (named) this.user.setPersistentName(parsed.name);
+				else if (this.user.get('named')) this.user.setPersistentName(null);
 				this.user.set({
 					name: parsed.name,
 					userid: userid,
@@ -1180,7 +1188,6 @@ function toId() {
 					status: parsed.status,
 					away: parsed.away
 				});
-				this.user.setPersistentName(named ? parsed.name : null);
 				if (named) {
 					this.trigger('init:choosename');
 				}

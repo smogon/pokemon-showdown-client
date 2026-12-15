@@ -401,6 +401,8 @@ export const translations: TranslationCatalog = {
 	"{PLAYER1} vs. {PLAYER2}": null,
 	"(All formats)": null,
 	"Username prefix": null,
+	"No battles match your filters.": null,
+	"[Clear filters]": null,
 	"No battles are going on": null,
 	"{NUMBER} battle": null,
 	"{NUMBER} battles": null,
@@ -585,6 +587,7 @@ export const translations: TranslationCatalog = {
 	"Not in a folder": null,
 	"Teams not in any folders": null,
 	"All teams": null,
+	"{MATCHES} of {TOTAL}": null,
 	"Folders": null,
 
 	// TRANSLATORS: for Clipboard actions

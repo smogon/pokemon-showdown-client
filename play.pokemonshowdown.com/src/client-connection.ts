@@ -201,6 +201,7 @@ export class PSConnection {
 	private handleConnect() {
 		console.log(`\u2705 (CONNECTED${this.worker ? ' via worker' : ''})`);
 		this.lastMessageTimeBeforeReconnect = parseInt(PS.lastMessageTime) || 0;
+		PS.user.challstr = '';
 		this.connected = true;
 		PS.isOffline = false;
 		this.reconnectDelay = 1000;

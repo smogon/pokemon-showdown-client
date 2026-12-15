@@ -12,6 +12,39 @@ import { type FormatData } from "./battle-dex-data.ts";
 import { Teams } from "./battle-teams.ts";
 
 export class PSTeambuilder {
+	static parseSearchTerms(value: string) {
+		return value.split(",").map(q => q.trim().toLowerCase()).filter(Boolean);
+	}
+	/** Title/format prefix: 0, title/format substring: 1, other matches: 2, no match: -1 */
+	static getSearchRank(team: Team, searchTerms: string[]) {
+		const title = team.name.toLowerCase();
+		const formattedTitle = toID(team.format + team.name);
+		const packedTeam = team.packedTeam.toLowerCase();
+		const normalizedTeam = packedTeam.replace(/[^a-z0-9|,\]]+/g, '');
+		let rank = 2;
+		for (const term of searchTerms) {
+			const termID = toID(term);
+			if (title.startsWith(term) || (termID && formattedTitle.startsWith(termID))) {
+				rank = 0;
+			} else if (title.includes(term) || (termID && formattedTitle.includes(termID))) {
+				rank = Math.min(rank, 1);
+			} else if (!packedTeam.includes(term) && !(termID && normalizedTeam.includes(termID))) {
+				return -1;
+			}
+		}
+		return rank;
+	}
+	static searchTeams<T extends Team | null>(teams: T[], searchTerms: string[]): T[] {
+		if (!searchTerms.length) return teams;
+
+		const matches: T[][] = [[], [], []];
+		for (const team of teams) {
+			const rank = team ? this.getSearchRank(team, searchTerms) : 2;
+			if (rank >= 0) matches[rank].push(team);
+		}
+		return matches[0].concat(matches[1], matches[2]);
+	}
+
 	static exportPackedTeam(team: Team) {
 		const sets = Teams.unpack(team.packedTeam);
 		const dex = Dex.forFormat(team.format);
@@ -205,14 +238,28 @@ class TeamDropdownPanel extends PSRoomPanel {
 	static readonly noURL = true;
 	gen = '';
 	format: string | null = null;
+	searchTerms: string[] = [];
 	getTeams() {
-		return PS.teams.list.filter(team => {
+		const teams = PS.teams.list.filter(team => {
 			if (team.isBox) return false;
 			if (this.gen && !team.format.startsWith(this.gen)) return false;
 			if (this.format && team.format !== this.format) return false;
 			return true;
 		});
+		return PSTeambuilder.searchTeams(teams, this.searchTerms);
 	}
+	updateSearch = (ev: Event) => {
+		this.searchTerms = PSTeambuilder.parseSearchTerms((ev.currentTarget as HTMLInputElement).value);
+		this.forceUpdate();
+	};
+	keyDownSearch = (ev: KeyboardEvent) => {
+		if (ev.key !== 'Enter' || ev.isComposing || !this.searchTerms.length) return;
+		const teams = this.getTeams();
+		if (teams.length !== 1) return;
+		ev.preventDefault();
+		ev.stopImmediatePropagation();
+		this.chooseTeam(teams[0].key);
+	};
 	setFormat = (ev: MouseEvent) => {
 		const target = ev.currentTarget as HTMLButtonElement;
 		this.format = (target.name === 'format' && target.value) || '';
@@ -230,11 +277,12 @@ class TeamDropdownPanel extends PSRoomPanel {
 			}
 			curTarget = curTarget.parentElement;
 		}
-		if (!target) return;
-
-		PS.teams.loadTeam(PS.teams.byKey[target.value], true);
-		this.chooseParentValue(target.value);
+		if (target) this.chooseTeam(target.value);
 	};
+	chooseTeam(key: string) {
+		PS.teams.loadTeam(PS.teams.byKey[key], true);
+		this.chooseParentValue(key);
+	}
 	override render() {
 		const room = this.props.room;
 		if (!room.parentElem) {
@@ -288,6 +336,10 @@ class TeamDropdownPanel extends PSRoomPanel {
 		const hasOtherGens = genList.length > 1 || genList[0] !== baseGen;
 
 		teamList.push(<p>
+			<input
+				type="search" class="textbox autofocus" placeholder={TL`Search teams`} aria-label={TL`Search teams`}
+				autocomplete="off" onInput={this.updateSearch} onKeyDown={this.keyDownSearch}
+			/> {}
 			{baseFormat.length > 4 && (
 				<button
 					class={'button' + (baseFormat === this.format ? ' disabled' : '')}
@@ -321,7 +373,6 @@ class TeamDropdownPanel extends PSRoomPanel {
 			])}</p>);
 		}
 
-		let isEmpty = true;
 		for (let folder in teamBuckets) {
 			if (folder && (this.gen || this.format)) {
 				teamList.push(<h2>
@@ -346,12 +397,11 @@ class TeamDropdownPanel extends PSRoomPanel {
 					<TeamBox team={team} button />
 				</li>)}
 			</ul>);
-			isEmpty = false;
 		}
 
 		return <PSPanelWrapper room={room} width={width}><div class="pad">
 			{teamList}
-			{isEmpty && <p><em>{TL`No teams found`}</em></p>}
+			{!teams.length && <p><em>{TL`No teams found`}</em></p>}
 		</div></PSPanelWrapper>;
 	}
 }

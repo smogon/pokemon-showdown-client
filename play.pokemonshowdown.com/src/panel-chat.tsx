@@ -1402,9 +1402,10 @@ class ChatPanel extends PSRoomPanel<ChatRoom> {
 	acceptChallenge = (e: Event, format: string, team?: Team) => {
 		const room = this.props.room;
 		const packedTeam = team ? team.packedTeam : '';
+		const privacy = PS.mainmenu.adjustPrivacy();
 		if (!room.pmTarget) throw new Error("Not a PM room");
 		PS.send(`/utm ${packedTeam}`);
-		this.props.room.send(`/accept`);
+		PS.send(`${privacy}/accept ${room.pmTarget}`);
 		room.teamSent = format || '-';
 		room.update(null);
 	};
@@ -1603,6 +1604,7 @@ export class ChatLog extends preact.Component<{
 			room.log.className = elem.className;
 			elem.onscroll = room.log.onScroll;
 			elem.onclick = room.log.onClick;
+			this.updateScroll();
 		}
 		if (!this.props.noSubscription) {
 			room.log ||= new BattleLog(elem, null, innerElem);

@@ -1213,6 +1213,7 @@ export class Battle {
 
 		this.paused = !!options.paused;
 		this.started = !this.paused;
+		this.isReplay = !!options.isReplay;
 		this.debug = !!options.debug;
 		if (typeof options.log === 'string') options.log = options.log.split('\n');
 		this.stepQueue = options.log || [];
@@ -3439,15 +3440,11 @@ export class Battle {
 		const { siden, slot, pokemonid: parsedPokemonid } = this.parsePokemonId(pokemonid);
 		pokemonid = parsedPokemonid;
 
-		/** if true, don't match an active pokemon */
-		const isInactive = (slot < 0);
 		const side = this.sides[siden];
-
-		// search player's pokemon
-		if (!isInactive && side.active[slot]) return side.active[slot];
+		if (slot >= 0 && side.active[slot]) return side.active[slot];
 
 		for (const pokemon of side.pokemon) {
-			if (isInactive && !this.compatMode && side.active.includes(pokemon)) continue;
+			if (!this.compatMode && side.active.includes(pokemon)) continue;
 			if (faintedOnly && pokemon.hp) continue;
 			if (pokemon.ident === pokemonid) { // name matched, good enough
 				if (slot >= 0) pokemon.slot = slot;
@@ -4036,7 +4033,7 @@ export class Battle {
 			this.waitForAnimations = true;
 			if (this.currentStep >= this.stepQueue.length) {
 				this.atQueueEnd = true;
-				if (!this.ended && this.isReplay) this.prematureEnd();
+				if (!this.ended && this.isReplay && this.stepQueue.length) this.prematureEnd();
 				this.stopSeeking();
 				if (this.ended) {
 					this.scene.updateBgm();

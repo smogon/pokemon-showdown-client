@@ -27,6 +27,7 @@
 			BattleSound.setMute(Dex.prefs('mute'));
 			this.battle = new Battle({
 				id: this.id,
+				isReplay: this.id === 'battle-uploadedreplay',
 				$frame: this.$battle,
 				$logFrame: this.$chatFrame
 			});

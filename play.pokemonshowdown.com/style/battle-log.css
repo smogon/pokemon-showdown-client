@@ -36,7 +36,7 @@ button.ilink {
 	font: inherit;
 }
 
-/* basically a normal link but with no underline when not hovered, for when underlines are too spammy */ 
+/* basically a normal link but with no underline when not hovered, for when underlines are too spammy */
 .ilink, summary:hover:has(a:hover) span.ilink {
 	text-decoration: none;
 	color: #224488;
@@ -950,7 +950,7 @@ this. */
 	font-size: 13pt;
 }
 .dark .message-log h2 {
-	background: #555555;
+	background: #353A43;
 	border-color: #5A5A5A;
 }
 .chat, .notice {

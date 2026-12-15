@@ -237,6 +237,7 @@ export class PSRoomPanel<T extends PSRoom = PSRoom> extends preact.Component<{ r
 		this.justUpdatedDimensions = false;
 
 		const room = this.props.room;
+		if (!PS.isVisible(room)) return;
 		const newWidth = this.base!.offsetWidth;
 		const newHeight = this.base!.offsetHeight;
 		if (room.width === newWidth && room.height === newHeight) {

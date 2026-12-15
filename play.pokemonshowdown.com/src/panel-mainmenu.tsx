@@ -842,41 +842,22 @@ export class CCPAIntercept extends preact.Component {
 	}
 }
 
-export class FormatDropdown extends preact.Component<{
-	selectType?: SelectType, format?: string, defaultFormat?: string, placeholder?: string,
+export function FormatDropdown(props: {
+	selectType?: SelectType, format: string, placeholder?: string,
 	onChange?: JSX.EventHandler<Event>,
-}> {
-	declare base?: HTMLButtonElement;
-	format = '';
-	change = (e: Event) => {
-		if (!this.base) return;
-		this.format = this.base.value;
-		this.forceUpdate();
-		if (this.props.onChange) this.props.onChange(e);
-	};
-	render() {
-		this.format = this.props.format || this.format || this.props.defaultFormat || '';
-		let [formatName, customRules] = this.format.split('@@@');
-		customRules = customRules?.replace(/,/g, ', ');
-		if (window.BattleLog) formatName = BattleLog.formatName(formatName);
-		if (this.props.format && !this.props.onChange) {
-			// There's intentionally no `disabled` prop. If this is out of sync
-			// with the `format` and `onChange` props, that's a bug.
-			return <button
-				name="format" value={this.format} class="select formatselect preselected" disabled
-			>
-				{formatName}
-				{!!customRules && [<br />, <small>{TL.label(TL`Custom rules`, customRules)}</small>]}
-			</button>;
-		}
-		return <button
-			name="format" value={this.format} data-selecttype={this.props.selectType}
-			class="select formatselect" data-href="/formatdropdown" onChange={this.change}
-		>
-			{formatName || (!!this.props.placeholder && <em>{this.props.placeholder}</em>) || null}
-			{!!customRules && [<br />, <small>{TL.label(TL`Custom rules`, customRules)}</small>]}
-		</button>;
-	}
+}) {
+	let [formatName, customRules] = props.format.split('@@@');
+	customRules = customRules?.replace(/,/g, ', ');
+	if (window.BattleLog) formatName = BattleLog.formatName(formatName);
+	const disabled = !props.onChange;
+	return <button
+		name="format" value={props.format} data-selecttype={props.selectType}
+		class={`select formatselect${disabled ? ' preselected' : ''}`} disabled={disabled}
+		data-href={disabled ? undefined : '/formatdropdown'} onChange={props.onChange}
+	>
+		{formatName || (!!props.placeholder && <em>{props.placeholder}</em>) || null}
+		{!!customRules && [<br />, <small>{TL.label(TL`Custom rules`, customRules)}</small>]}
+	</button>;
 }
 
 class TeamDropdown extends preact.Component<{ format: string }> {
@@ -934,8 +915,14 @@ export class TeamForm extends preact.Component<{
 	customRules = false;
 	customRuleText = '';
 	itemClause = false;
+	override componentWillReceiveProps(props: this['props']) {
+		// The !! means that it overrides any current format, and will only be
+		// sent as a prop once
+		if (props.defaultFormat?.startsWith('!!')) this.setFormat(props.defaultFormat.slice(2));
+	}
 	changeFormat = (ev: Event) => {
 		this.setFormat((ev.target as HTMLButtonElement).value);
+		this.forceUpdate();
 	};
 	setFormat(format: string) {
 		const [baseFormat, customRules] = format.split('@@@');
@@ -1040,9 +1027,9 @@ export class TeamForm extends preact.Component<{
 			target = target.parentNode as HTMLButtonElement | null;
 		}
 	};
-	render() {
+	override render() {
 		if (window.BattleFormats) {
-			this.format ||= this.props.defaultFormat || '';
+			this.format ||= this.props.defaultFormat?.replace(/^!!/, '') || '';
 			if (!this.format) {
 				this.format = `gen${Dex.gen}randombattle`;
 
@@ -1059,11 +1046,6 @@ export class TeamForm extends preact.Component<{
 					break;
 				}
 			}
-		}
-		if (this.props.defaultFormat?.startsWith('!!')) {
-			// The !! means that it overrides any current format, and will only be
-			// sent as a prop once
-			this.setFormat(this.props.defaultFormat.slice(2));
 		}
 		if (this.props.format) this.format = this.props.format;
 		if (!this.props.format && this.format.includes('@@@')) this.setFormat(this.format);

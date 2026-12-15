@@ -729,6 +729,15 @@ class PSUser extends PSStreamModel<PSLoginState | null> {
 	unsupportedTestclientLogin = Config.testclient && !this.usesTestclientPopup &&
 		location.origin !== 'https://' + Config.routes.client;
 	nameRegExp: RegExp | null = null;
+	setPersistentName(name: string | null) {
+		if (location.host !== Config.routes.client) return;
+		// Remove the old cookie that might conflict
+		// TODO: get rid of this after mid-January 2027
+		document.cookie = 'showdown_username=; Max-Age=0; Path=/';
+		const value = encodeURIComponent(name || '');
+		const maxAge = name ? 365 * 24 * 60 * 60 : 0;
+		document.cookie = `showdown_username=${value}; Max-Age=${maxAge}; Path=/; Domain=${Config.routes.root}`;
+	}
 	setName(fullName: string, named: boolean, avatar: string) {
 		const loggingIn = (!this.named && named);
 		const { name, group } = BattleTextParser.parseNameParts(fullName);
@@ -737,6 +746,10 @@ class PSUser extends PSStreamModel<PSLoginState | null> {
 			this.registered.name = name;
 			void PSLoginServer.query('changeusername', { username: name });
 		}
+		// On init, server will send the guest account before we log in
+		// We don't want this to overwrite the `showdown_username` cookie.
+		if (named) this.setPersistentName(name);
+		else if (this.named && this.challstr) this.setPersistentName(null);
 		this.name = name;
 		this.group = group;
 		this.userid = userid;
@@ -892,6 +905,7 @@ class PSUser extends PSStreamModel<PSLoginState | null> {
 		}
 	}
 	logOut() {
+		this.setPersistentName(null);
 		PSLoginServer.query(
 			'logout', { userid: this.userid }
 		);
