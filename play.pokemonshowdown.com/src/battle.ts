@@ -1369,7 +1369,7 @@ export class Battle {
 	}
 
 	resetToCurrentTurn() {
-		this.seekTurn(this.ended ? Infinity : this.turn, true);
+		this.seekTurn(this.ended || this.atQueueEnd ? Infinity : this.turn, true);
 	}
 	switchViewpoint() {
 		this.setViewpoint(this.viewpointSwitched ? 'p1' : 'p2');

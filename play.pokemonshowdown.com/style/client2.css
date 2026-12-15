@@ -670,6 +670,7 @@ summary:hover .expandbutton,
 .ps-popup {
 	position: absolute;
 	top: auto; right: auto; left: auto; bottom: auto;
+	max-width: calc(100% - 2px);
 	text-align: left;
 	background: #E1E8E8;
 	color: black;
@@ -698,6 +699,9 @@ summary:hover .expandbutton,
 }
 .ps-popup h3 {
 	font-size: 12pt;
+}
+.ps-popup select {
+	max-width: 100%;
 }
 p.or {
 	font-size: 12pt;

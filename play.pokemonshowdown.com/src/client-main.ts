@@ -99,18 +99,12 @@ class PSPrefs extends PSStreamModel<string | null> {
 	 * The theme to use. "system" matches the theme of the system accessing the client.
 	 */
 	theme: 'light' | 'dark' | 'system' = 'light';
-	/**
-	 * Disables animated GIFs, but keeps other animations enabled.
-	 * Workaround for a Chrome 64 bug with GIFs.
-	 * true - Disable GIFs, will be automatically re-enabled if you
-	 *   switch away from Chrome 64.
-	 * false - Enable GIFs all the time.
-	 * null - Enable GIFs only on Chrome 64.
-	 */
-	nogif: boolean | null = null;
 
 	/* Graphics Preferences */
 	noanim: boolean | null = null;
+	battlespeed: 'ultrafast' | 'off' | null = null;
+	/** Don't use GIFs in battles. */
+	nogif: boolean | null = null;
 	bwgfx: boolean | null = null;
 	nopastgens: boolean | null = null;
 
@@ -230,6 +224,13 @@ class PSPrefs extends PSStreamModel<string | null> {
 	 * Change a preference.
 	 */
 	set<T extends keyof PSPrefs>(key: T, value: PSPrefs[T] | null) {
+		const splitNoAnim = this.noanim && (key === 'battlespeed' || key === 'nogif');
+		if (splitNoAnim) {
+			delete this.storage.noanim;
+			this.noanim = null;
+			this.storage.battlespeed = this.battlespeed = 'off';
+			this.storage.nogif = this.nogif = true;
+		}
 		if (value === null) {
 			delete this.storage[key];
 			(this as any)[key] = PSPrefsDefaults[key];
@@ -239,6 +240,9 @@ class PSPrefs extends PSStreamModel<string | null> {
 		}
 		this.update(key);
 		this.save();
+	}
+	getBattleSpeed() {
+		return this.noanim ? 'off' : this.battlespeed;
 	}
 
 	load(newPrefs: object, noSave?: boolean) {
@@ -279,16 +283,6 @@ class PSPrefs extends PSStreamModel<string | null> {
 		delete newPrefs['blockPMs'];
 		delete newPrefs['blockChallenges'];
 		delete newPrefs['language'];
-
-		const isChrome64 = navigator.userAgent.includes(' Chrome/64.');
-		if (newPrefs['nogif'] !== undefined) {
-			if (!isChrome64) {
-				delete newPrefs['nogif'];
-			}
-		} else if (isChrome64) {
-			newPrefs['nogif'] = true;
-			PS.alert('Your version of Chrome has a bug that makes animated GIFs freeze games sometimes, so certain animations have been disabled. Only some people have the problem, so you can experiment and enable them in the Options menu setting "Disable GIFs for Chrome 64 bug".');
-		}
 
 		const colorSchemeQuerySupported = window.matchMedia?.('(prefers-color-scheme: dark)').media !== 'not all';
 		if (newPrefs['theme'] === 'system' && !colorSchemeQuerySupported) {
@@ -2354,11 +2348,14 @@ export const PS = new class extends PSModel {
 		super.update();
 	}
 	updateTranslatedText() {
+		this.resetBattles();
+		this.update();
+	}
+	resetBattles() {
 		for (const room of Object.values(this.rooms)) {
 			const battle = (room as BattleRoom | undefined)?.battle;
-			if (battle) battle.resetToCurrentTurn();
+			battle?.resetToCurrentTurn();
 		}
-		this.update();
 	}
 	receive(msg: string) {
 		msg = msg.endsWith('\n') ? msg.slice(0, -1) : msg;

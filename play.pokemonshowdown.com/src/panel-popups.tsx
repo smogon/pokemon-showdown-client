@@ -15,17 +15,6 @@ import { PSRoomPanel, PSPanelWrapper, PSView } from "./panels.tsx";
 import { PSHeader } from "./panel-topbar.tsx";
 
 const WARNING_SECONDS = 5;
-// a function because it's evaluated before translations have loaded
-function battleLayoutLabel(layout: BattleLayoutPreference): string {
-	switch (layout) {
-	case 'side-by-side': return TL`Side-by-side, controls below`;
-	case 'side-by-side-overlay': return TL`Side-by-side, overlay controls`;
-	case 'top-and-bottom': return TL`Top-and-bottom, controls below`;
-	case 'top-and-bottom-overlay': return TL`Top-and-bottom, overlay controls`;
-	case 'scrolling': return TL`Scrolling, controls below`;
-	case 'scrolling-overlay': return TL`Scrolling, overlay controls`;
-	}
-}
 
 /**
  * User popup
@@ -598,6 +587,106 @@ class VolumePanel extends PSRoomPanel {
 	}
 }
 
+class BattleGraphicsOptions extends preact.Component<{ battleRoom?: BattleRoom | null }> {
+	static layoutLabel(layout: BattleLayoutPreference): string {
+		switch (layout) {
+		case 'side-by-side': return TL`Side-by-side, controls below`;
+		case 'side-by-side-overlay': return TL`Side-by-side, overlay controls`;
+		case 'top-and-bottom': return TL`Top-and-bottom, controls below`;
+		case 'top-and-bottom-overlay': return TL`Top-and-bottom, overlay controls`;
+		case 'scrolling': return TL`Scrolling, controls below`;
+		case 'scrolling-overlay': return TL`Scrolling, overlay controls`;
+		}
+	}
+
+	setBattleLayout = (ev: Event) => {
+		const value = (ev.currentTarget as HTMLSelectElement).value as typeof PS.prefs.battlelayout;
+		PS.prefs.set('battlelayout', value || null);
+		PS.update();
+	};
+	setSprites = (ev: Event) => {
+		const value = (ev.currentTarget as HTMLSelectElement).value;
+		PS.prefs.set('bwgfx', value === 'pixel' || value === 'modernpixel');
+		PS.prefs.set('nopastgens', value === 'modern' || value === 'modernpixel');
+		PS.resetBattles();
+	};
+	setBattleSpeed = (ev: Event) => {
+		const value = (ev.currentTarget as HTMLSelectElement).value;
+		PS.prefs.set('battlespeed', (value || null) as typeof PS.prefs.battlespeed);
+	};
+	setIdleAnimations = (ev: Event) => {
+		PS.prefs.set('nogif', (ev.currentTarget as HTMLInputElement).checked);
+		PS.resetBattles();
+	};
+
+	override render() {
+		const { layoutLabel } = BattleGraphicsOptions;
+		const { battleRoom } = this.props;
+		let automaticLayout: BattleLayoutPreference | null = null;
+		if (battleRoom) {
+			const { layout, overlayControls } = PS.chooseBattleLayout(battleRoom.width, battleRoom.height);
+			automaticLayout = `${layout}${overlayControls ? '-overlay' : ''}` as BattleLayoutPreference;
+		}
+		const { bwgfx, nopastgens } = PS.prefs;
+		const graphics = nopastgens ? (bwgfx ? 'modernpixel' : 'modern') : (bwgfx ? 'pixel' : '');
+		return <>
+			<p>
+				<label class="optlabel">{TL.label(TL`Layout`)}<select
+					name="battlelayout" class="select" onChange={this.setBattleLayout}
+					value={PS.prefs.battlelayout || ''}
+				>
+					<option value="">
+						{automaticLayout ? TL`Automatic (${layoutLabel(automaticLayout)})` : TL`Automatic`}
+					</option>
+					<option value="side-by-side">
+						{layoutLabel('side-by-side')} {TL`(DESKTOP)`}
+					</option>
+					<option value="side-by-side-overlay">
+						{layoutLabel('side-by-side-overlay')}
+					</option>
+					<option value="top-and-bottom">
+						{layoutLabel('top-and-bottom')} {TL`(MOBILE VERTICAL)`}
+					</option>
+					<option value="top-and-bottom-overlay">
+						{layoutLabel('top-and-bottom-overlay')}
+					</option>
+					<option value="scrolling">
+						{layoutLabel('scrolling')}
+					</option>
+					<option value="scrolling-overlay">
+						{layoutLabel('scrolling-overlay')} {TL`(MOBILE HORIZONTAL)`}
+					</option>
+				</select></label>
+			</p>
+			<p>
+				<label class="optlabel">{TL.label(TL`Sprites`)}<select
+					name="graphics" class="select" onChange={this.setSprites} value={graphics}
+				>
+					<option value="">{TL`Match battle generation`}</option>
+					<option value="pixel">{TL`Match generation (pixel art only)`}</option>
+					<option value="modern">{TL`Always 3D models`}</option>
+					<option value="modernpixel">{TL`Always Gen 5 pixel art`}</option>
+				</select></label>
+			</p>
+			<p>
+				<label class="optlabel">{TL.label(TL`Battle animations`)}<select
+					name="battlespeed" class="select" onChange={this.setBattleSpeed} value={PS.prefs.getBattleSpeed() || ''}
+				>
+					<option value="">{TL`Normal`}</option>
+					<option value="ultrafast">{TL`Ultrafast`}</option>
+					<option value="off">{TL`Off`}</option>
+				</select></label>
+			</p>
+			<p>
+				<label class="checkbox"><input
+					name="nogif" checked={!!(PS.prefs.noanim || PS.prefs.nogif)}
+					type="checkbox" onChange={this.setIdleAnimations}
+				/> {TL`Disable idle animations`}</label>
+			</p>
+		</>;
+	}
+}
+
 class OptionsPanel extends PSRoomPanel {
 	static readonly id = 'options';
 	static readonly routes = ['options'];
@@ -688,11 +777,6 @@ class OptionsPanel extends PSRoomPanel {
 			PS.send(value ? '/blockchallenges' : '/unblockchallenges');
 			break;
 		}
-		case 'bwgfx': {
-			PS.prefs.set('bwgfx', value);
-			Dex.loadSpriteData(value || PS.prefs.noanim ? 'bw' : 'xy');
-			break;
-		}
 		case 'language': {
 			PS.prefs.set('serversettings', { ...PS.prefs.serversettings, language: elem.value || undefined });
 			void Dex.loadTextData().then(() => PS.updateTranslatedText());
@@ -704,8 +788,6 @@ class OptionsPanel extends PSRoomPanel {
 			break;
 		}
 		case 'refreshprompt':
-		case 'noanim':
-		case 'nopastgens':
 		case 'noselfhighlight':
 		case 'leavePopupRoom':
 		case 'inchatpm':
@@ -811,21 +893,9 @@ class OptionsPanel extends PSRoomPanel {
 					</button>
 				</label>
 			</p>
-			<p>
-				<label class="checkbox"> <input
-					name="noanim" checked={PS.prefs.noanim || false} type="checkbox" onChange={this.handleOnChange}
-				/> {TL`Disable animations`}</label>
-			</p>
-			<p>
-				<label class="checkbox"><input
-					name="bwgfx" checked={PS.prefs.bwgfx || false} type="checkbox" onChange={this.handleOnChange}
-				/>  {TL`Use 2D sprites instead of 3D models`}</label>
-			</p>
-			<p>
-				<label class="checkbox"><input
-					name="nopastgens" checked={PS.prefs.nopastgens || false} type="checkbox" onChange={this.handleOnChange}
-				/> {TL`Use modern sprites for past generations`}</label>
-			</p>
+			<hr />
+			<h3>{TL`Battle graphics`}</h3>
+			<BattleGraphicsOptions />
 			<hr />
 			<h3>{TL`Chat`}</h3>
 			<p>
@@ -1749,11 +1819,6 @@ class BattleOptionsPanel extends PSRoomPanel {
 		}
 		}
 	};
-	handleBattleLayout = (ev: Event) => {
-		const value = (ev.currentTarget as HTMLSelectElement).value as typeof PS.prefs.battlelayout;
-		PS.prefs.set('battlelayout', value || null);
-		PS.update();
-	};
 	getBattleRoom() {
 		const battleRoom = this.props.room.getParent() as BattleRoom | null;
 		return battleRoom?.battle ? battleRoom : null;
@@ -1764,11 +1829,6 @@ class BattleOptionsPanel extends PSRoomPanel {
 		const battleRoom = this.getBattleRoom();
 		const isPlaying = !!battleRoom?.isPlaying();
 		const canOfferTie = battleRoom && ((battleRoom.battle.turn >= 100 && isPlaying) || PS.user.group === '~');
-		let automaticLayout: BattleLayoutPreference | null = null;
-		if (battleRoom) {
-			const { layout, overlayControls } = PS.chooseBattleLayout(battleRoom.width, battleRoom.height);
-			automaticLayout = `${layout}${overlayControls ? '-overlay' : ''}` as BattleLayoutPreference;
-		}
 		return <PSPanelWrapper room={room} width={380}><div class="pad">
 			{battleRoom && <>
 				<p><strong>{TL`In this battle`}</strong></p>
@@ -1814,34 +1874,6 @@ class BattleOptionsPanel extends PSRoomPanel {
 				</p>
 			</>}
 			<p><strong>{TL`All battles`}</strong></p>
-			<p>
-				<label class="optlabel">{TL.label(TL`Layout`)}<select
-					name="battlelayout" class="select" onChange={this.handleBattleLayout}
-					value={PS.prefs.battlelayout || ''}
-				>
-					<option value="">
-						{automaticLayout ? TL`Automatic (${battleLayoutLabel(automaticLayout)})` : TL`Automatic`}
-					</option>
-					<option value="side-by-side">
-						{battleLayoutLabel('side-by-side')} {TL`(DESKTOP)`}
-					</option>
-					<option value="side-by-side-overlay">
-						{battleLayoutLabel('side-by-side-overlay')}
-					</option>
-					<option value="top-and-bottom">
-						{battleLayoutLabel('top-and-bottom')} {TL`(MOBILE VERTICAL)`}
-					</option>
-					<option value="top-and-bottom-overlay">
-						{battleLayoutLabel('top-and-bottom-overlay')}
-					</option>
-					<option value="scrolling">
-						{battleLayoutLabel('scrolling')}
-					</option>
-					<option value="scrolling-overlay">
-						{battleLayoutLabel('scrolling-overlay')} {TL`(MOBILE HORIZONTAL)`}
-					</option>
-				</select></label>
-			</p>
 			<p>
 				<label class="checkbox">
 					<input
@@ -1908,6 +1940,8 @@ class BattleOptionsPanel extends PSRoomPanel {
 					/> {TL`Open new battles in the right-side panel`}
 				</label>
 			</p>}
+			<p><strong>{TL`Graphics`}</strong></p>
+			<BattleGraphicsOptions battleRoom={battleRoom} />
 			<p class="buttonbar">
 				<button data-cmd="/close" class="button">{TL`[Done]`}</button> {}
 			</p>

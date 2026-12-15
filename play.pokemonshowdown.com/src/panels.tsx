@@ -1583,6 +1583,8 @@ Supported file types:
 		if (!room.parentElem || !source) {
 			return { maxWidth: maxWidth || 480 };
 		}
+		// -2 to exclude 1px border on each side
+		const widthLimit = typeof maxWidth === 'number' ? `min(${maxWidth - 2}px, 100% - 2px)` : undefined;
 		if (!room.width || !room.height) {
 			// dimensions unknown; render hidden at top-left so width/height can be grabbed
 			// next render will be able to calculate position
@@ -1592,7 +1594,7 @@ Supported file types:
 				margin: 0,
 				top: 0,
 				left: 0,
-				...(maxWidth ? { maxWidth: typeof maxWidth === 'number' ? maxWidth - 2 : maxWidth } : {}),
+				maxWidth: widthLimit,
 			};
 		}
 		// nonmodal popup: should be positioned near source element
@@ -1668,9 +1670,7 @@ Supported file types:
 
 		}
 
-		// -2 to exclude 1px border on each side
-		if (maxWidth) style.maxWidth = typeof maxWidth === 'number' ? maxWidth - 2 : maxWidth;
-
+		style.maxWidth = widthLimit;
 		return style;
 	}
 	renderPopup(room: PSRoom) {
