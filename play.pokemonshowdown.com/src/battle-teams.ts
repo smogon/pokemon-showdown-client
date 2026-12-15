@@ -569,6 +569,33 @@ export const Teams = new class {
 		}
 		return null;
 	}
+	formatPastedSet(text: string): string {
+		const lines = text.split(/\r\n?|\n/);
+		const first = lines.findIndex(line => !!line.trim());
+		if (first < 0 || first === lines.length - 1) return text;
+
+		const originalHeader = lines[first].trim();
+		const unnumberedHeader = originalHeader.replace(/^\d+[.)]\s+/, '');
+		const header = unnumberedHeader
+			.replace(/\\$/, '').trim()
+			.replace(/^\(([^()]+)\)(?=\s*(?:\([MF]\)\s*)?(?:@|$))/, '$1');
+		const set: Dex.PokemonSet = { species: '', moves: [] };
+		this.parseExportedTeamLine(header, true, set);
+		if (!Dex.species.get(set.species).exists) return text;
+		if (header !== originalHeader) lines[first] = header;
+
+		for (let i = first + 1; i < lines.length && lines[i].trim(); i++) {
+			const line = lines[i].trim();
+			const content = line.replace(/\\$/, '').trim();
+			const move = content.replace(/^[*•]\s+/, '');
+			if (!/^[-~]/.test(move) && !move.includes(':') && Dex.moves.get(move).exists) {
+				lines[i] = `- ${move}`;
+			} else if (content !== line || unnumberedHeader !== originalHeader) {
+				lines[i] = content;
+			}
+		}
+		return lines.join('\n');
+	}
 	import(buffer: string): Dex.PokemonSet[] {
 		const lines = buffer.split("\n");
 
