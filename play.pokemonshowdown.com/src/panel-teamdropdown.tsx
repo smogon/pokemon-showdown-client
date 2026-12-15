@@ -62,15 +62,13 @@ export class PSTeambuilder {
 					teams.push(curTeam);
 				}
 
-				curTeam = {
+				curTeam = PS.teams.create({
 					name: '',
 					format: '' as ID,
 					packedTeam: '',
 					folder: '',
-					key: '',
-					iconCache: '',
 					isBox: false,
-				};
+				});
 				sets = [];
 
 				line = line.slice(3, -3).trim();
@@ -118,7 +116,7 @@ export class PSTeambuilder {
 	static draggedTeam: Team | null = null;
 	static dragStart(ev: DragEvent) {
 		const href = (ev.currentTarget as HTMLAnchorElement)?.getAttribute('href');
-		const team = href ? PS.teams.byKey[href.slice(5)] : null;
+		const team = href ? PS.teams.byUrlKey[href.slice(5)] : null;
 		if (!team) return;
 
 		const dataTransfer = ev.dataTransfer;
@@ -189,7 +187,7 @@ export function TeamBox(props: {
 		</div>;
 	}
 	return <a
-		id={props.id} href={`team-${team ? team.key : ''}`} class={className} draggable
+		id={props.id} href={`team-${team ? team.urlKey : ''}`} class={className} draggable
 		onDragStart={PSTeambuilder.dragStart} onClick={props.onClick}
 	>
 		{contents}

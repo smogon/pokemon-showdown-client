@@ -389,15 +389,13 @@ export class TeamEditorState extends PSModel {
 					teams.push(clipboardTeam.team);
 					clipboardTeam.team.folder = folder;
 				} else {
-					const team: Team = {
+					const team = PS.teams.create({
 						name: `${clipboardTeam.team.name} (copy)`,
 						format: clipboardTeam.team.format,
 						folder,
 						packedTeam: clipboardTeam.team.packedTeam,
 						isBox: clipboardTeam.team.isBox,
-						iconCache: null,
-						key: '',
-					};
+					});
 					teams.push(team);
 				}
 			} else {
@@ -408,15 +406,13 @@ export class TeamEditorState extends PSModel {
 		}
 		sets.push(...TeamEditorState.clipboard.otherSets || []);
 		if (sets.length) {
-			const team: Team = {
+			const team = PS.teams.create({
 				name: TL`Pasted team`,
 				format: Dex.modid,
 				folder,
 				packedTeam: Teams.pack(sets),
 				isBox: false,
-				iconCache: null,
-				key: '',
-			};
+			});
 			teams.push(team);
 		}
 

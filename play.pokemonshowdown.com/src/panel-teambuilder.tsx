@@ -57,7 +57,7 @@ class TeambuilderRoom extends PSRoom {
 			}
 			PS.teams.save();
 			this.update(null);
-			PS.join(`team-${team.key}` as RoomID);
+			PS.join(`team-${team.urlKey}` as RoomID);
 		},
 		'deleteteam'(target) {
 			const team = PS.teams.byKey[target];
@@ -203,27 +203,23 @@ class TeambuilderRoom extends PSRoom {
 	}
 	createTeam(copyFrom?: Team | null, isBox = false): Team {
 		if (copyFrom) {
-			return {
+			return PS.teams.create({
 				name: `Copy of ${copyFrom.name}`,
 				format: copyFrom.format,
 				folder: copyFrom.folder,
 				packedTeam: copyFrom.packedTeam,
-				iconCache: null,
 				isBox: copyFrom.isBox,
-				key: '',
-			};
+			});
 		} else {
 			const format = this.curFolder && !this.curFolder.endsWith('/') ? this.curFolder as ID : this.DEFAULT_FORMAT;
 			const folder = this.curFolder.endsWith('/') ? this.curFolder.slice(0, -1) : '';
-			return {
+			return PS.teams.create({
 				name: `${isBox ? "Box" : "Untitled"} ${PS.teams.list.length + 1}`,
 				format,
 				folder,
 				packedTeam: '',
-				iconCache: null,
 				isBox,
-				key: '',
-			};
+			});
 		}
 	}
 	updateSearch = (value: string) => {
@@ -298,7 +294,7 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 		}
 		room.pendingTeamScrollRestore = null;
 
-		const teamElem = this.base!.querySelector<HTMLAnchorElement>(`a.team[href="team-${restore.key}"]`);
+		const teamElem = this.base!.querySelector<HTMLAnchorElement>(`#teambuilder-team-${restore.key}`);
 		if (!teamElem) return;
 		const dy = teamElem.getBoundingClientRect().top - restore.top;
 		if (!dy) return;
@@ -530,15 +526,13 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 				}
 				name = name.slice(bracketIndex + 1).trim();
 			}
-			return {
+			return PS.teams.create({
 				name,
 				format: format as ID,
 				folder: '',
 				packedTeam: Teams.pack(sets),
-				iconCache: null,
-				key: '',
 				isBox,
-			} satisfies Team;
+			});
 		});
 	}
 	static addDraggedTeam(ev: DragEvent, folder?: string) {
@@ -553,9 +547,7 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 			} else if (folder) {
 				team.format = folder as ID;
 			}
-			PS.teams.push(team);
-			PS.teams.list.pop();
-			PS.teams.list.splice(index, 0, team);
+			PS.teams.spliceIn(index, [team]);
 			PS.teams.save();
 			PS.join('teambuilder' as RoomID);
 			PS.update();
@@ -629,7 +621,7 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 			ev.stopImmediatePropagation();
 			const team = this.teamList[this.teamListFocusIndex];
 			if (!team) return;
-			PS.join(`team-${team.key}` as RoomID);
+			PS.join(`team-${team.urlKey}` as RoomID);
 		}
 	};
 	changeExportReadable = (ev: Event) => {
@@ -723,8 +715,7 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 		}
 		// const visibleTeams = this.visibleTeams();
 		// alert(`${teams.length} teams imported, ${visibleTeams.length} teams visible now`);
-		PS.teams.list = [];
-		PS.teams.byKey = {};
+		PS.teams.clear();
 		for (const team of teams) {
 			const uploadedTeam = team.teamid ? uploadedTeams[team.teamid] : null;
 			if (uploadedTeam?.uploaded) {

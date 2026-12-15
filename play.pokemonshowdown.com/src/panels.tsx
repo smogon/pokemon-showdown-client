@@ -26,6 +26,7 @@ export const EXTERNAL_REDIRECTS = /^(appeals?|rooms?suggestions?|suggestions?|ad
 
 export class PSRouter {
 	roomid = '' as RoomID;
+	private lastPanelKey?: number;
 	panelState = '';
 	constructor() {
 		const currentRoomid = location.pathname.slice(1);
@@ -81,8 +82,12 @@ export class PSRouter {
 		}
 		return url as RoomID;
 	}
-	/** true: roomid changed, false: panelState changed, null: neither changed */
-	updatePanelState(): { roomid: RoomID, changed: boolean | null, newTitle: string } {
+	updatePanelState(): {
+		roomid: RoomID,
+		panelStateChanged: boolean,
+		roomidChanged: 'navigate' | 'rename' | null,
+		newTitle: string,
+	} {
 		let room = PS.room;
 		// some popups don't have URLs and don't generate history
 		// there's definitely a better way to do this but I'm lazy
@@ -96,17 +101,18 @@ export class PSRouter {
 		}
 		if (room.id === 'rooms' && PS.leftPanelWidth) room = PS.leftPanel;
 
-		let roomid = room.id;
+		const roomid = room.id;
 		const panelState = (PS.leftPanelWidth && PS.baseRoom ?
 			PS.leftPanel.id + '..' + PS.rightPanel!.id :
 			room.id);
 		const newTitle = roomid === '' ? 'Showdown!' : `${room.getTitle()} - Showdown!`;
-		let changed: boolean | null = (roomid !== this.roomid);
+		const panelStateChanged = panelState !== this.panelState;
+		const roomidChanged = roomid === this.roomid ? null : room.panelKey === this.lastPanelKey ? 'rename' : 'navigate';
 
+		this.lastPanelKey = room.panelKey;
 		this.roomid = roomid;
-		if (this.panelState === panelState) changed = null;
 		this.panelState = panelState;
-		return { roomid, changed, newTitle };
+		return { roomid, panelStateChanged, roomidChanged, newTitle };
 	}
 	subscribeHash() {
 		if (location.hash) {
@@ -120,8 +126,12 @@ export class PSRouter {
 			document.title = newTitle;
 		}
 		PS.subscribe(() => {
-			const { roomid, changed, newTitle } = this.updatePanelState();
-			if (changed) location.hash = roomid ? `#${roomid}` : '';
+			const { roomid, panelStateChanged, roomidChanged, newTitle } = this.updatePanelState();
+			if (panelStateChanged && roomidChanged === 'navigate') {
+				location.hash = roomid ? `#${roomid}` : '';
+			} else if (roomidChanged) {
+				location.replace(`#${roomid}`);
+			}
 			// n.b. must be done after changing hash, so history entry has the old title
 			document.title = newTitle;
 		});
@@ -160,13 +170,13 @@ export class PSRouter {
 			document.title = newTitle;
 		}
 		PS.subscribe(() => {
-			const { roomid, changed, newTitle } = this.updatePanelState();
-			if (changed) {
+			const { roomid, panelStateChanged, roomidChanged, newTitle } = this.updatePanelState();
+			if (panelStateChanged && roomidChanged === 'navigate') {
 				history.pushState(this.panelState, '', `/${roomid}`);
-			} else if (changed !== null) {
+			} else if (panelStateChanged || roomidChanged) {
 				history.replaceState(this.panelState, '', `/${roomid}`);
 			}
-			// n.b. must be done after changing hash, so history entry has the old title
+			// n.b. must be done after changing the URL, so the history entry has the old title
 			document.title = newTitle;
 		});
 		window.addEventListener('popstate', e => {
@@ -1696,7 +1706,7 @@ Supported file types:
 		for (const roomid in PS.rooms) {
 			const room = PS.rooms[roomid]!;
 			if (PS.isPanel(room)) {
-				rooms.push(<PSPanelErrorBoundary key={room.id} room={room} />);
+				rooms.push(<PSPanelErrorBoundary key={room.panelKey} room={room} />);
 			}
 		}
 		return <div class="ps-frame" role="none">

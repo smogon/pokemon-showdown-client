@@ -158,7 +158,7 @@ export class PSHeader extends preact.Component {
 			"role": "tab", "id": `roomtab-${id}`, "aria-selected": cur ? "true" : "false",
 		};
 		if (id === 'rooms') aria['aria-label'] = TL`[Join chat]`;
-		return <li class={id === '' ? 'home-li' : ''} key={id}>
+		return <li class={id === '' ? 'home-li' : ''} key={room.panelKey}>
 			<a
 				class={className} href={`/${id}`} draggable={true} title={hoverTitle || undefined}
 				onDragEnter={this.handleDragEnter} onDragStart={this.handleDragStart}

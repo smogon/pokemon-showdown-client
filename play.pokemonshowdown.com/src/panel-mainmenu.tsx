@@ -480,7 +480,7 @@ export class MainMenuRoom extends PSRoom {
 					notLoaded: false,
 					private: response.privacy,
 				};
-				PS.rooms[`team-${team.key}`]?.update(null);
+				PS.rooms[`team-${team.urlKey}`]?.update(null);
 				PS.rooms.teambuilder?.update(null);
 				PS.teams.uploading = null;
 			}
@@ -493,7 +493,7 @@ export class MainMenuRoom extends PSRoom {
 						notLoaded: false,
 						private: response.privacy,
 					};
-					PS.rooms[`team-${team.key}`]?.update(null);
+					PS.rooms[`team-${team.urlKey}`]?.update(null);
 					PS.rooms.teambuilder?.update(null);
 					PS.teams.uploading = null;
 					break;
@@ -887,12 +887,6 @@ class TeamDropdown extends preact.Component<{ format: string }> {
 		this.teamKey = (this.base as HTMLButtonElement).value;
 		this.forceUpdate();
 	};
-	getDefaultTeam(teambuilderFormat: string) {
-		for (const team of PS.teams.list) {
-			if (!team.isBox && team.format === teambuilderFormat) return team.key;
-		}
-		return '';
-	}
 	render() {
 		const teamFormat = PS.teams.teambuilderFormat(this.props.format);
 		const formatData = window.BattleFormats?.[teamFormat];
@@ -913,11 +907,11 @@ class TeamDropdown extends preact.Component<{ format: string }> {
 		}
 		if (teamFormat !== this.teamFormat) {
 			this.teamFormat = teamFormat;
-			this.teamKey = this.getDefaultTeam(teamFormat);
+			this.teamKey = PS.teams.list.find(team => !team.isBox && team.format === teamFormat)?.key || '';
 		}
 		const team = PS.teams.byKey[this.teamKey] || null;
 		return <button
-			name="team" value={this.teamKey}
+			name="team" value={team?.key || ''}
 			class="select teamselect" data-href="/teamdropdown" data-format={teamFormat} onChange={this.change}
 			disabled={!!PS.mainmenu.searchingFormat()}
 		>

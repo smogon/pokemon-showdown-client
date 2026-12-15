@@ -626,6 +626,8 @@ export const translations: TranslationCatalog = {
 	"Not found": null,
 
 	// TRANSLATORS: for the team editor
+	"Name too long! Limit 220 characters.": null,
+	"You have another team with a similar name: ": null,
 	"[Add Pokémon]": null,
 	"(choose ability)": null,
 	"Details": null,

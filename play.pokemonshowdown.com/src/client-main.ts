@@ -364,10 +364,14 @@ export interface Team {
 	packedTeam: string;
 	/** The icon cache must be cleared (to `null`) whenever `packedTeam` is modified */
 	iconCache: preact.ComponentChildren;
-	/** Used in roomids (`team-[key]`) to refer to the team. Always persists within
-	  * a single session, but not always between refreshes. As long as a team still
-		* exists, pointers to a Team are equivalent to a key. */
-	key: string;
+	/**
+	 * Unique for the lifetime of this team in the client. Format is `t{NUMBER}`
+	 * because JS sorts numberic object keys while leaving other keys in insertion
+	 * order, which affects teambuilder.
+	 */
+	readonly key: string;
+	/** Used in roomids (`team-[urlKey]`). Can change on rename or reload. */
+	urlKey: string;
 	isBox: boolean;
 	/** uploaded team ID. will not exist for teams that are not uploaded. tracked locally */
 	teamid?: number;
@@ -400,7 +404,9 @@ class PSTeams extends PSStreamModel<'team' | 'format'> {
 	/** false if it uses the ladder in the website */
 	usesLocalLadder = false;
 	list: Team[] = [];
-	byKey: { [key: string]: Team | undefined } = {};
+	byKey: { [key: string]: Team | undefined } = Object.create(null);
+	byUrlKey: { [urlKey: string]: Team | undefined } = Object.create(null);
+	private nextKey = 1;
 	deletedTeams: [Team, number][] = [];
 	uploading: Team | null = null;
 	constructor() {
@@ -417,43 +423,99 @@ class PSTeams extends PSStreamModel<'team' | 'format'> {
 		const formatEntry = BattleFormats[formatid];
 		return formatEntry?.teambuilderFormat || formatid;
 	}
-	getKey(name: string) {
-		const baseKey: string = toID(name).slice(0, 40) || '0';
+	create(data: Omit<Team, 'key' | 'urlKey' | 'iconCache'>): Team {
+		return { ...data, key: `t${this.nextKey++}`, urlKey: '', iconCache: null };
+	}
+	/** string.normalize('NFKC') doesn't get these */
+	readonly asciiLetters: { readonly [char: string]: string } = {
+		æ: 'ae', đ: 'd', ð: 'd', ħ: 'h', ı: 'i', ł: 'l', ø: 'o', œ: 'oe', ß: 'ss', þ: 'th',
+	};
+	/**
+	 * Process a string to a URL fragment in a way that different names
+	 * shouldn't conflict, and Latin alphabets should stay readable.
+	 */
+	getBaseUrlKey(name: string) {
+		name = name.normalize?.('NFKC') ?? name;
+		// non-ASCII characters
+		name = name.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\u0080-\uFFFF]/g, char => {
+			const base = char.normalize?.('NFD').charAt(0) ?? char;
+			if (/^[a-z]$/i.test(base)) return base;
+			const ascii = this.asciiLetters[base.toLowerCase()];
+			if (ascii) return ascii;
+
+			const code = char.codePointAt?.(0) ?? char.charCodeAt(0);
+			return ('0' + (code % (36 * 36)).toString(36)).slice(-2);
+		});
+		return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-/, '').slice(0, 40).replace(/-$/, '') || '0';
+	}
+	getUrlKey(name: string, currentKey?: string) {
+		const baseKey = this.getBaseUrlKey(name);
+		// Keep a duplicate's suffix if only the capitalization or punctuation changed.
+		if (currentKey?.split('--')[0] === baseKey) return currentKey;
 		let key = baseKey;
 		let i = 1;
-		while (key in this.byKey) {
+		while (key in this.byUrlKey) {
 			i++;
-			key = `${baseKey}-${i}`;
+			// getBaseUrlKey can't return two `-` in a row, so this is safe
+			key = `${baseKey}--${i}`;
 		}
 		return key;
 	}
-	unpackAll(buffer: string | null) {
-		if (!buffer) {
-			this.list = [];
-			return;
-		}
+	getNameConflict(team: Team) {
+		if (!team.name) return;
+		// The name changes as you type, but the URL only changes on blur.
+		const baseKey = this.getBaseUrlKey(team.name);
+		const prefix = baseKey + '--';
+		return this.list.find(other => other !== team && other.name && (
+			other.urlKey === baseKey || other.urlKey.startsWith(prefix)
+		));
+	}
+	updateUrlKey(team: Team) {
+		if (this.byKey[team.key] !== team) return false;
+		const urlKey = this.getUrlKey(team.name, team.urlKey);
+		if (urlKey === team.urlKey) return false;
+		delete this.byUrlKey[team.urlKey];
+		team.urlKey = urlKey;
+		this.byUrlKey[urlKey] = team;
+		return true;
+	}
+	clear() {
+		this.list = [];
+		this.byKey = Object.create(null);
+		this.byUrlKey = Object.create(null);
+	}
+	unpackAll(buffer: string | null, mode: 'replace' | 'merge' = 'replace') {
+		if (mode === 'replace') this.clear();
+		if (!buffer) return;
 
 		if (buffer.startsWith('[') && !buffer.trim().includes('\n')) {
 			this.unpackOldBuffer(buffer);
 			return;
 		}
 
+		const oldTeams = this.list;
 		this.list = [];
 		for (const line of buffer.split('\n')) {
 			const team = this.unpackLine(line);
 			if (team) this.push(team);
 		}
+		if (oldTeams.length) this.list = this.list.concat(oldTeams);
 		this.update('team');
 	}
 	push(team: Team) {
-		team.key = this.getKey(team.name);
-		this.list.push(team);
-		this.byKey[team.key] = team;
+		this.spliceIn(this.list.length, [team]);
 	}
 	unshift(team: Team) {
-		team.key = this.getKey(team.name);
-		this.list.unshift(team);
-		this.byKey[team.key] = team;
+		this.spliceIn(0, [team]);
+	}
+	spliceIn(index: number, teams: Team[]) {
+		for (const team of teams) {
+			if (this.byKey[team.key] === team) continue; // moving an existing team
+			if (!team.urlKey || this.byUrlKey[team.urlKey]) team.urlKey = this.getUrlKey(team.name);
+			this.byKey[team.key] = team;
+			this.byUrlKey[team.urlKey] = team;
+		}
+		this.list.splice(index, 0, ...teams);
 	}
 	delete(team: Team) {
 		const teamIndex = this.list.indexOf(team);
@@ -461,25 +523,16 @@ class PSTeams extends PSStreamModel<'team' | 'format'> {
 		this.deletedTeams.push([team, teamIndex]);
 		this.list.splice(teamIndex, 1);
 		delete this.byKey[team.key];
+		delete this.byUrlKey[team.urlKey];
 	}
 	undelete() {
 		if (!this.deletedTeams.length) return;
 		const [team, teamIndex] = this.deletedTeams.pop()!;
-		this.list.splice(teamIndex, 0, team);
-		if (this.byKey[team.key]) team.key = this.getKey(team.name);
-		this.byKey[team.key] = team;
-	}
-	spliceIn(index: number, teams: Team[]) {
-		for (const team of teams) {
-			team.key ||= this.getKey(team.name);
-			this.byKey[team.key] = team;
-		}
-		this.list.splice(index, 0, ...teams);
+		this.spliceIn(teamIndex, [team]);
 	}
 	unpackOldBuffer(buffer: string) {
 		const upgradeUrl = `https://${Config.routes.client}/recoverteams.html`;
 		PS.alert(TL`Your team storage format is too old for PS. You'll need to upgrade it at ${upgradeUrl}`);
-		this.list = [];
 	}
 	packAll(teams: Team[]) {
 		return teams.map(team => (
@@ -511,16 +564,14 @@ class PSTeams extends PSStreamModel<'team' | 'format'> {
 		if (!format.startsWith('gen')) format = 'gen6' + format;
 		const name = line.slice(slashIndex + 1, pipeIndex);
 		const teamid = leftBracketIndex > 0 ? Number(line.slice(0, leftBracketIndex)) : undefined;
-		return {
+		return this.create({
 			name,
 			format: format as ID,
 			folder: line.slice(bracketIndex + 1, slashIndex > 0 ? slashIndex : bracketIndex + 1),
 			packedTeam: line.slice(pipeIndex + 1),
-			iconCache: null,
-			key: '',
 			isBox,
 			teamid,
-		};
+		});
 	}
 	loadRemoteTeams() {
 		PSLoginServer.query('getteams').then(data => {
@@ -572,21 +623,19 @@ class PSTeams extends PSStreamModel<'team' | 'format'> {
 					}
 				}
 				if (!matched) {
-					const newTeam: Team = {
+					const newTeam = this.create({
 						name: team.name,
 						format: team.format,
 						folder: '',
 						packedTeam: this.unloadedPackedTeam(team.team),
-						iconCache: null,
 						isBox: false,
-						key: this.getKey(team.name),
 						teamid: team.teamid,
 						uploaded: {
 							teamid: team.teamid,
 							notLoaded: true,
 							private: team.private,
 						},
-					};
+					});
 					this.push(newTeam);
 				}
 			}
@@ -1079,6 +1128,9 @@ export function makeLoadTracker() {
  * and `null` to mean "tell Preact to re-render this room"
  */
 export class PSRoom extends PSStreamModel<Args | null> implements RoomOptions {
+	private static nextPanelKey = 1;
+	/** Keep the panel and tab mounted when a room is renamed. */
+	readonly panelKey = PSRoom.nextPanelKey++;
 	id: RoomID;
 	title = "";
 	type = '';

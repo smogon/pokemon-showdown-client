@@ -5,7 +5,7 @@
  * @license AGPLv3
  */
 
-import { PS, PSRoom, type RoomOptions, type Team } from "./client-main.ts";
+import { PS, PSRoom, type RoomID, type RoomOptions, type Team } from "./client-main.ts";
 import { PSPanelWrapper, PSRoomPanel } from "./panels.tsx";
 import { TL, toID, type ID } from "./battle-dex.ts";
 import { BattleLog } from "./battle-log.ts";
@@ -33,7 +33,7 @@ class TeamRoom extends PSRoom {
 	});
 	constructor(options: RoomOptions) {
 		super(options);
-		const team = PS.teams.byKey[this.id.slice(5)] || null;
+		const team = PS.teams.byUrlKey[this.id.slice(5)] || null;
 		this.team = team!;
 		this.title = `[Team] ${this.team?.name || 'Not found'}`;
 		if (team) this.setFormat(team.format);
@@ -47,7 +47,7 @@ class TeamRoom extends PSRoom {
 		return `[${TL`Team`}] ${this.team?.name || (this.teamDeleted ? TL`Team deleted` : TL`Not found`)}`;
 	}
 	getTeam() {
-		const team = PS.teams.byKey[this.id.slice(5)] || null;
+		const team = PS.teams.byUrlKey[this.id.slice(5)] || null;
 		this.teamDeleted = !team && (!!this.team || this.teamDeleted);
 		this.team = team!;
 		this.title = `[Team] ${this.team?.name || (this.teamDeleted ? 'Team deleted' : 'Not found')}`;
@@ -56,6 +56,13 @@ class TeamRoom extends PSRoom {
 	setFormat(format: string) {
 		const team = this.team;
 		team.format = toID(format);
+	}
+	updateUrlKey() {
+		const team = this.team;
+		if (!team || PS.rooms[this.id] !== this) return;
+		if (PS.teams.updateUrlKey(team)) {
+			PS.renameRoom(this, `team-${team.urlKey}` as RoomID);
+		}
 	}
 	load() {
 		const uploaded = this.team?.uploaded;
@@ -328,7 +335,8 @@ class TeamPanel extends PSRoomPanel<TeamRoom> {
 		// something changed under us (e.g. an import)
 		if (this.nameInput !== null && this.nameInput.trim().slice(0, 220) !== team.name) this.nameInput = null;
 		const nameTooLong = this.nameInput !== null && this.nameInput.trim().length > 220;
-		const nameErrorId = `teamname-error-${team.key}`;
+		const otherTeam = PS.teams.getNameConflict(team);
+		const nameMessageId = `teamname-message-${team.key}`;
 		const unsaved = team.uploaded && team.uploadedPackedTeam ? team.uploadedPackedTeam !== team.packedTeam : false;
 		return <PSPanelWrapper room={room}>
 			<div class="team-pad">
@@ -360,17 +368,22 @@ class TeamPanel extends PSRoomPanel<TeamRoom> {
 					<i class="fa fa-folder-o"></i> {BattleLog.formatName(team.format)} {}
 					{team.format.length <= 4 && <em>{TL`(uncategorized)`}</em>}
 				</button></div>
-				<label class="label teamname">
-					Team name:{}
-					<input
-						class="textbox" type="text" value={this.nameInput ?? team.name}
-						aria-invalid={nameTooLong || undefined} aria-describedby={nameTooLong ? nameErrorId : undefined}
-						onInput={this.handleRename} onChange={this.handleRename}
-					/>
-					{nameTooLong && <small class="message-error" style="display:block" id={nameErrorId}>
-						Name too long! Limit 220 characters.
+				<div class="label teamname">
+					<label>Team name: {}
+						<input
+							class="textbox" type="text" value={this.nameInput ?? team.name}
+							aria-invalid={nameTooLong || undefined}
+							aria-describedby={nameTooLong || otherTeam ? nameMessageId : undefined}
+							onInput={this.handleRename} onChange={this.handleRename} onBlur={() => room.updateUrlKey()}
+						/>
+					</label>
+					{nameTooLong ? <small class="message-error" style="display:block" id={nameMessageId}>
+						{TL`Name too long! Limit 220 characters.`}
+					</small> : otherTeam && <small class="message-warning" style="display:block" id={nameMessageId} role="status">
+						{TL`You have another team with a similar name: `}
+						<a href={`team-${otherTeam.urlKey}`}>{otherTeam.name}</a>
 					</small>}
-				</label>
+				</div>
 			</div>
 			<TeamEditor
 				team={team} onChange={this.save} readOnly={!!team.teamid && !team.uploadedPackedTeam} resources={this.renderResources()}
@@ -428,7 +441,6 @@ class TeamPanel extends PSRoomPanel<TeamRoom> {
 class ViewTeamPanel extends PSRoomPanel {
 	static readonly id = 'viewteam';
 	static readonly routes = ['viewteam-*'];
-	static readonly Model = TeamRoom;
 	static readonly title = 'Loading...';
 	team: Team | null | undefined;
 	teamData: {
@@ -448,22 +460,14 @@ class ViewTeamPanel extends PSRoomPanel {
 				this.team = null;
 				return;
 			}
-			this.team = {
+			this.team = PS.teams.create({
 				name: data.title,
 				format: data.format,
 				folder: '',
 				packedTeam: data.team,
-				iconCache: null,
-				key: '',
 				isBox: false,
 				teamid: parseInt(teamid),
-			};
-			for (const localTeam of PS.teams.list) {
-				if (localTeam.teamid === this.team.teamid) {
-					this.team.key = localTeam.key;
-					break;
-				}
-			}
+			});
 			this.props.room.title = `[Team] ${this.team.name || 'Untitled team'}`;
 			this.teamData = data;
 			PS.update();
@@ -484,6 +488,7 @@ class ViewTeamPanel extends PSRoomPanel {
 			</PSPanelWrapper>;
 		}
 
+		const localTeam = PS.teams.list.find(local => local.teamid === team.teamid);
 		return <PSPanelWrapper room={room}><div class="pad">
 			<h1>{team.name || TL`Untitled team`}</h1>
 			<CopyableURLBox
@@ -492,7 +497,7 @@ class ViewTeamPanel extends PSRoomPanel {
 			<p>{TL.label(TL`Uploaded by`)}<strong>{teamData.ownerid}</strong></p>
 			<p>{TL.label(TL`Format`)}<strong>{teamData.format}</strong></p>
 			<p>{TL.label(TL`Views`)}<strong>{teamData.views}</strong></p>
-			{team.key && <p><a class="button" href={`team-${team.key}`}>{TL`[Edit]`}</a></p>}
+			{localTeam && <p><a class="button" href={`team-${localTeam.urlKey}`}>{TL`[Edit]`}</a></p>}
 			<TeamEditor team={team} readOnly width={room.width}></TeamEditor>
 		</div></PSPanelWrapper>;
 	}

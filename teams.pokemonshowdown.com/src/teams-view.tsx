@@ -153,7 +153,7 @@ export class TeamViewer extends preact.Component<TeamViewerProps> {
 				key={team.format + '|' + team.team} exportOnly twoColumns={twoColumns}
 				team={{
 					name: team.title, format: team.format, packedTeam: team.team,
-					key: this.id, folder: '', iconCache: null, isBox: false,
+					key: this.id, urlKey: '', folder: '', iconCache: null, isBox: false,
 				}}
 			/>}
 		</section>;
