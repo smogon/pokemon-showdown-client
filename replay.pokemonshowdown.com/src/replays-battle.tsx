@@ -61,7 +61,7 @@ class BattleLogDiv extends preact.Component {
 		return false;
 	}
 	override render() {
-		return <div class="battle-log"></div>;
+		return <div class="battle-log battle-seekable"></div>;
 	}
 }
 

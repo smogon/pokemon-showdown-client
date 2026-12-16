@@ -906,13 +906,16 @@ export class PSView extends preact.Component {
 	getHoveredCommand(target: EventTarget | null): { elem: HTMLElement, cmd: string } | null {
 		if (!(target instanceof Element)) return null;
 		const elem = target.closest<HTMLButtonElement>(
-			'[data-cmd], [data-sendraw], [data-cmdpreview], [data-href], button[name=send], button[name=parseCommand], button[name=joinRoom], button[name=closeRoom], a, .username'
+			'[data-cmd], [data-sendraw], [data-cmdpreview], [data-ffto], [data-href], button[name=send], button[name=parseCommand], button[name=joinRoom], button[name=closeRoom], a, .username'
 		);
 		if (!elem) return null;
 
 		const cmd = elem.getAttribute('data-cmdpreview') ||
 			elem.getAttribute('data-cmd') || elem.getAttribute('data-sendraw');
 		if (cmd) return { elem, cmd };
+
+		const turn = elem.getAttribute('data-ffto');
+		if (turn) return { elem, cmd: `/ffto ${turn}` };
 
 		if (elem.name === 'parseCommand' || elem.name === 'send') {
 			return { elem, cmd: elem.value };

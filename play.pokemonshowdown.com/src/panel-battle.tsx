@@ -583,6 +583,7 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 		const $elem = $(this.base!);
 		const battle = (room.battle ||= new Battle({
 			id: room.id as any,
+			isReplay: room.connectMode === null,
 			$frame: $elem.find('.battle'),
 			$logFrame: $elem.find('.battle-log'),
 		}));
@@ -1416,6 +1417,7 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 		this.updateLayout();
 		const room = this.props.room;
 		const id = `room-${room.id}`;
+		const logClass = 'battle-log hasuserlist' + (room.isPlaying() || room.battle?.hardcoreMode ? '' : ' battle-seekable');
 		const hardcoreStyle = room.battle?.hardcoreMode ? <style
 			dangerouslySetInnerHTML={{ __html: `#${id} .battle .turn, #${id} .battle-history { display: none !important; }` }}
 		></style> : null;
@@ -1428,7 +1430,7 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 			return <PSPanelWrapper room={room} focusClick noScroll="hidden">
 				{hardcoreStyle}
 				<ChatLog
-					class="battle-log hasuserlist" room={room} noSubscription hasPreempt bottom={0}
+					class={logClass} room={room} noSubscription hasPreempt bottom={0}
 				>
 					<div style="height:18px;position:relative">
 						<ChatUserList room={room} top={0} minimized />
@@ -1468,7 +1470,7 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 					{this.renderControls(true)}
 				</div>}
 				<ChatLog
-					class="battle-log hasuserlist" room={room} top={battleHeight} noSubscription hasPreempt
+					class={logClass} room={room} top={battleHeight} noSubscription hasPreempt
 				>
 					<div
 						class={`battle-controls${room.width > 660 ? ' wide-controls' : ''}`}
@@ -1513,7 +1515,7 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 					</div>
 				</div>
 				<div style={!showingChat ? 'display:none;' : ''}>
-					<ChatLog class="battle-log hasuserlist" room={room} noSubscription hasPreempt />
+					<ChatLog class={logClass} room={room} noSubscription hasPreempt />
 					<ChatTextEntry room={room} onMessage={this.send} onKey={this.onKey} tinyLayout />
 					<ChatUserList room={room} minimized />
 				</div>
@@ -1554,7 +1556,7 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 				</div>
 			</div>
 			<ChatLog
-				class="battle-log hasuserlist" room={room} left={battleWidth} noSubscription hasPreempt
+				class={logClass} room={room} left={battleWidth} noSubscription hasPreempt
 			>
 				{}
 			</ChatLog>

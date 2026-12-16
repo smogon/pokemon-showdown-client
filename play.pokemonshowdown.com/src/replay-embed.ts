@@ -80,7 +80,7 @@ const Replays = {
 		this.battle = new Battle({
 			id,
 			$frame: this.$('.battle'),
-			$logFrame: this.$('.battle-log'),
+			$logFrame: this.$('.battle-log').addClass('battle-seekable'),
 			log: log.split('\n'),
 			isReplay: true,
 			paused: true,

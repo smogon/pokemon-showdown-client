@@ -96,6 +96,21 @@ License: GPLv2
 .battle-log .inner-after {
 	margin-top: 0.5em;
 }
+.battle-seekable .turn-link {
+	display: inline;
+	cursor: pointer;
+}
+.battle-seekable .turn-link + span {
+	display: none;
+}
+.turn-link .fa-history {
+	margin-left: 5px;
+	font-size: 85%;
+	opacity: 0;
+}
+.turn-link:hover .fa-history, .turn-link:focus .fa-history {
+	opacity: 1;
+}
 
 .playbutton {
 	position: absolute;
