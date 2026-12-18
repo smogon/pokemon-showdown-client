@@ -4,7 +4,7 @@
 import { strict as assert } from 'node:assert';
 import * as crypto from 'node:crypto';
 import * as http from 'node:http';
-import { after, before, beforeEach, suite, test } from 'node:test';
+import { after, before, beforeEach, suite, test } from './test-utils.ts';
 
 import { Config } from '../config-loader.ts';
 import { Server } from '../server.ts';
@@ -13,7 +13,7 @@ import * as tables from '../tables.ts';
 const CLIENT_A = '0000000000000000000000000000000a';
 const CLIENT_B = '0000000000000000000000000000000b';
 const CLIENT_ORIGIN = 'https://client.example';
-const packedChallenge = `${Config.challengekeyid}|oauthchallenge`;
+const packedChallenge = `${Config.challengeKeyId}|oauthchallenge`;
 const TOKEN_TIME = 14 * 24 * 60 * 60 * 1000;
 const REFRESH_GRACE_TIME = 7 * 24 * 60 * 60 * 1000;
 
@@ -100,8 +100,8 @@ void suite('OAuth', () => {
 		assert(address && typeof address === 'object');
 		serverOrigin = `http://127.0.0.1:${address.port}`;
 
-		oldPrivateKey = Config.privatekey;
-		Config.privatekey = crypto.generateKeyPairSync('rsa', {
+		oldPrivateKey = Config.privateKey;
+		Config.privateKey = crypto.generateKeyPairSync('rsa', {
 			modulusLength: 1024,
 		}).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
 
@@ -112,14 +112,14 @@ void suite('OAuth', () => {
 			cpassword: 'applesauce',
 			captcha: 'pikachu',
 			challstr: crypto.randomBytes(32).toString('hex'),
-			challengekeyid: `${Config.challengekeyid}`,
+			challengekeyid: `${Config.challengeKeyId}`,
 		});
 		assert.equal(registration.result.curuser.userid, 'oauthfixture');
 		const login = await server.request('login', {
 			name: 'OAuthFixture',
 			pass: 'applesauce',
 			challstr: crypto.randomBytes(32).toString('hex'),
-			challengekeyid: `${Config.challengekeyid}`,
+			challengekeyid: `${Config.challengeKeyId}`,
 		});
 		assert(login.result.actionsuccess);
 		const setCookie = login.context.response.getHeader('Set-Cookie');
@@ -131,7 +131,7 @@ void suite('OAuth', () => {
 	});
 
 	void after(async () => {
-		Config.privatekey = oldPrivateKey;
+		Config.privateKey = oldPrivateKey;
 		await closeServer(server);
 	});
 
@@ -335,7 +335,7 @@ void suite('OAuth', () => {
 		assert.equal(missingChallenge.result.actionerror, 'No challstr provided.');
 		for (const challenge of ['barechallenge', '|oauthchallenge', 'abc|oauthchallenge']) {
 			const bare = await server.request('oauth/api/getassertion', {
-				client_id: CLIENT_A, token, challenge, challengekeyid: String(Config.challengekeyid),
+				client_id: CLIENT_A, token, challenge, challengekeyid: String(Config.challengeKeyId),
 			});
 			assert.match(bare.result.actionerror, /full challstr.*key ID/);
 		}
@@ -346,6 +346,8 @@ void suite('OAuth', () => {
 		});
 		assert.equal(typeof valid.result, 'string');
 		assert.match(valid.result, /^oauthchallenge,oauthfixture,\d+,\d+,side-game\.psim\.us;/);
+		assert.equal(await valid.context.getUser(), null);
+		assert.equal(valid.context.response.getHeader('Set-Cookie'), undefined);
 
 		const mismatched = await server.request('oauth/api/getassertion', {
 			client_id: CLIENT_B,
