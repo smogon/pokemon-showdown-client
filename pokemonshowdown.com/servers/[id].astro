@@ -1,0 +1,154 @@
+---
+import { randomBytes } from 'node:crypto';
+import { Session } from '../../api/src/user.ts';
+import { md5, toID } from '../../api/src/utils.ts';
+import routes from '../../config/routes.json';
+import Layout from '../../includes/Layout.astro';
+import { Servers } from '../../lib/servers.ts';
+import notFound from '../dirindex/404.html?raw';
+
+export const prerender = false;
+
+const id = toID(Astro.params.id);
+if (id && Astro.url.searchParams.has('json')) {
+	return Astro.rewrite(`/servers/${id}.json`);
+}
+
+const servers = await Servers.load();
+const server = servers.byId[id];
+if (!server) {
+	return new Response(notFound, { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+}
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+const user = await Session.fromAstro(Astro).getUser();
+const isLeader = user?.isLeader() || true;
+const canEdit = () => {
+	if (!user || id === 'showdown') return false;
+	return isLeader || (!server.banned && server.owner?.split(',').includes(user.id));
+};
+const { host, href } = Servers.link(id);
+let token = '';
+let deleted = false;
+if (Astro.request.method === 'POST') {
+	if (!canEdit()) return new Response('access denied', { status: 403 });
+	const form = await Servers.readForm(Astro);
+	if ('status' in form) return form;
+
+	switch (form.act) {
+	case 'editserver':
+		if (form.loc) {
+			const location = Servers.parseLocation(form.loc);
+			if (!location) return new Response('invalid server location', { status: 400 });
+			Object.assign(server, location);
+		}
+		if (form.owner === undefined) return new Response('missing owner', { status: 400 });
+		server.owner = form.owner;
+		break;
+	case 'maketoken':
+		token = randomBytes(9).toString('base64');
+		server.token = md5(token);
+		break;
+	case 'deltoken':
+		delete server.token;
+		break;
+	case 'banserver':
+		if (!isLeader) return new Response('access denied', { status: 403 });
+		server.banned = form.message || 'banned';
+		break;
+	case 'deleteserver':
+		if (!isLeader) return new Response('access denied', { status: 403 });
+		delete servers.byId[id];
+		deleted = true;
+		break;
+	default:
+		return new Response('invalid action', { status: 400 });
+	}
+	await servers.save();
+}
+---
+<Layout title="Servers">
+	<Fragment slot="head">
+		<style src="//play.pokemonshowdown.com/style/battle-log.css"></style>
+		<style is:inline>
+			.server-editor details {
+				margin-top: 16px;
+			}
+			.server-editor summary {
+				cursor: pointer;
+			}
+			.server-token {
+				border: 2px solid #119911;
+			}
+			.server-editor input, .server-editor textarea, .server-token {
+				box-sizing: border-box;
+				max-width: 100%;
+			}
+		</style>
+	</Fragment>
+
+	<p>You're logged in as: {user?.name ?? 'Guest'}</p>
+	<p><a class="button" href="/servers/"><span aria-hidden="true">&#x25C0;&#xFE0E;</span> Server list</a></p>
+	{Astro.request.method === 'POST' && <p><strong style="color:#119911">Successfully updated.</strong></p>}
+	{token && <p>
+		Add this to your config.js, replacing all other "exports.serverid" and "exports.servertoken" lines if you have them:<br />
+		<textarea readonly rows="2" cols="40" class="server-token">{`exports.serverid = '${id}';\nexports.servertoken = '${token}';`}</textarea>
+	</p>}
+	{!deleted && <>
+		<h1>{server.name}</h1>
+		{server.hidden && <p>[Hidden]</p>}
+		{server.banned && <p style="color:red">
+			<strong>Banned</strong><br />Reason: {server.banned === true ? 'banned' : server.banned}
+		</p>}
+		<p><small><a href={href} target="_blank"><code>{host}</code></a></small></p>
+		{server.owner && <p>Owner: {server.owner}</p>}
+	</>}
+	{!deleted && canEdit() && <>
+		<p><a class="button" href={`https://${routes.client}/customcss.php?server=${id}&invalidate`}>Reload custom CSS</a></p>
+		<details class="server-editor fieldset">
+			<summary class="button">Edit server</summary>
+			<form method="post">
+				<p>
+					<label class="label">Location:<br /><input type="text" name="loc" size="60" placeholder={`http://${server.server}${server.port === 8000 ? '' : '-' + server.port}.psim.us/`} /></label>
+					<small>(you can leave off http:// etc if you want)</small>
+				</p>
+				<p>
+					<label class="label">Owner:<br /><input type="text" name="owner" value={server.owner ?? ''} placeholder="(none)" size="60" /></label>
+					<small>(separate multiple owners by commas)</small>
+				</p>
+				<button type="submit" class="button" name="act" value="editserver"><strong>Edit server</strong></button>
+			</form>
+			<p class="label">Configuration:</p>
+			<form method="post">
+				{server.token ? <>
+					<em>(Token exists)</em> {}
+					<button class="button" type="submit" name="act" value="maketoken">Regenerate token</button> {}
+					<button class="button" type="submit" name="act" value="deltoken">Remove</button>
+				</> : <>
+					<p>Your config file should include this, replacing any other serverid or servertoken entry:</p>
+					<textarea readonly rows="2" cols="40">{`exports.serverid = '${id}';`}</textarea>
+					<p>After that, you should show up on the main list and be able to upload replays.
+						If you still can't, you might need to generate a token:</p>
+					<em>(No token)</em> {}
+					<button class="button" type="submit" name="act" value="maketoken">Generate token</button>
+				</>}
+			</form>
+			{isLeader && <>
+				<details class="fieldset">
+					<summary class="button">Delete server</summary>
+					<form method="post">
+						<p><button class="button" type="submit" name="act" value="deleteserver">I'm sure I want to delete this server</button></p>
+					</form>
+				</details>
+				<details class="fieldset">
+					<summary class="button">Ban server</summary>
+					<form method="post">
+						<p><label class="label">Reason:<br /><input type="text" name="message" size="80" /></label></p>
+						<button class="button" type="submit" name="act" value="banserver">I'm sure I want to ban this server</button>
+					</form>
+				</details>
+			</>}
+		</details>
+	</>}
+</Layout>

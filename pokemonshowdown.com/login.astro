@@ -37,6 +37,7 @@ const signedIn = user && (!name || (!origin && !popup) || user.id === toID(name)
 const method = name && !nameError && !signedIn ? await User.getLoginMethod(name) : null;
 let message = '';
 if (nameError) {
+	Astro.response.status = 400;
 	message = nameError;
 } else if (Astro.url.searchParams.get('failed') === 'google') {
 	message = 'Could not log in with that Google account. Please try again.';
@@ -70,7 +71,7 @@ const props = { ...state, site, oauth, origin, popupRequestId, googleClientId: C
 const Layout = popup || oauth ? PopupLayout : SiteLayout;
 ---
 <Layout title="Log in">
-	<link slot="head" rel="stylesheet" href="https://play.pokemonshowdown.com/style/battle-log.css?v0.1" />
+	<style src="//play.pokemonshowdown.com/style/battle-log.css" slot="head"></style>
 	{popup && <p id="popup-status" role="status">{popupRequestId ? 'Connecting to the game…' : ''}</p>}
 	<div id="login-content" data-props={JSON.stringify(props)}></div>
 	<noscript>Please enable JavaScript to log in.</noscript>

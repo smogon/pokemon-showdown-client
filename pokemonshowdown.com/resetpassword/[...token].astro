@@ -28,6 +28,7 @@ if (account && Astro.request.method === 'POST') {
 		if (!changed) error = 'Error changing password.';
 	}
 }
+if (!account || error) Astro.response.status = 400;
 ---
 <BaseLayout title={account ? `Reset Password for ${account.username}` : 'Reset Password'}>
 	<section class="section">

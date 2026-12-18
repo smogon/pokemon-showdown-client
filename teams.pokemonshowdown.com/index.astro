@@ -1,8 +1,5 @@
 ---
 import Header from '../includes/Header.astro';
-import routes from '../config/routes.json';
-
-const root = '//' + routes.root;
 ---
 <!DOCTYPE html>
 <html>
@@ -137,7 +134,7 @@ const root = '//' + routes.root;
 	</style>
 </head>
 <body>
-	<Header root={root} />
+	<Header />
 	<main class="main" id="main">
 		<noscript><section class="section">You need to enable JavaScript to use this page; sorry!</section></noscript>
 	</main>
@@ -160,9 +157,6 @@ const root = '//' + routes.root;
 	<script cachebust-only src="//play.pokemonshowdown.com/js/miniedit.js"></script>
 	<script cachebust-only src="//play.pokemonshowdown.com/js/sticky-panes.js"></script>
 	<script cachebust-only src="//play.pokemonshowdown.com/js/battle-team-editor.js"></script>
-	{!(import.meta.env.DEV && import.meta.env.PUBLIC_TEAMS_LOCAL_API) &&
-		<script is:inline>Net.defaultRoute = location.protocol + '//' + Config.routes.teams;</script>
-	}
 	<script es3 src="/src/teams-view.tsx"></script>
 	<script es3 src="/src/teams-search.tsx"></script>
 	<script es3 src="/src/teams-index.tsx"></script>

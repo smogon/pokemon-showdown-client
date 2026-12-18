@@ -286,7 +286,7 @@ export class ActionContext {
 		const url = parseGameOrigin(gameOrigin, false);
 		if (!url) throw new ActionError('Invalid game login origin.');
 
-		// Like play.pokemonshowdown.com/crossdomain.php
+		// Like play.pokemonshowdown.com/crossdomain.php.astro
 		let id = url.hostname.slice(0, -'.psim.us'.length);
 		if (id === 'insecure') id = 'showdown';
 		if (id.endsWith('.insecure')) id = id.slice(0, -'.insecure'.length);

@@ -1,0 +1,26 @@
+---
+import SubdomainLayout from '../includes/SubdomainLayout.astro';
+import routes from '../config/routes.json';
+
+Astro.response.status = 404;
+---
+<SubdomainLayout title="Replay Not Found">
+	<section class="section" style="max-width:200px;margin:20px auto;text-align:center">
+		{['not', 'found'].map(word => (
+			<div>
+				{[...word].map(letter => (
+					<img src={`//${routes.client}/sprites/gen5ani/unown-${letter}.gif`} alt="" style="image-rendering:pixelated" />
+				))}
+			</div>
+		))}
+	</section>
+	<section class="section">
+		<h1>Not Found</h1>
+		<p>
+			The battle you're looking for has expired. Battles expire after 15 minutes of inactivity unless they're saved.
+		</p>
+		<p>
+			In the future, remember to click <strong>Upload and share replay</strong> to save a replay permanently.
+		</p>
+	</section>
+</SubdomainLayout>

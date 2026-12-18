@@ -30,36 +30,7 @@ interface LegacyNewsFile {
 	news: Record<string, LegacyPost>;
 }
 
-function formatPost(post: LegacyPost) {
-	return {
-		id: post.topic_id,
-		title: post.title,
-		author: post.authorname,
-		date: Number(post.date),
-		summaryHTML: post.summary_html ?? null,
-		detailsHTML: post.details_html ?? null,
-	};
-}
-
-function formatPostWithSource(post: LegacyPost) {
-	return {
-		...formatPost(post),
-		readableDate: News.formatDate(post.date),
-		summary: post.summary ?? post.summary_html ?? '',
-		details: post.details ?? post.details_html ?? '',
-	};
-}
-
-export type EditableNewsPost = ReturnType<typeof formatPostWithSource>;
-
-function formatBody(source: string) {
-	const html = source.replace(/\r/g, '').replace(/\n\n/g, '</p><p>').replace(/\n/g, '<br />')
-		.replace(/\[url=(?:"([^"]+)"|([^\]]+))\]/g, (_match, quoted, plain) => `<a href="${quoted ?? plain}" target="_blank">`)
-		.replace(/\[\/url\]/g, '</a>').replace(/\[(\/?)b\]/g, '<$1strong>').replace(/\[(\/?)i\]/g, '<$1em>')
-		.replace(/\[psicon (pokemon|item|type|category)=(?:"([^"]+)"|([^\]]+))\]/g,
-			(_match, kind, quoted, plain) => `<psicon ${kind}="${quoted ?? plain}" />`);
-	return `<p>${html}</p>`;
-}
+export type EditableNewsPost = ReturnType<typeof News.formatPostWithSource>;
 
 async function replaceFile(path: string, data: string) {
 	const temp = path + '.new';
@@ -82,8 +53,34 @@ export const News = {
 	formatYear(unixSeconds: LegacyPost['date']) {
 		return yearFormat.format(Number(unixSeconds) * 1000);
 	},
+	formatPost(post: LegacyPost) {
+		return {
+			id: post.topic_id,
+			title: post.title,
+			author: post.authorname,
+			date: Number(post.date),
+			summaryHTML: post.summary_html ?? null,
+			detailsHTML: post.details_html ?? null,
+		};
+	},
+	formatPostWithSource(post: LegacyPost) {
+		return {
+			...this.formatPost(post),
+			readableDate: this.formatDate(post.date),
+			summary: post.summary ?? post.summary_html ?? '',
+			details: post.details ?? post.details_html ?? '',
+		};
+	},
+	formatBody(source: string) {
+		const html = source.replace(/\r/g, '').replace(/\n\n/g, '</p><p>').replace(/\n/g, '<br />')
+			.replace(/\[url=(?:"([^"]+)"|([^\]]+))\]/g, (_match, quoted, plain) => `<a href="${quoted ?? plain}" target="_blank">`)
+			.replace(/\[\/url\]/g, '</a>').replace(/\[(\/?)b\]/g, '<$1strong>').replace(/\[(\/?)i\]/g, '<$1em>')
+			.replace(/\[psicon (pokemon|item|type|category)=(?:"([^"]+)"|([^\]]+))\]/g,
+				(_match, kind, quoted, plain) => `<psicon ${kind}="${quoted ?? plain}" />`);
+		return `<p>${html}</p>`;
+	},
 
-	async read(): Promise<LegacyNewsFile> {
+	async load(): Promise<LegacyNewsFile> {
 		try {
 			const source = await fs.readFile(directory + '/news.json', 'utf8');
 			return JSON.parse(source);
@@ -94,20 +91,20 @@ export const News = {
 	},
 
 	async getFeed() {
-		const { latest, news } = await this.read();
-		return latest.slice(0, 3).map(id => news[id]).filter(Boolean).map(formatPost);
+		const { latest, news } = await this.load();
+		return latest.slice(0, 3).map(id => news[id]).filter(Boolean).map(this.formatPost);
 	},
 
 	async getLegacyPost(id?: string) {
 		if (!id || !/^\d+$/.test(id)) return null;
-		const { news } = await this.read();
+		const { news } = await this.load();
 		return news[id] ?? null;
 	},
 
 	async getPost(id?: string, includeSource = false) {
 		const post = await this.getLegacyPost(id);
 		if (!post) return null;
-		return includeSource ? formatPostWithSource(post) : formatPost(post);
+		return includeSource ? this.formatPostWithSource(post) : this.formatPost(post);
 	},
 
 	renderEmbed(post: LegacyPost) {
@@ -156,14 +153,14 @@ export const News = {
 			// older posts might only have rendered HTML
 			if (edit.summary !== (post.summary ?? post.summary_html ?? '')) {
 				post.summary = edit.summary;
-				post.summary_html = formatBody(edit.summary);
+				post.summary_html = this.formatBody(edit.summary);
 			}
 			if (!edit.details) {
 				delete post.details;
 				delete post.details_html;
 			} else if (edit.details !== (post.details ?? post.details_html)) {
 				post.details = edit.details;
-				post.details_html = formatBody(edit.details);
+				post.details_html = this.formatBody(edit.details);
 			}
 			return post;
 		});
@@ -177,11 +174,11 @@ export const News = {
 			const post: LegacyPost = {
 				topic_id: String(id), authorname: author, date, topic_time: date,
 				title: edit.title, title_html: escapeHTML(edit.title),
-				summary: edit.summary, summary_html: formatBody(edit.summary),
+				summary: edit.summary, summary_html: this.formatBody(edit.summary),
 			};
 			if (edit.details) {
 				post.details = edit.details;
-				post.details_html = formatBody(edit.details);
+				post.details_html = this.formatBody(edit.details);
 			}
 			data.news[post.topic_id] = post;
 			data.latest.unshift(post.topic_id);
@@ -196,7 +193,7 @@ export const News = {
 		await fs.writeFile(tempPath, '', { flag: 'wx', mode: 0o600 });
 		let published = false;
 		try {
-			const data = await this.read();
+			const data = await this.load();
 			const post = change(data);
 			if (!post) return null;
 
@@ -211,7 +208,7 @@ export const News = {
 			// publish and release the lock
 			await fs.rename(tempPath, newsPath);
 			published = true;
-			return formatPostWithSource(post);
+			return this.formatPostWithSource(post);
 		} finally {
 			// something went wrong, release the lock
 			if (!published) await fs.unlink(tempPath);

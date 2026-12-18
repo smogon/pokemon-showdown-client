@@ -1,3 +1,5 @@
+// @ts-check
+
 /**
  * @typedef {import('mysql2').PoolOptions} PoolOptions
  * @typedef {import('pg').PoolConfig} PoolConfig

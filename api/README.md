@@ -10,8 +10,8 @@ From the repository root, run it in the foreground with `npm run api`, or under 
 Config goes in `config/apiserver.mjs`. See `config/apiserver-example.mjs` for
 example usage.
 
-Run `npm test` from the repository root to build the client, lint and typecheck both projects,
-and run their tests. `npm run typecheck` runs just the client and API typechecks.
+Run `npm test` from the repository root to build the client, lint and typecheck,
+and run their tests. `npm run typecheck` runs just the typechecks.
 
 Access it via `/api/[action]`.
 

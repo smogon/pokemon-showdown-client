@@ -1,0 +1,76 @@
+---
+import { Replays } from '../api/src/replays.ts';
+import { Session } from '../api/src/user.ts';
+import ReplaysPage from './index.astro';
+import Replay404 from './Replay404.inc.astro';
+
+export const prerender = false;
+
+if (Astro.url.pathname.endsWith('/')) {
+	return Astro.redirect(Astro.url.pathname.slice(0, -1) + Astro.url.search);
+}
+
+const manage = Astro.url.searchParams.has('manage');
+if (manage) {
+	Astro.response.headers.set('Cache-Control', 'private, no-store');
+	const user = await Session.fromAstro(Astro).getUser();
+	if (!user?.isLeader()) {
+		return new Response('access denied', { status: 403, headers: Astro.response.headers });
+	}
+}
+
+const fullid = Astro.params.id!;
+
+async function loadReplay() {
+	const [id, password] = Replays.splitPasswordSuffix(fullid);
+	const replay = await Replays.get(id, Astro.request.method === 'GET');
+	if (!replay || (replay.password && replay.password !== password)) return null;
+
+	const { log, inputlog, ...data } = replay;
+	const title = `${data.format}: ${data.players.join(' vs. ')} - Replays`;
+	const date = new Date(data.uploadtime * 1000).toLocaleDateString('en-US', {
+		month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+	});
+	const description = `Watch a replay of a Pokémon battle between ${data.players.join(' and ')}! ` +
+		`Format: ${data.format}; Date: ${date}`;
+	return {
+		title, description, data, log,
+		inputlog: manage || Replays.isSafeInputlog(data.formatid || '') ? inputlog : null,
+	};
+}
+
+let replay;
+try {
+	replay = await loadReplay();
+} catch (error) {
+	console.error('Failed to load replay', error);
+	return new Response('Database unavailable, please try again later', { status: 503 });
+}
+
+function sanitizeEmbed(html: string) {
+	return html.replace(/<\//g, '<\\/');
+}
+---
+{!replay ? <Replay404 /> : (
+	<ReplaysPage title={replay.title} description={replay.description}>
+		<Fragment set:html={`
+
+<!--
+don't scrape this data! just add .json or .log after the URL!
+Full API docs: https://github.com/smogon/pokemon-showdown-client/blob/master/WEB-API.md
+-->
+
+`} />
+		<script is:inline type="text/plain" class="log" id={`replaylog-${fullid}`}
+			set:html={sanitizeEmbed(replay.log)} />
+		<Fragment set:html={`\n\n`} />
+		{replay.inputlog &&
+			<script is:inline type="text/plain" class="inputlog" id={`replayinputlog-${fullid}`}
+				set:html={sanitizeEmbed(replay.inputlog)} />
+		}
+		<Fragment set:html={`\n\n`} />
+		<script is:inline type="application/json" class="data" id={`replaydata-${fullid}`}
+			set:html={JSON.stringify(replay.data).replace(/</g, '\\u003c')} />
+		<Fragment set:html={`\n\n`} />
+	</ReplaysPage>
+)}

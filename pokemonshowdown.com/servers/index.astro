@@ -1,0 +1,122 @@
+---
+import { userstats } from '../../api/src/tables.ts';
+import { Session } from '../../api/src/user.ts';
+import Layout from '../../includes/Layout.astro';
+import { Servers, type Server } from '../../lib/servers.ts';
+
+export const prerender = false;
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+const user = await Session.fromAstro(Astro).getUser();
+const isLeader = user?.isLeader();
+const servers = await Servers.load();
+
+// Adding servers
+
+let added: Server | undefined;
+if (Astro.request.method === 'POST') {
+	if (!isLeader) return new Response('access denied', { status: 403 });
+	const form = await Servers.readForm(Astro);
+	if ('status' in form) return form;
+	const { act, name, id, loc, owner } = form;
+	if (act !== 'addserver') return new Response('invalid action', { status: 400 });
+	if (!name || !id || !loc) return new Response('missing information', { status: 400 });
+	const location = Servers.parseLocation(loc);
+	if (!location) return new Response('invalid server location', { status: 400 });
+	if (servers.byId[id]) return new Response('server already exists', { status: 409 });
+
+	added = { name, id, ...location };
+	if (owner) added.owner = owner;
+	servers.byId[id] = added;
+	await servers.save();
+}
+
+// Listing servers
+
+const rows = await userstats.selectAll(['serverid', 'date', 'usercount'])``;
+const stats = new Map(rows.map(row => [row.serverid, row]));
+const now = Date.now();
+const active = [];
+const inactive = [];
+const untracked = [];
+for (const server of servers.values()) {
+	if (server.hidden) continue;
+	const row = stats.get(server.id);
+	if (!row) {
+		untracked.push({ server });
+	} else if (now - row.date > 30 * 60_000) {
+		inactive.push({ server, lastOnline: row.date });
+	} else {
+		active.push({ server, usercount: row.usercount });
+	}
+}
+active.sort((a, b) => b.usercount - a.usercount);
+inactive.sort((a, b) => b.lastOnline - a.lastOnline);
+
+type Entry = { server: Server, usercount?: number, lastOnline?: number };
+const sections: { title: string, entries: Entry[], description?: string }[] = [
+	{ title: 'Active servers', entries: active },
+	{ title: 'Inactive servers', entries: inactive },
+];
+if (isLeader) {
+	sections.push({
+		title: 'Untracked servers', entries: untracked,
+		description: "(Registered servers that have never been online ever, or whose online state can't be tracked without a token)",
+	});
+}
+---
+<Layout title="Servers">
+	<style src="//play.pokemonshowdown.com/style/battle-log.css" slot="head"></style>
+
+	{added && <p>Added: <code>{JSON.stringify(added)}</code></p>}
+	{isLeader && <details class="fieldset">
+		<summary class="button">Add server</summary>
+		<form method="post">
+			<input type="hidden" name="act" value="addserver" />
+			<p>
+				<label class="label">Name:<br /><input type="text" name="name" required size={40} /></label>
+				<small>(Should be in title case: first letter of words capitalized except minor words; contact Zarel for exceptions)</small>
+			</p>
+			<p>
+				<label class="label">ID:<br /><input type="text" name="id" required />.psim.us</label>
+				<small>(Should be identical to name; we'll automatically make it lowercase and remove spaces; contact Zarel for exceptions)</small>
+			</p>
+			<p>
+				<label class="label">Location:<br /><input type="text" name="loc" required size={40} /></label>
+				<small>(can be in the form <code>173-252-196-254--8000.psim.us</code> or <code>173.252.196.254:8000</code>)</small>
+			</p>
+			<p>
+				<label class="label">Owner's username(s):<br /><input type="text" name="owner" placeholder="(Optional)" size={40} /></label>
+				<small>(separate multiple owners by commas)</small>
+			</p>
+			<button type="submit" class="button"><strong>Add server</strong></button>
+		</form>
+	</details>}
+
+	<p><a href="https://www.smogon.com/forums/server-registration-form/">Server registration form</a></p>
+	{sections.map(({ title, entries, description }) => <section>
+		<h1>{title}</h1>
+		{description && <p>{description}</p>}
+		<table class="table">
+			<tbody>
+				{entries.map(({ server, usercount, lastOnline }) => {
+					const { id, name, owner } = server;
+					const { host, href } = Servers.link(id);
+					const days = lastOnline === undefined ? null : Math.floor((now - lastOnline) / 86_400_000);
+					return <tr>
+						<td>
+							<a href={`/servers/${id}`}>
+								<strong>{name}</strong> {}
+								<small>({usercount ?? (days === null ? 'untracked' : 'offline')})</small>
+							</a>
+						</td>
+						<td><small><a href={href} target="_blank"><code>{host}</code></a></small></td>
+						{days !== null && <td>Last online: {days} days ago</td>}
+						<td><small>{owner?.split(',').join(', ')}</small></td>
+					</tr>;
+				})}
+			</tbody>
+		</table>
+	</section>)}
+</Layout>

@@ -1,6 +1,9 @@
 // @ts-check
 
-import { configs, configure, globals } from './eslint-ps-standard.mjs';
+import { configs, configure, defaultRulesTSChecked, globals } from './eslint-ps-standard.mjs';
+
+const restrictedSyntax = defaultRulesTSChecked['no-restricted-syntax'];
+const staticImport = ':matches(ImportDeclaration, ExportNamedDeclaration, ExportAllDeclaration)';
 
 export default configure([
 	{
@@ -181,6 +184,19 @@ export default configure([
 			"@typescript-eslint/no-require-imports": "off",
 			"@typescript-eslint/no-redundant-type-constituents": "off",
 			"@typescript-eslint/no-shadow": "error",
+			// server tsconfig supporting both Astro and Node means we need to manually require file extensions.
+			"no-restricted-syntax": ["error",
+				...Array.isArray(restrictedSyntax) ? restrictedSyntax.slice(1) : [],
+				{
+					selector: staticImport + '[source.value=/^\\./]:not([source.value=/\\.\\w+$/])',
+					message: 'Node requires file extensions when importing relative files.',
+				},
+				{
+					selector: staticImport + '[source.value=/\\.json$/][attributes.length=0]' +
+						'[importKind!="type"][exportKind!="type"]',
+					message: 'Node requires `with { type: "json" }` when importing JSON.',
+				},
+			],
 			"radix": "off",
 		},
 	},

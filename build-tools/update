@@ -237,7 +237,7 @@ process.stdout.write("and news... ");
 let newsid = 0;
 let news = '[failed to retrieve news]';
 try {
-	const data = await News.read();
+	const data = await News.load();
 	news = data.latest.slice(0, 2).map(id => News.renderEmbed(data.news[id])).join('');
 	newsid = data.latest[0] || 0;
 } catch (error) {
@@ -269,11 +269,5 @@ if (indexTestContents) {
 fs.writeFileSync('play.pokemonshowdown.com/caches/index-new.html', indexNewContents);
 fs.writeFileSync('play.pokemonshowdown.com/caches/crossprotocol.html', crossprotocolContents);
 fs.writeFileSync('play.pokemonshowdown.com/js/replay-embed.js', replayEmbedContents);
-
-let replaysContents = fs.readFileSync('replay.pokemonshowdown.com/index.php', UTF8);
-replaysContents = replaysContents.replace('<?php', "<?php\n\nchdir(dirname(__DIR__));");
-replaysContents = cachebust(replaysContents, 'replay.pokemonshowdown.com');
-fs.mkdirSync('replay.pokemonshowdown.com/caches', { recursive: true });
-fs.writeFileSync('replay.pokemonshowdown.com/caches/index.php', replaysContents);
 
 console.log("DONE");

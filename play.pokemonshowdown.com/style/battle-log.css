@@ -385,6 +385,19 @@ select.base-select::picker-icon {
 	color-scheme: dark;
 }
 
+.fieldset:not(details), details.fieldset[open] {
+	border: 1px solid #888;
+	border-radius: 5px;
+}
+details.fieldset[open] {
+	padding: 10px;
+}
+details.fieldset[open] > summary.button {
+	all: revert;
+	cursor: pointer;
+	touch-action: manipulation;
+	font-weight: bold;
+}
 .label {
 	font-size: 9pt;
 	font-weight: bold;
@@ -1119,7 +1132,7 @@ details[open] .details-preview {
 	display: none;
 }
 
-.details summary:hover, .readmore summary:hover {
+.details summary:hover, .readmore summary:hover, details.fieldset[open] > summary.button:hover {
 	background: rgba(119, 153, 187, 0.15);
 }
 .details summary:hover:has(a:hover), .readmore summary:hover:has(a:hover) {
@@ -1148,15 +1161,17 @@ details[open] .expandbutton.fa-caret-right:before {
 	text-rendering: auto;
 	-webkit-font-smoothing: antialiased;
 	-moz-osx-font-smoothing: grayscale;
+}
+.details summary:before, details.fieldset[open] > summary.button::marker {
 	color: #999;
 }
 .details[open] summary:before {
 	content: "\f0d7";
 }
-.details summary:hover:before {
+.details summary:hover:before, details.fieldset[open] > summary.button:hover::marker {
 	color: #333333;
 }
-.dark .details summary:hover:before {
+.dark .details summary:hover:before, .dark details.fieldset[open] > summary.button:hover::marker {
 	color: #CCCCCC;
 }
 

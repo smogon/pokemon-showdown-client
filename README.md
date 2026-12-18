@@ -50,7 +50,9 @@ and run `node build` (on Windows) or `./build` (on other OSes) to build after
 each change.
 
 (This will do a fast build with no checks. For tests, linting, and
-typechecking, you'll want to do `npm test` separately.)
+typechecking, you'll want to do `npm test` separately. For typechecking
+alone, run `npm run typecheck`. It uses `tsc -b` to check browser scripts
+and server code separately.)
 
 You can make and test client changes simply by building after each change,
 and opening `play.pokemonshowdown.com/testclient-new.html`. This will allow you

@@ -119,12 +119,10 @@ export abstract class StickyPaneRouter extends PSModel {
 		const url = new URL(location.href);
 		if (!this.hashRoutes) url.hash = '';
 		const route = this.route(url);
-		if (!route) {
-			location.replace('/404.html');
-			return;
-		}
 		const state = history.state;
-		if (Array.isArray(state)) {
+		if (!route) {
+			this.setLocations(null, null, false);
+		} else if (Array.isArray(state)) {
 			this.setLocations(state[0], state[1], true);
 		} else {
 			this.setLocations(route.left ?? state?.leftLoc ?? null, route.right ?? null, true);
@@ -275,6 +273,12 @@ export class StickyPanes extends preact.Component<{
 	override render() {
 		const { router, children } = this.props;
 		if (!router) return <div class={this.props.class}>{children}</div>;
+		if (router.leftLoc === null && router.rightLoc === null) {
+			return <section class="section">
+				<h1>Not Found</h1>
+				<p>We don't recognize this URL.</p>
+			</section>;
+		}
 		const className = this.props.class ? this.props.class + ' sticky-panes' : 'sticky-panes';
 		if (!router.isSplit()) return <div class={className}>{children}</div>;
 		const [left, right] = router.splitMinWidths();

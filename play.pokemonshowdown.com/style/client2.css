@@ -1017,10 +1017,6 @@ p.or:after {
 	background: #052f68;
 	color: #b3d2fc;
 }
-.fieldset {
-	border: 1px solid #888;
-	border-radius: 5px;
-}
 .challenge.outgoing .fieldset {
 	border-color: #217bf5;
 }

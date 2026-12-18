@@ -1329,7 +1329,7 @@ export const actions: { [k: string]: QueryHandler } = {
 				coil: reqs.coil || null,
 			});
 		}
-		return { success: true, url: (out as any).url };
+		return { success: true, url: out.url };
 	},
 	async 'suspects/edit'(params) {
 		await this.requireMainServer();

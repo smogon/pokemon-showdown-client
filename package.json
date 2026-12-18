@@ -16,7 +16,7 @@
     "build": "node build",
     "testclient": "vite preview --outDir play.pokemonshowdown.com --host localhost --port 8080 --strictPort",
     "build-full": "node build full",
-    "typecheck": "tsc -p tsconfig.json && tsc -p api/tsconfig.json",
+    "typecheck": "tsc -b",
     "cms:build": "astralhp build",
     "api": "node api/src/index.ts",
     "api:start": "pm2 start config/apiserver-pm2.config.cjs",

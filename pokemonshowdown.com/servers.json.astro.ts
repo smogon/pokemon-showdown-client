@@ -1,31 +1,30 @@
-import { readFile } from 'node:fs/promises';
+import type { APIRoute } from 'astro';
 import { userstats } from '../api/src/tables.ts';
-import routes from '../config/routes.json';
 import { AsyncCache } from '../lib/async-cache.ts';
+import { Servers } from '../lib/servers.ts';
 
 export const prerender = false;
 
 type ServerEntry = { id: string, name: string, uri: string, usercount: number };
 
 const serverList = new AsyncCache(10 * 60_000, async () => {
-	const registry: Record<string, { id: string, name: string, hidden?: boolean }> =
-		JSON.parse(await readFile(import.meta.dirname + '/../config/servers.json', 'utf8'));
+	const servers = await Servers.load();
 	const rows = await userstats.selectAll(
 		['serverid', 'usercount']
 	)` WHERE serverid = 'showdown' OR date >= ${Date.now() - 30 * 60_000}`;
 	const counts = new Map(rows.map(row => [row.serverid, row.usercount]));
-	const servers: ServerEntry[] = [];
-	for (const { id, name, hidden } of Object.values(registry)) {
+	const entries: ServerEntry[] = [];
+	for (const { id, name, hidden } of servers.values()) {
 		const usercount = counts.get(id);
 		if (hidden || usercount === undefined) continue;
-		const uri = id === 'showdown' ? `//${routes.client}` : `http://${id}.psim.us`;
-		servers.push({ id, name, uri, usercount });
+		const uri = Servers.link(id).href;
+		entries.push({ id, name, uri, usercount });
 	}
-	return servers.sort((a, b) =>
+	return entries.sort((a, b) =>
 		Number(b.id === 'showdown') - Number(a.id === 'showdown') || b.usercount - a.usercount
 	);
 });
 
-export async function GET() {
+export const GET: APIRoute = async () => {
 	return Response.json(await serverList.get(), { headers: { 'Access-Control-Allow-Origin': '*' } });
-}
+};

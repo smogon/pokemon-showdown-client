@@ -1,21 +1,20 @@
 ---
-import { readFile } from 'node:fs/promises';
 import Layout from '../../includes/Layout.astro';
 import { News } from '../../lib/news.ts';
+import notFound from '../dirindex/404.html?raw';
 
 export const prerender = false;
 
 const post = await News.getPost(Astro.params.newsid);
 if (!post) {
 	// TODO: figure out the 404 page situation
-	const html = await readFile(import.meta.dirname + '/../dirindex/404.html', 'utf8');
-	return new Response(html, { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+	return new Response(notFound, { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 
 const date = new Date(post.date * 1000);
 ---
 <Layout title={post.title}>
-	<link slot="head" rel="stylesheet" href="https://play.pokemonshowdown.com/style/battle-log.css?v0.1" />
+	<style src="//play.pokemonshowdown.com/style/battle-log.css" slot="head"></style>
 
 	<article data-post-page data-edit-url={`/news/${post.id}.json`}>
 		<h1>{post.title}</h1>

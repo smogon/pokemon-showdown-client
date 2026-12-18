@@ -1,0 +1,23 @@
+---
+import Layout from '../includes/Layout.astro';
+
+export const prerender = false;
+
+const uri = Astro.url.searchParams.get('uri');
+if (!uri) return new Response(null, { status: 303, headers: { Location: '/', 'X-Robots-Tag': 'noindex' } });
+Astro.response.headers.set('X-Robots-Tag', 'noindex');
+const href = /^https?:\/\//i.test(uri) ? uri : 'http://' + uri;
+---
+<Layout title="External link">
+	<meta slot="head" name="robots" content="noindex" />
+	<p>You clicked on a link to:</p>
+	<blockquote><p><code style="overflow-wrap: anywhere">{href}</code></p></blockquote>
+	<ul>
+		<li>This site is not related to us. We cannot guarantee its quality.</li>
+		<li>Unknown sites may contain offensive or shocking content or may harm your computer.</li>
+	</ul>
+	<p>If you trust the source of this link:</p>
+	<blockquote>
+		<a rel="nofollow" class="button bigbutton" href={href} title={href}><strong>Visit external site</strong></a>
+	</blockquote>
+</Layout>

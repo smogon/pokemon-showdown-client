@@ -4,7 +4,7 @@ import { News, type LegacyPost } from '../../lib/news.ts';
 
 export const prerender = false;
 
-const { latest, news } = await News.read();
+const { latest, news } = await News.load();
 const postsByYear: Record<string, LegacyPost[]> = {};
 for (const id of latest) {
 	const post = news[id];
@@ -23,7 +23,18 @@ const olderYear = years[index + 1];
 const posts = postsByYear[year] ?? [];
 ---
 <BaseLayout title="News">
-	<link slot="head" rel="stylesheet" href="https://play.pokemonshowdown.com/style/battle-log.css?v0.1" />
+	<Fragment slot="head">
+		<style src="//play.pokemonshowdown.com/style/battle-log.css"></style>
+		<style is:inline>
+			.year-picker, .pagelink {
+				margin: 16px auto;
+				text-align: center;
+			}
+			.pagelink .button {
+				width: 150px;
+			}
+		</style>
+	</Fragment>
 
 	{!newerYear && <div id="new-news-post"></div>}
 	{newerYear && <p class="pagelink">
@@ -65,13 +76,3 @@ const posts = postsByYear[year] ?? [];
 	<script es3 src="/js/net.ts"></script>
 	<script es3 src="/js/news-editor.tsx"></script>
 </BaseLayout>
-
-<style is:global>
-	.year-picker, .pagelink {
-		margin: 16px auto;
-		text-align: center;
-	}
-	.pagelink .button {
-		width: 150px;
-	}
-</style>
