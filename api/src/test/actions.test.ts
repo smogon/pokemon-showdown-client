@@ -4,16 +4,17 @@
 import { strict as assert } from 'node:assert';
 import { once } from 'node:events';
 import * as crypto from 'node:crypto';
-import { after, before, suite, test, type TestContext } from 'node:test';
+import { after, before, suite, test, type TestContext } from './test-utils.ts';
 
 import * as bcrypt from 'bcrypt';
 
+import { APISession } from '../api-session.ts';
 import { Config } from '../config-loader.ts';
 import { Ladder } from '../ladder.ts';
 import { Server } from '../server.ts';
 import * as tables from '../tables.ts';
-import { Session } from '../user.ts';
-import { toID } from '../utils.ts';
+import { Session, type User } from '../user.ts';
+import { time, toID } from '../utils.ts';
 
 const token = '42354y6dhgfdsretr';
 
@@ -33,9 +34,9 @@ void suite('Loginserver actions', () => {
 
 	void suite('Users features', () => {
 		function useSigningKey(t: TestContext) {
-			const oldKey = Config.privatekey;
-			t.after(() => { Config.privatekey = oldKey; });
-			Config.privatekey = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+			const oldKey = Config.privateKey;
+			t.after(() => { Config.privateKey = oldKey; });
+			Config.privateKey = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
 				.privateKey.export({ format: 'pem', type: 'pkcs8' }).toString();
 		}
 
@@ -85,23 +86,23 @@ void suite('Loginserver actions', () => {
 		});
 
 		void test('unpacks challenges with separate and packed keys', () => {
-			const keyId = Config.challengekeyid;
-			const separate = Session.unpackChallenge({ challenge: 'abc', challengekeyid: String(keyId) });
+			const keyId = Config.challengeKeyId;
+			const separate = APISession.unpackChallenge({ challenge: 'abc', challengekeyid: String(keyId) });
 			assert.equal(separate.keyId, keyId);
 			assert.equal(separate.challenge, 'abc');
 			for (const delimiter of ['|', ';', '%7C']) {
 				const challstr = [keyId, 'abc', 'test-token'].join(delimiter);
-				const packed = Session.unpackChallenge({ challstr, challengekeyid: '0' });
+				const packed = APISession.unpackChallenge({ challstr, challengekeyid: '0' });
 				assert.equal(packed.keyId, keyId);
 				assert.equal(packed.challenge, 'abc');
 				assert.equal(packed.token, 'test-token');
 			}
 			for (const invalid of [`${keyId}.5`, `${keyId}abc`]) {
-				assert.match(Session.unpackChallenge({ challenge: 'abc', challengekeyid: invalid }).error!, /invalid login key/);
-				assert.match(Session.unpackChallenge({ challstr: `${invalid}|abc` }).error!, /invalid login key/);
+				assert.match(APISession.unpackChallenge({ challenge: 'abc', challengekeyid: invalid }).error!, /invalid login key/);
+				assert.match(APISession.unpackChallenge({ challstr: `${invalid}|abc` }).error!, /invalid login key/);
 			}
-			assert.equal(Session.unpackChallenge({ challstr: '0|a,b' }).error, 'Corrupt challenge');
-			assert.equal(Session.unpackChallenge({ challstr: '999999|abc' }).error, 'Unknown key ID');
+			assert.equal(APISession.unpackChallenge({ challstr: '0|a,b' }).error, 'Corrupt challenge');
+			assert.equal(APISession.unpackChallenge({ challstr: '999999|abc' }).error, 'Unknown key ID');
 		});
 
 		void test('rejects requests containing both challenge fields, even when empty or equal', async () => {
@@ -123,11 +124,14 @@ void suite('Loginserver actions', () => {
 			assert.equal(await lookup('methodpassword'), ';');
 			assert.equal(await lookup('methodgoogle'), ';;@gmail');
 			assert.equal(await lookup('methodunused'), '');
+			for (const name of ['Guest', 'Guest123']) {
+				assert.equal(await lookup(name), ";;Your username cannot start with 'guest'.");
+			}
 			for (const name of ['methodunused', 'methodpassword', 'methodgoogle']) {
 				assert.match(await lookup(name, { challstr: '0|abc' }), /^;;.*invalid login key/);
 				assert.equal((await lookup(name, { challenge: 'abc' })).actionerror, 'The challenge is missing its key ID.');
 			}
-			assert.equal((await lookup('methodunused', { challengekeyid: String(Config.challengekeyid) })).actionerror,
+			assert.equal((await lookup('methodunused', { challengekeyid: String(Config.challengeKeyId) })).actionerror,
 				'No challstr provided.');
 		});
 
@@ -158,6 +162,129 @@ void suite('Loginserver actions', () => {
 			assert.equal(registration.result.actionerror, message);
 		});
 
+		void test('upkeep ignores remembered Guest names, including namelocked players', async () => {
+			for (const name of ['Guest', 'Guest 123']) {
+				const cookie = 'showdown_username=' + encodeURIComponent(name);
+				const { result } = await server.request('upkeep', {}, { cookie });
+				assert.deepEqual(result, { username: '', assertion: '', loggedin: false });
+			}
+		});
+
+		void test('a remembered guest name does not authenticate a user', async () => {
+			const name = 'RememberedUser';
+			await tables.users.insert({ userid: toID(name), username: name, group: 2 });
+			const cookie = 'showdown_username=' + name;
+			const { result } = await server.request('upkeep', {}, { cookie });
+			assert.deepEqual(result, { username: name, assertion: ';', loggedin: false });
+			assert.equal((await server.request('replays/check-login', {}, { cookie })).result, '],');
+		});
+
+		void test('after expiry, only upkeep uses the remembered name to prompt for login', async () => {
+			const username = 'RememberedGoogle';
+			const userid = toID(username);
+			await tables.users.insert({ userid, username, email: 'user@example.com@' });
+			const now = time();
+			const { insertId } = await tables.sessions.insert({
+				userid, sid: await bcrypt.hash('secret', 4), time: now - 3600, timeout: now - 1, ip: '127.0.0.1',
+			});
+			const cookie = 'showdown_username=' + username;
+			const sid = encodeURIComponent(`${username},${insertId},secret`);
+			const { result } = await server.request('upkeep', {}, { cookie: `sid=${sid}; ${cookie}` });
+			assert.deepEqual(result, { username, assertion: ';;@gmail', loggedin: false });
+			const missing = await server.request('getassertion', {}, { cookie });
+			assert.equal(missing.result, ';;Your username must contain at least one letter.');
+			assert.equal((await server.request('getassertion', { userid }, { cookie })).result, ';;@gmail');
+		});
+
+		void test('registration sets a session cookie and changing the password rotates it', async t => {
+			useSigningKey(t);
+			const username = 'CookieFixture';
+			const password = 'fixture-password';
+			const registration = await server.request('register', {
+				username, password, cpassword: password, captcha: 'pikachu', challstr: `${Config.challengeKeyId}|abc`,
+			});
+			assert(registration.result.actionsuccess);
+			const first = registration.context.response.getHeader('Set-Cookie');
+			assert(typeof first === 'string');
+			const originalCookie = first.split(';')[0];
+			const upkeep = async (cookie: string) => (await server.request('upkeep', {}, { cookie })).result;
+			assert.deepEqual(await upkeep(originalCookie), { username, loggedin: true, assertion: '' });
+
+			const change = await server.request('changepassword', {
+				oldpassword: password, password: 'new-password', cpassword: 'new-password',
+			}, { cookie: originalCookie });
+			assert(change.result.actionsuccess);
+			const second = change.context.response.getHeader('Set-Cookie');
+			assert(typeof second === 'string');
+			assert.equal((await upkeep(originalCookie)).loggedin, false);
+			assert.deepEqual(await upkeep(second.split(';')[0]), { username, loggedin: true, assertion: '' });
+		});
+
+		void test('logout clears the cookie and invalidates the session', async () => {
+			const name = 'LogoutFixture';
+			const password = 'fixture-password';
+			const userid = toID(name);
+			await tables.users.insert({ userid, username: name, passwordhash: await bcrypt.hash(password, 4) });
+			const login = await requestLogin({ name, password });
+			const cookie = login.response.headers.get('Set-Cookie')!.split(';')[0];
+			const { context, result } = await server.request('logout', { userid }, { cookie });
+			assert(result.actionsuccess);
+			assert.match(String(context.response.getHeader('Set-Cookie')), /Max-Age=0/);
+			assert.equal((await server.request('upkeep', {}, { cookie })).result.loggedin, false);
+		});
+
+		void test('an expired session triggers cleanup of all and only expired sessions', async t => {
+			const now = time();
+			t.mock.method(Date, 'now', () => now * 1000);
+			const sid = await bcrypt.hash('secret', 4);
+			const addSession = (userid: string, timeout: number) => tables.sessions.insert({
+				userid, sid, time: now - 3600, timeout, ip: '127.0.0.1',
+			});
+			const expired = await addSession('expireduser', now - 1);
+			const older = await addSession('otheruser', now - 60);
+			const boundary = await addSession('otheruser', now);
+			const active = await addSession('otheruser', now + 60);
+			const cookie = 'sid=' + encodeURIComponent(`ExpiredUser,${expired.insertId},secret`);
+			const { context, result } = await server.request('upkeep', {}, { cookie });
+			assert.equal(result.loggedin, false);
+			assert.equal(await tables.sessions.get(expired.insertId), undefined);
+			assert.equal(await tables.sessions.get(older.insertId), undefined);
+			assert(await tables.sessions.get(boundary.insertId));
+			assert(await tables.sessions.get(active.insertId));
+			assert.match(String(context.response.getHeader('Set-Cookie')), /Max-Age=0/);
+		});
+
+		void test('validateAssertion receives null for guests and the authenticated user after login', async t => {
+			useSigningKey(t);
+			const oldHook = Config.validateAssertion;
+			t.after(() => { Config.validateAssertion = oldHook; });
+			const identities: (User | null)[] = [];
+			Config.validateAssertion = (challengeToken, user, assertion) => {
+				identities.push(user);
+				return assertion;
+			};
+			const name = 'HookFixture';
+			const password = 'fixture-password';
+			const challstr = `${Config.challengeKeyId}|abc`;
+			await tables.users.insert({ userid: toID(name), username: name, passwordhash: await bcrypt.hash(password, 4) });
+
+			await requestLogin({ name: 'UnusedName', challstr });
+			await requestLogin({ name, password, challstr });
+			assert.equal(identities[0], null);
+			assert.equal(identities[1]?.id, toID(name));
+		});
+
+		void test('game assertions use the authenticated user’s bot group', async t => {
+			useSigningKey(t);
+			const name = 'BotFixture';
+			const password = 'fixture-password';
+			await tables.users.insert({
+				userid: toID(name), username: name, group: 10, passwordhash: await bcrypt.hash(password, 4),
+			});
+			const { result } = await requestLogin({ name, password, challstr: `${Config.challengeKeyId}|abc` });
+			assert.match(result.assertion, /^abc,botfixture,10,/);
+		});
+
 		void test('login chooses a name without authenticating it', async t => {
 			const login = async (name: string, params = {}) => (await requestLogin({ name, ...params })).result;
 			await tables.users.insert({ userid: 'lookupgoogle', username: 'LookupGoogle', email: 'user@example.com@' });
@@ -182,7 +309,7 @@ void suite('Loginserver actions', () => {
 			assert.equal((await login('LookupGuest', { challstr: 'abc' })).actionerror, 'The challenge is missing its key ID.');
 
 			useSigningKey(t);
-			const challstr = `${Config.challengekeyid}|abc`;
+			const challstr = `${Config.challengeKeyId}|abc`;
 			const guest = await requestLogin({ name: 'LookupGuest', challstr });
 			assert.equal(guest.result.status, 'guest');
 			assert.match(guest.result.assertion, /^abc,lookupguest,1,\d+,sim3\.psim\.us;/);
@@ -215,7 +342,7 @@ void suite('Loginserver actions', () => {
 			await tables.users.update(userid, { banstate: 100 });
 			const verify = t.mock.method(Session.prototype, 'verifyPassword');
 			for (const field of ['password', 'pass', 'idToken']) {
-				const rejected = await requestLogin({ name, [field]: password, challstr: `${Config.challengekeyid}|abc` });
+				const rejected = await requestLogin({ name, [field]: password, challstr: `${Config.challengeKeyId}|abc` });
 				assert.equal(rejected.result.actionerror, 'Your username is no longer available.');
 				assert.equal(rejected.response.headers.get('Set-Cookie'), null);
 			}
@@ -228,6 +355,19 @@ void suite('Loginserver actions', () => {
 			assert(getAccount.mock.callCount() <= 1);
 		});
 
+		void test('a session cannot outlive its account', async () => {
+			const name = 'DeletedFixture';
+			const userid = toID(name);
+			const password = 'fixture-password';
+			await tables.users.insert({ userid, username: name, passwordhash: await bcrypt.hash(password, 4) });
+			const login = await requestLogin({ name, password });
+			const cookie = login.response.headers.get('Set-Cookie')!.split(';')[0];
+			await tables.users.delete(userid);
+			const { context, result } = await server.request('upkeep', {}, { cookie });
+			assert.equal(result.loggedin, false);
+			assert.match(String(context.response.getHeader('Set-Cookie')), /Max-Age=0/);
+		});
+
 		void test('switching accounts requires valid credentials but not a valid assertion', async () => {
 			const passwordhash = await bcrypt.hash('fixture-password', 4);
 			for (const name of ['SwitchAlice', 'SwitchBob']) {
@@ -237,11 +377,16 @@ void suite('Loginserver actions', () => {
 			const cookie = alice.response.headers.get('Set-Cookie')!.split(';')[0];
 			const upkeep = async (sidCookie: string) => (await server.request('upkeep', {}, { cookie: sidCookie })).result;
 
-			for (const field of ['password', 'pass']) {
+			for (const [name, field, error] of [
+				['Guest', 'pass', 'This username is not registered.'],
+				['UnusedName', 'pass', 'This username is not registered.'],
+				['SwitchBob', 'password', 'Wrong password.'],
+				['SwitchBob', 'pass', 'Wrong password.'],
+			]) {
 				const failed = await requestLogin({
-					name: 'SwitchBob', [field]: 'wrong', challstr: `${Config.challengekeyid}|abc`,
+					name, [field]: 'wrong', challstr: `${Config.challengeKeyId}|abc`,
 				}, { origin, cookie });
-				assert.equal(failed.result.actionerror, 'Wrong password.');
+				assert.equal(failed.result.actionerror, error);
 				assert.equal(failed.result.curuser, undefined);
 				assert.equal(failed.response.headers.get('Set-Cookie'), null);
 				const current = await upkeep(cookie);
@@ -298,9 +443,9 @@ void suite('Loginserver actions', () => {
 			assert.match(disabled.headers.get('Location')!, /failed=google/);
 			assert.equal(verify.mock.callCount(), 0);
 
-			const oldClientId = Config.gapi_clientid;
-			t.after(() => { Config.gapi_clientid = oldClientId; });
-			Config.gapi_clientid = 'popup-client-fixture';
+			const oldClientId = Config.googleClientId;
+			t.after(() => { Config.googleClientId = oldClientId; });
+			Config.googleClientId = 'popup-client-fixture';
 			const wrongField = await requestLogin({ name: 'PopupFixture', password: 'google-fixture' });
 			assert.equal(wrongField.result.actionerror, 'Wrong password.');
 			assert.equal(verify.mock.callCount(), 0);
@@ -324,7 +469,7 @@ void suite('Loginserver actions', () => {
 
 			useSigningKey(t);
 			const legacyLogin = await requestLogin({
-				name: 'PopupFixture', pass: 'google-fixture', challstr: `${Config.challengekeyid}|abc`,
+				name: 'PopupFixture', pass: 'google-fixture', challstr: `${Config.challengeKeyId}|abc`,
 			});
 			assert.match(legacyLogin.result.assertion, /^abc,popupfixture,/);
 			assert.equal(legacyLogin.result.actionsuccess, true);

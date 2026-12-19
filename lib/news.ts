@@ -1,6 +1,6 @@
 import type { APIContext } from 'astro';
 import * as fs from 'node:fs/promises';
-import type { User as UserAPI } from '../api/src/user.ts';
+import type { Session } from '../api/src/user.ts';
 import { escapeHTML, time } from '../api/src/utils.ts';
 
 const directory = import.meta.dirname + '/../config';
@@ -218,7 +218,7 @@ export const News = {
 		}
 	},
 
-	async handleWrite({ params, request, url, cookies }: APIContext, User: typeof UserAPI) {
+	async handleWrite({ params, request, url }: APIContext, session: Session) {
 		const origin = request.headers.get('origin');
 		// Apache may receive HTTP from the site's HTTPS reverse proxy.
 		if (origin !== url.origin && origin !== 'https://' + url.host) return new Response(null, { status: 403 });
@@ -226,7 +226,7 @@ export const News = {
 			return new Response(null, { status: 415 });
 		}
 
-		const user = await User.fromSid(cookies.get('sid')?.value);
+		const user = await session.getUser();
 		if (!user?.isLeader()) return new Response(null, { status: 403 });
 
 		const edit = await request.json().catch(() => null);

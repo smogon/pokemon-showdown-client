@@ -4,6 +4,7 @@
  * @typedef {import('../api/src/database.ts').SQLiteDatabaseConfig} SQLiteDatabaseConfig
  * @typedef {import('../api/src/server.ts').QueryHandler} QueryHandler
  * @typedef {import('../api/src/user.ts').Session} Session
+ * @typedef {import('../api/src/api-session.ts').APISession} APISession
  * @typedef {import('../api/src/user.ts').User} User
  * @typedef {(
  *   | (PoolOptions & { driver: 'mysql' })
@@ -17,7 +18,7 @@ export const config = {
 	 * For logins and ladders
 	 * @type {DatabaseConfig}
 	 */
-	logindb: {
+	loginDB: {
 		driver: "mysql",
 		charset: "utf8",
 		database: "ps",
@@ -32,7 +33,7 @@ export const config = {
 	 * For replays
 	 * @type {DatabaseConfig | null | undefined}
 	 */
-	replaysdb: {
+	replaysDB: {
 		driver: "postgres",
 		database: "ps",
 		password: "",
@@ -45,20 +46,20 @@ export const config = {
 	 * For ladders
 	 * @type {DatabaseConfig | null | undefined}
 	 */
-	ladderdb: null,
+	ladderDB: null,
 
 	/**
 	 * For friends
 	 * @type {DatabaseConfig | null | undefined}
 	 */
-	friendsdb: null,
+	friendsDB: null,
 
 	// ====================================================================
 
 	/**
-	 * For 2FA verification.
+	 * Google client ID for sign-in verification.
 	 */
-	gapi_clientid: '',
+	googleClientId: '',
 
 	/**
 	 * Terms banned in names
@@ -79,14 +80,14 @@ export const config = {
 	 * The main server IP to allow privileged requests from.
 	 * @type {string | null}
 	 */
-	mainserverip: null,
-	mainserver: 'showdown',
+	mainServerIP: null,
+	mainServer: 'showdown',
 
 	/**
 	 * Password to enable error stacks in responses.
 	 * @type {string | null}
 	 */
-	devmode: null,
+	devMode: null,
 
 	/**
 	 * Custom SID maker.
@@ -95,24 +96,24 @@ export const config = {
 	makeSid: null,
 
 	/**
-	 * ips to automatically lock
+	 * IPs to automatically lock
 	 * @type {string[]}
 	 */
-	autolockip: [],
+	autoLockIPs: [],
 
 	/**
 	 * compromised private key indexes
 	 * @type {number[]}
 	 */
-	compromisedkeys: [],
+	compromisedKeys: [],
 
 	/**
 	 * proxies to trust x-forwarded-for, x-forwarded-proto, and x-forwarded-host from
 	 * @type {string[]}
 	 */
-	trustedproxies: [],
+	trustedProxies: [],
 
-	loadprivaterelayips: true,
+	loadPrivateRelayIPs: true,
 
 	/**
 	 * [Places to allow cors requests from, prefix to use][]
@@ -136,10 +137,10 @@ export const config = {
 	/**
 	 * Private key to use for validating assertions.
 	 */
-	privatekey: '',
+	privateKey: '',
 
-	// current active challengekeyid (backwards compatibility)
-	challengekeyid: 4,
+	// Active signing key ID for the challengekeyid request field
+	challengeKeyId: 4,
 
 	/**
 	 * For emailing crashes.
@@ -155,7 +156,7 @@ export const config = {
 	 * 	subject: string,
 	 * } | null}
 	 */
-	crashguardemail: null,
+	crashGuardEmail: null,
 
 	/**
 	 * SSL settings.
@@ -168,7 +169,7 @@ export const config = {
 	 *  Leaving it as `undefined` will result in binding to `0.0.0.0`.
 	 * @type {string | undefined}
 	 */
-	bindaddress: undefined,
+	bindAddress: undefined,
 
 	/**
 	 * Port to listen on.
@@ -197,31 +198,31 @@ export const config = {
 	 * Get IPs of a given userid.
 	 * @type {((userid: string) => Promise<Record<string, { min: number, max: number, count: number }>>) | null}
 	 */
-	getuserips: null,
+	getUserIPs: null,
 
 	/**
 	 * @type {string | null}
 	 */
-	smogonpublickey: null,
+	smogonPublicKey: null,
 
 	/**
 	 * Log IP, duration, and action of all requests.
 	 * Set equal to a path to log to that path.
 	 * @type {string | null}
 	 */
-	logrequests: null,
+	logRequests: null,
 
 	/**
-	 * @type {((this: Session, user: User, banstate: number, server: string) => string | void) | null}
+	 * @type {((this: APISession, user: User, banstate: number, server: string) => string | void) | null}
 	 */
 	getUserType: null,
 
 	/**
 	 * @type {((
-	 * 	this: Session, challengetoken: string | undefined, user: User, assertion: string, serverhostname: string
+	 * 	this: APISession, challengeToken: string | undefined, user: User | null, assertion: string, serverHost: string
 	 * ) => string | Promise<string>) | null}
 	 */
-	validateassertion: null,
+	validateAssertion: null,
 
 	/**
 	 * @type {((this: Session, userid: string, hash: string) => boolean | Promise<boolean>) | null}
