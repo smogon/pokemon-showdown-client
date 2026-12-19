@@ -36,6 +36,12 @@ $ntbb_groups = array(
 		'symbol' => '&',
 	),
 );
+
+$ntbb_groups[10] = 	array(
+	'name' => 'Bot',
+	'symbol' => '*',
+);
+
 $STANDINGS = $psconfig['standings'];
 
 include '../lib/ntbb-session.lib.php';
@@ -211,7 +217,7 @@ if (!$user) {
 		$csrfOk = (!!$users->csrfCheck() && $authLevel >= 4);
 		if ($csrfOk && isset($_POST['group'])) {
 			$group = intval($_POST['group']);
-			if ($group != 3 && $group != 4 && $group != 5 && $group != 6 && $group != 1) {
+			if ($group != 3 && $group != 4 && $group != 5 && $group != 6 && $group != 1 && $group != 10) {
 				die(" Cannot change to group $group - access denied.</div></div>");
 			}
 			$psdb->query("UPDATE ntbb_users SET `group` = ".intval($group)." WHERE userid = '".$psdb->escape($user['userid'])."' LIMIT 1");
