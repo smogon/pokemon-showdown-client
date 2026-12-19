@@ -379,14 +379,17 @@ export class ChatRoom extends PSRoom {
 	override clientCommands = this.parseClientCommands({
 		'chall,challenge'(target) {
 			if (target) {
-				let [targetUser, format] = target.split(',');
-				if (this.pmTarget && (format === undefined || targetUser.includes('@@@'))) {
+				let [targetUser, format] = PSUtils.splitFirst(target, ',');
+				if (this.pmTarget && (!target.includes(',') || targetUser.includes('@@@'))) {
 					format = target;
 					targetUser = this.pmTarget;
 				}
 				format = BattleLog.formatId(format || '');
 				PS.mainmenu.makeQuery('userdetails', targetUser).then(data => {
-					if (data.rooms === false) return this.errorReply(TL`This player does not exist or is not online.`);
+					if (data.rooms === false) {
+						if (!PS.rooms[this.id]) return PS.alert(TL`This player does not exist or is not online.`);
+						return this.errorReply(TL`This player does not exist or is not online.`);
+					}
 					PS.join(`challenge-${toID(targetUser)}` as RoomID, { args: { format } });
 				});
 				return;
