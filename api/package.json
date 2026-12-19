@@ -1,4 +1,7 @@
 {
   "type": "module",
-  "private": true
+  "private": true,
+  "scripts": {
+    "api:compile": "tsc --ignoreConfig --outDir ./.dist --rootDir . --moduleResolution bundler --target esnext --allowImportingTsExtensions --rewriteRelativeImportExtensions --noImplicitAny false ./**/*.ts && sed -i 's|\\.\\./\\.\\./|../../../|g' ./.dist/src/config-loader.js"
+  }
 }
