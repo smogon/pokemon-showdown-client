@@ -83,6 +83,63 @@ describe('Battle', () => {
 		assert.equal(battle.atQueueEnd, true);
 	});
 
+	it('refreshes the active Pokémon tooltip during playback and when it catches up', () => {
+		const battle = new Battle({debug: true, log: ['|start', '|turn|1']});
+		const refreshes = [];
+		battle.scene.tooltips = {
+			refreshActivePokemonTooltip() {
+				refreshes.push(battle.atQueueEnd);
+			},
+		};
+		battle.scene.interruptionCount = 0;
+		let finishAnimation;
+		battle.scene.finishAnimations = () => {
+			battle.scene.finishAnimations = () => undefined;
+			return {done(callback) { finishAnimation = callback; }};
+		};
+
+		battle.addBatch(['|turn|2']);
+		assert.deepEqual(refreshes, [false]);
+		finishAnimation();
+		assert.deepEqual(refreshes, [false, true]);
+	});
+
+	it('uses the private team state that matches the battle messages being played', () => {
+		const battle = new Battle({debug: true, log: [
+			'|gen|9', '|start', '|switch|p1a: Pikachu|Pikachu|211/211',
+			'|switch|p2a: Gliscor|Gliscor|100/100', '|turn|1',
+		]});
+		const pikachu = battle.p1.active[0];
+		const gliscor = battle.p2.active[0];
+		const pikachuData = {...battle.parseDetails('Pikachu', 'p1: Pikachu', 'Pikachu'), item: 'lightball'};
+		const eeveeData = {...battle.parseDetails('Eevee', 'p1: Eevee', 'Eevee'), item: 'eviolite'};
+		battle.setMyPokemon([pikachuData, eeveeData]);
+
+		battle.scene.interruptionCount = 0;
+		let finishAnimation;
+		battle.scene.finishAnimations = () => ({done(callback) { finishAnimation = callback; }});
+		battle.addBatch([
+			'|move|p2a: Gliscor|Knock Off|p1a: Pikachu',
+			'|-damage|p1a: Pikachu|170/211',
+			'|-enditem|p1a: Pikachu|Light Ball|[from] move: Knock Off|[of] p2a: Gliscor',
+			'|switch|p1a: Eevee|Eevee|251/251',
+			'|turn|2',
+		]);
+		battle.setMyPokemon([{...eeveeData, item: 'leftovers'}, {...pikachuData, item: ''}]);
+		assert.equal(battle.getDisplayedPokemon(pikachu).item, 'lightball');
+		assert.equal(battle.getDisplayedPokemon(gliscor), null);
+
+		while (!pikachu.prevItem && !battle.atQueueEnd) finishAnimation();
+		assert.equal(battle.getDisplayedPokemon(pikachu).item, '');
+		assert.equal(battle.getDisplayedPokemon(pikachu).hp, 170);
+
+		while (battle.p1.active[0] === pikachu && !battle.atQueueEnd) finishAnimation();
+		const eevee = battle.p1.active[0];
+		assert.equal(battle.getDisplayedPokemon(eevee).item, 'eviolite');
+		while (!battle.atQueueEnd) finishAnimation();
+		assert.equal(battle.getDisplayedPokemon(eevee).item, 'leftovers');
+	});
+
 	it('keeps a finished battle ended when resetting with pending chat', () => {
 		const battle = new Battle({debug: true, log: ['|start', '|turn|1', '|win|Alice']});
 		battle.pause();
