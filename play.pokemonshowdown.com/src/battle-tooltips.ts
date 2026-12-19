@@ -384,14 +384,15 @@ export class BattleTooltips {
 				side = this.battle.sides[side.n + 2];
 			}
 			let pokemon = side.active[activeIndex];
+			if (!pokemon) return false;
 			let serverPokemon = null;
-			if (side === this.battle.mySide && this.battle.myPokemon) {
+			if (!this.battle.atQueueEnd) {
+				serverPokemon = this.battle.getDisplayedPokemon(pokemon);
+			} else if (side === this.battle.mySide && this.battle.myPokemon) {
 				serverPokemon = this.battle.myPokemon[pokemonIndex];
-			}
-			if (side === this.battle.mySide.ally && this.battle.myAllyPokemon) {
+			} else if (side === this.battle.mySide.ally && this.battle.myAllyPokemon) {
 				serverPokemon = this.battle.myAllyPokemon[pokemonIndex];
 			}
-			if (!pokemon) return false;
 			buf = this.showPokemonTooltip(pokemon, serverPokemon, true);
 			break;
 		}
@@ -928,8 +929,6 @@ export class BattleTooltips {
 	showPokemonTooltip(
 		clientPokemon: Pokemon | null, serverPokemon?: ServerPokemon | null, isActive?: boolean, illusionIndex?: number
 	) {
-		// we're not at queue end, and serverPokemon is for a future state
-		if (clientPokemon && !this.battle.atQueueEnd) serverPokemon = null;
 		const pokemon = clientPokemon || serverPokemon!;
 		let text = '';
 		let genderBuf = '';
