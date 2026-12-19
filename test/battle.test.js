@@ -83,6 +83,27 @@ describe('Battle', () => {
 		assert.equal(battle.atQueueEnd, true);
 	});
 
+	it('refreshes the active Pokémon tooltip after animations finish', () => {
+		const battle = new Battle({debug: true, log: ['|start', '|turn|1']});
+		const refreshes = [];
+		battle.scene.tooltips = {
+			refreshActivePokemonTooltip() {
+				refreshes.push(battle.atQueueEnd);
+			},
+		};
+		battle.scene.interruptionCount = 0;
+		let finishAnimation;
+		battle.scene.finishAnimations = () => {
+			battle.scene.finishAnimations = () => undefined;
+			return {done(callback) { finishAnimation = callback; }};
+		};
+
+		battle.addBatch(['|turn|2']);
+		assert.deepEqual(refreshes, []);
+		finishAnimation();
+		assert.deepEqual(refreshes, [true]);
+	});
+
 	it('keeps a finished battle ended when resetting with pending chat', () => {
 		const battle = new Battle({debug: true, log: ['|start', '|turn|1', '|win|Alice']});
 		battle.pause();

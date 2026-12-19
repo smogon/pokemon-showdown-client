@@ -161,6 +161,7 @@ export class BattleTooltips {
 	static longTapTimeout: Timeout | null = null;
 	static elem: HTMLDivElement | null = null;
 	static parentElem: HTMLElement | null = null;
+	private static current: BattleTooltips | null = null;
 	static isLocked = false;
 	static isPressed = false;
 	static outsideClickListenerAdded = false;
@@ -174,6 +175,7 @@ export class BattleTooltips {
 		BattleTooltips.elem.parentNode!.removeChild(BattleTooltips.elem);
 		BattleTooltips.elem = null;
 		BattleTooltips.parentElem = null;
+		BattleTooltips.current = null;
 		BattleTooltips.isLocked = false;
 		$('#tooltipwrapper').removeClass('tooltip-locked tooltip-locking-click tooltip-locking-tap');
 	}
@@ -309,6 +311,17 @@ export class BattleTooltips {
 			BattleTooltips.isPressed = false;
 		}
 		BattleTooltips.hideTooltip();
+	}
+
+	refreshActivePokemonTooltip() {
+		const elem = BattleTooltips.parentElem;
+		if (BattleTooltips.current !== this || !elem?.dataset.tooltip?.startsWith('activepokemon|')) return;
+		const wasLocked = BattleTooltips.isLocked;
+		if (!document.documentElement.contains(elem) || !this.showTooltip(elem)) {
+			BattleTooltips.hideTooltip();
+		} else if (wasLocked) {
+			this.lockTooltip();
+		}
 	}
 
 	showTooltip(elem: HTMLElement) {
@@ -500,6 +513,7 @@ export class BattleTooltips {
 		}
 
 		BattleTooltips.parentElem = hoveredElem || null;
+		BattleTooltips.current = this;
 		return true;
 	}
 

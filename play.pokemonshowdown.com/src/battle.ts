@@ -1074,7 +1074,7 @@ export interface ServerPokemon extends PokemonDetails, PokemonHealth {
 }
 
 export class Battle {
-	scene: BattleSceneStub;
+	scene: BattleScene | BattleSceneStub;
 
 	viewpointSwitched = false;
 
@@ -4039,6 +4039,7 @@ export class Battle {
 					this.scene.updateBgm();
 				}
 				this.subscription?.('atqueueend');
+				if (this.atQueueEnd && 'tooltips' in this.scene) this.scene.tooltips.refreshActivePokemonTooltip();
 				return;
 			}
 
