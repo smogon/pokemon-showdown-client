@@ -2,7 +2,7 @@
  * Tests for replays.
  */
 import { strict as assert } from 'node:assert';
-import { suite, test } from 'node:test';
+import { suite, test } from './test-utils.ts';
 
 import { Replays } from '../replays.ts';
 import { replayPlayers, replays } from '../tables.ts';

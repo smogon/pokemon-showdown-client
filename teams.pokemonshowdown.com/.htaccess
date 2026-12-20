@@ -44,7 +44,6 @@ DirectoryCheckHandler On
 RequestHeader set X-AstralHP-Document-Root "expr=%{DOCUMENT_ROOT}" env=ASTRALHP_PROXY
 
 # Headers for the proxy
-RequestHeader unset X-Forwarded-For env=ASTRALHP_PROXY
 RequestHeader unset X-Forwarded-Host env=ASTRALHP_PROXY
 RequestHeader set X-Forwarded-Proto "expr=%{REQUEST_SCHEME}" env=ASTRALHP_PROXY
 

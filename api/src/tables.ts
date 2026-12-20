@@ -25,6 +25,7 @@ function createDatabase<DB extends RealDatabase>(
 ): DB {
 	const driver = config.driver;
 	if (driver === 'mock') return new MockDatabase(config, name) as unknown as DB;
+	if (process.env.NODE_TEST_CONTEXT) throw new Error('API tests require mock databases.');
 	if (!config) throw new Error(`Database config "${name}" is required for ${driver}.`);
 	if (driver === 'sqlite') return new SQLiteDatabase(stripDriver(config)) as unknown as DB;
 	if (driver === 'mysql') return new MySQLDatabase(stripDriver(config)) as DB;
@@ -33,18 +34,21 @@ function createDatabase<DB extends RealDatabase>(
 }
 
 // direct access
-export const loginDB = createDatabase<MySQLDatabase>(Config.logindb, 'mysql');
-export const friendsDB = Config.friendsdb ?
-	createDatabase<PGDatabase>(Config.friendsdb, 'postgres') : loginDB;
-export const replaysDB = Config.replaysdb ?
-	createDatabase<PGDatabase>(Config.replaysdb, 'replaysdb') : friendsDB;
-export const ladderDB = Config.ladderdb ?
-	createDatabase<MySQLDatabase>(Config.ladderdb, 'ladderdb') : loginDB;
+export const loginDB = createDatabase<MySQLDatabase>(Config.loginDB, 'mysql');
+export const friendsDB = Config.friendsDB ?
+	createDatabase<PGDatabase>(Config.friendsDB, 'postgres') : loginDB;
+export const replaysDB = Config.replaysDB ?
+	createDatabase<PGDatabase>(Config.replaysDB, 'replaysDB') : friendsDB;
+export const ladderDB = Config.ladderDB ?
+	createDatabase<MySQLDatabase>(Config.ladderDB, 'ladderDB') : loginDB;
 
 export const users = loginDB.getTable<{
 	userid: string,
 	usernum: number,
 	username: string,
+	/** @deprecated Legacy password hash. Use passwordhash. */
+	password: string | null,
+	/** @deprecated Legacy password nonce. Use passwordhash. */
 	nonce: string | null,
 	passwordhash: string | null,
 	email: string | null,
@@ -125,7 +129,10 @@ export const replayPlayers = replaysDB.getTable<{
 }>('replayplayers');
 
 export const sessions = loginDB.getTable<{
+	// TODO: rename to sessionnum
 	session: number,
+	// TODO: better password reset system
+	/** Note: password reset tokens are also stored here */
 	sid: string,
 	userid: string,
 	time: number,

@@ -1,0 +1,60 @@
+---
+import { Session } from '../../api/src/user.ts';
+import routes from '../../config/routes.json';
+import BaseLayout from '../../includes/BaseLayout.astro';
+
+export const prerender = false;
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('Referrer-Policy', 'strict-origin');
+Astro.response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+Astro.response.headers.set('X-Robots-Tag', 'noindex');
+
+const token = Astro.params.token || Astro.url.searchParams.get('token') || '';
+const account = await Session.getPasswordResetAccount(token);
+let error = '';
+let changed = false;
+if (account && Astro.request.method === 'POST') {
+	const form = await Astro.request.formData().catch(() => null);
+	const password = form?.get('newpassword');
+	if (form?.get('act') !== 'changepass' || form.get('userid') !== account.userid) {
+		error = 'Invalid password reset request.';
+	} else if (typeof password !== 'string' || password.length < 5) {
+		error = 'Your new password must be at least 5 characters long.';
+	} else if (password !== form.get('cnewpassword')) {
+		error = 'Your new passwords do not match.';
+	} else {
+		changed = await Session.fromAstro(Astro).resetPassword(token, account.userid, password);
+		if (!changed) error = 'Error changing password.';
+	}
+}
+---
+<BaseLayout title={account ? `Reset Password for ${account.username}` : 'Reset Password'}>
+	<section class="section">
+		<h1>Reset Password</h1>
+		{!account ? (
+			<p>Your password reset link is invalid, probably because it has expired. Ask for a new one.</p>
+		) : changed ? (
+			<Fragment>
+				<p>The password for {account.username} was <strong>successfully changed</strong>!</p>
+				<p><a class="button greenbutton" href={`https://${routes.client}/`}>Play online</a></p>
+			</Fragment>
+		) : (
+			<form method="post" id="passwordform">
+				{error && <p class="error" role="alert"><strong>Error:</strong> {error}</p>}
+				<input type="hidden" name="act" value="changepass" />
+				<input type="hidden" name="userid" value={account.userid} />
+				<p>Username: <strong>{account.username}</strong></p>
+				<p>
+					<label for="newpassword">New password:</label><br />
+					<input id="newpassword" name="newpassword" type="password" autocomplete="new-password" autofocus required />
+				</p>
+				<p>
+					<label for="cnewpassword">Confirm new password:</label><br />
+					<input id="cnewpassword" name="cnewpassword" type="password" autocomplete="new-password" required />
+				</p>
+				<button type="submit" class="button"><strong>Change password</strong></button>
+			</form>
+		)}
+	</section>
+</BaseLayout>

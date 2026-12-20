@@ -1,6 +1,7 @@
 export const config: import("astralhp").Config = {
 	webroot: ["pokemonshowdown.com", "teams.pokemonshowdown.com"],
 	adapter: "apache-proxy",
+	trustedProxies: ["cloudflare"],
 	workers: 2,
 	markdownAddTargetBlank: true,
 	markdownLayout: "includes/Layout.astro",

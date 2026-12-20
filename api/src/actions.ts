@@ -6,7 +6,6 @@
  */
 import { promises as fs, readFileSync, watchFile } from 'node:fs';
 import * as pathModule from 'node:path';
-import * as crypto from 'node:crypto';
 import * as module from 'node:module';
 import { Config } from './config-loader.ts';
 import { Ladder, type LadderEntry } from './ladder.ts';
@@ -15,9 +14,9 @@ import { Replays } from './replays.ts';
 import {
 	type ActionContext, type ActionRequest, type QueryHandler, Server, DISPATCH_PREFIX,
 } from './server.ts';
-import { ActionError, Session, User } from './user.ts';
+import { ActionError, User } from './user.ts';
 import {
-	toID, updateserver, bash, time, signAsync, TimeSorter,
+	toID, updateserver, bash, time, signAsync, verify, TimeSorter,
 } from './utils.ts';
 import * as tables from './tables.ts';
 import { SQL } from './database.ts';
@@ -49,21 +48,6 @@ function loadData(path: string) {
 	}
 }
 
-const verify = (
-	{ data, signature, algo, key }: {
-		data: string, signature: string, algo: string, key: string,
-	}
-) => {
-	const verifier = crypto.createVerify(algo);
-	verifier.update(data);
-	let success = false;
-	try {
-		success = verifier.verify(key, signature, 'hex');
-	} catch {}
-
-	return success;
-};
-
 export let coil: Record<string, number> = loadData(COIL_PATH);
 let updating = false;
 
@@ -86,9 +70,15 @@ const redundantFetch = async (targetUrl: string, data: RequestInit, attempts = 0
 	return out;
 };
 
+function signForSmogon(data: string) {
+	const key = Config.privateKeys[Config.smogonKeyId];
+	if (!key) throw new ActionError("Smogon signing key unavailable.", 500);
+	return signAsync(data, key);
+}
+
 export const smogonFetch = async (targetUrl: string, method: string, data: { [k: string]: any }) => {
 	const bodyText = JSON.stringify(data);
-	const hash = await signAsync("RSA-SHA1", bodyText, Config.privatekey);
+	const hash = await signForSmogon(bodyText);
 	return redundantFetch(`https://www.smogon.com/${targetUrl}`, {
 		method,
 		body: new URLSearchParams({ data: bodyText, hash }),
@@ -175,7 +165,6 @@ const legacyLogin: QueryHandler = async function (params) {
 	const challenge = await this.session.getChallenge(params, { requireChallenge: true });
 	const user = await this.session.login(name, { pass: params.pass });
 	const assertion = await this.session.getLegacyAssertion({ userid, user, challenge });
-	await this.session.setSid();
 	return {
 		actionsuccess: true,
 		assertion,
@@ -233,7 +222,7 @@ export const actions: { [k: string]: QueryHandler } = {
 			return { actionsuccess: false };
 		}
 		const user = await this.getUser();
-		if (params.userid !== user.id || user.id === 'guest') {
+		if (params.userid !== user?.id) {
 			return { actionsuccess: false };
 		}
 		await this.session.logout(true);
@@ -262,13 +251,10 @@ export const actions: { [k: string]: QueryHandler } = {
 		if (idToken === '') throw new ActionError('Missing ID token.');
 		const challenge = await this.session.getChallenge(params);
 		const passwordOrToken = password ? { password } : idToken ? { idToken } : undefined;
-		if (passwordOrToken) {
-			await this.session.login(name, passwordOrToken);
-			await this.session.setSid();
-		}
+		if (passwordOrToken) await this.session.login(name, passwordOrToken);
 
 		const user = await this.getUser();
-		const loggedin = user.loggedIn === userid;
+		const loggedin = user?.id === userid;
 		const curuser = { loggedin, username: loggedin ? user.name : name, userid };
 		const result = await this.session.getAssertion({ userid, user, challenge });
 		if ('actionerror' in result) return loggedin ? { ...result, curuser } : result;
@@ -301,8 +287,6 @@ export const actions: { [k: string]: QueryHandler } = {
 				throw new ActionError('This account doesn\'t use Google to log in.');
 			}
 			await this.session.login(name, { idToken });
-			if (!this.session.session) throw new ActionError('Could not log in.');
-			await this.session.setSid();
 			next.set('submitted', '');
 		} catch (error: any) {
 			if (error?.name !== 'ActionError') throw error;
@@ -326,7 +310,7 @@ export const actions: { [k: string]: QueryHandler } = {
 			serverid: server.id, date, usercount,
 		});
 
-		if (server.id === Config.mainserver) {
+		if (server.id === Config.mainServer) {
 			await tables.userstatshistory.insert({ date, usercount });
 		}
 		return { actionsuccess: true };
@@ -335,21 +319,15 @@ export const actions: { [k: string]: QueryHandler } = {
 	async upkeep(params) {
 		const prefix = this.verifyCrossDomainRequest();
 		const challenge = await this.session.getChallenge(params, { prefix });
-		const res = { assertion: '', username: '', loggedin: false };
-		const curuser = await this.getUser();
-		if (curuser.loggedIn && !params.sid && this.session.cookies.get('sid')?.split(',')[0] !== curuser.name) {
+		const user = await this.getUser();
+		if (user && !params.sid && this.session.cookies.get('sid')?.split(',')[0] !== user.name) {
 			await this.session.updateCookie();
 		}
-		let userid = '';
-		if (curuser.id !== 'guest') {
-			res.username = curuser.name;
-			userid = curuser.id;
-		}
-		if (userid !== '') {
-			res.assertion = await this.session.getLegacyAssertion({ userid, user: curuser, challenge });
-		}
-		res.loggedin = !!curuser.loggedIn;
-		return res;
+		const name = user?.name || this.session.cookies.get('showdown_username') || '';
+		const userid = toID(name);
+		const username = userid.startsWith('guest') ? '' : name;
+		const assertion = username && userid ? await this.session.getLegacyAssertion({ userid, user, challenge }) : '';
+		return { assertion, username, loggedin: !!user };
 	},
 
 	json() {
@@ -384,14 +362,14 @@ export const actions: { [k: string]: QueryHandler } = {
 			throw new ActionError("Format ID must match the one in the replay ID", 400);
 		}
 
-		if (server.id !== Config.mainserver) {
+		if (server.id !== Config.mainServer) {
 			params.id = server.id + '-' + params.id;
 		}
 
 		const id = ('' + params.id).toLowerCase().replace(/[^a-z0-9-]+/g, '');
 		let isPrivate: 0 | 1 | 2 = params.hidden ? 1 : 0;
 		if (params.hidden === '2') isPrivate = 2;
-		const players = params.players.split(',').map(p => Session.wordfilter(p));
+		const players = params.players.split(',').map(p => User.wordfilter(p));
 		const out = await Replays.add({
 			id,
 			log: params.log,
@@ -444,7 +422,7 @@ export const actions: { [k: string]: QueryHandler } = {
 		}
 
 		const user = await this.getUser();
-		if (!user.loggedIn) {
+		if (!user) {
 			throw new ActionError('Your session has expired. Please log in again.');
 		}
 		if (params.password !== params.cpassword) {
@@ -468,16 +446,7 @@ export const actions: { [k: string]: QueryHandler } = {
 		}
 		const { username } = params;
 		User.validateName(username);
-		const user = await this.getUser();
-		if (!user.loggedIn) {
-			throw new ActionError('Your session has expired. Please log in again.');
-		}
-		if (toID(username) !== user.id) {
-			throw new ActionError('You\'re not logged in as that user.');
-		}
-		const actionsuccess = await tables.users.update(user.id, { username });
-		user.setName(username);
-		await this.session.setSid();
+		const actionsuccess = await this.session.changeUsername(username);
 		return { actionsuccess };
 	},
 
@@ -486,14 +455,14 @@ export const actions: { [k: string]: QueryHandler } = {
 		const error = params.userid && User.nameError(params.userid);
 		if (error) return ';;' + error;
 		const user = await this.getUser();
-		params.userid = toID(params.userid) || user.id;
+		params.userid = toID(params.userid) || user?.id || '';
 		const challenge = await this.session.getChallenge(params, { prefix });
 		return this.session.getLegacyAssertion({ userid: params.userid, user, challenge });
 	},
 
 	async ladderupdate(params) {
 		const server = await this.getServer(true);
-		if (server?.id !== Config.mainserver) {
+		if (server?.id !== Config.mainServer) {
 			// legacy error
 			return { errorip: this.getIp() };
 		}
@@ -548,7 +517,7 @@ export const actions: { [k: string]: QueryHandler } = {
 
 	async mmr(params) {
 		const server = await this.getServer(true);
-		if (server?.id !== Config.mainserver) {
+		if (server?.id !== Config.mainServer) {
 			// legacy error
 			return { errorip: "This ladder is not for your server. You should turn off Config.remoteladder." };
 		}
@@ -570,10 +539,10 @@ export const actions: { [k: string]: QueryHandler } = {
 	async rebuildclient(params) {
 		await this.requireMainServer();
 
-		if (!Config.mainserverip) {
+		if (!Config.mainServerIP) {
 			throw new ActionError(`This feature is disabled.`);
 		}
-		if (this.getIp() !== Config.mainserverip) {
+		if (this.getIp() !== Config.mainServerIP) {
 			throw new ActionError(`Access denied for ${this.getIp()}.`);
 		}
 		if (updating) {
@@ -785,7 +754,7 @@ export const actions: { [k: string]: QueryHandler } = {
 			throw new ActionError("OAuth authorization requires a same-origin request.");
 		}
 		const user = await this.getUser();
-		if (!user.loggedIn) {
+		if (!user) {
 			throw new ActionError("You're not logged in.");
 		}
 		if (params.userid && params.userid !== user.id) {
@@ -818,9 +787,8 @@ export const actions: { [k: string]: QueryHandler } = {
 		const owner = await OAuth.getTokenOwner(client, token);
 		if (!owner) return { success: false };
 		const challenge = await this.session.getChallenge(params, { requireChallenge: 'packed' });
-		const user = await this.getUser();
 		const account = await tables.users.get(toID(owner), ['group']);
-		user.setLoggedIn(owner, account?.group || 0);
+		const user = new User(owner, account?.group);
 		return this.session.getLegacyAssertion({ userid: user.id, user, challenge });
 	},
 
@@ -833,7 +801,7 @@ export const actions: { [k: string]: QueryHandler } = {
 
 	async 'oauth/api/authorized'() {
 		const user = await this.getUser();
-		if (!user.loggedIn) {
+		if (!user) {
 			throw new ActionError("You're not logged in.");
 		}
 		return {
@@ -844,7 +812,7 @@ export const actions: { [k: string]: QueryHandler } = {
 
 	async 'oauth/api/revoke'(params) {
 		const user = await this.getUser();
-		if (!user.loggedIn) {
+		if (!user) {
 			throw new ActionError("You're not logged in.");
 		}
 		return OAuth.revoke(user.id, params.uri);
@@ -853,7 +821,7 @@ export const actions: { [k: string]: QueryHandler } = {
 	async getteams(params) {
 		this.verifyCrossDomainRequest();
 		const user = await this.getUser();
-		if (!user.loggedIn || user.id === 'guest') {
+		if (!user) {
 			return { loggedIn: false, teams: [] }; // don't wanna nag people with popups if they aren't logged in
 		}
 		let teams;
@@ -891,11 +859,11 @@ export const actions: { [k: string]: QueryHandler } = {
 			const data = await tables.teams.selectOne(
 				full ? SQL`team, private, ownerid, format, title, views` : SQL`ownerid, team, private`
 			)`WHERE teamid = ${teamid}`;
-			const owns = !!user.loggedIn && data?.ownerid === user.id;
+			const owns = !!user && data?.ownerid === user.id;
 			if (!data || (owns ? false : (data.private && (password !== toID(data.private))))) {
 				return { team: null };
 			}
-			if ('views' in data && user.id !== data.ownerid) {
+			if ('views' in data && !owns) {
 				// we only increment views if it's a full load - since the teams client
 				// only uses getteam with full (which counts). otherwise it's just the
 				// builder loading it, which doesn't count
@@ -915,7 +883,7 @@ export const actions: { [k: string]: QueryHandler } = {
 	async editteam(params) {
 		requireTeamMutationRequest(this, params);
 		const user = await this.getUser();
-		if (!user.loggedIn || user.id === 'guest') {
+		if (!user) {
 			throw new ActionError("Must be logged in to edit teams.");
 		}
 		const teamid = Number(params.teamid);
@@ -959,7 +927,7 @@ export const actions: { [k: string]: QueryHandler } = {
 	async deleteteam(params) {
 		requireTeamMutationRequest(this, params);
 		const user = await this.getUser();
-		if (!user.loggedIn || user.id === 'guest') {
+		if (!user) {
 			throw new ActionError("Must be logged in to edit teams.");
 		}
 		const teamid = Number(params.teamid);
@@ -980,7 +948,7 @@ export const actions: { [k: string]: QueryHandler } = {
 		requireTeamMutationRequest(this, params);
 		let { teamid, password } = params;
 		const user = await this.getUser();
-		if (!user.loggedIn) {
+		if (!user) {
 			throw new ActionError("Must be logged in to copy teams.");
 		}
 		teamid = toID(teamid);
@@ -1010,7 +978,7 @@ export const actions: { [k: string]: QueryHandler } = {
 	async searchteams(params) {
 		let count = Number(params.count) || 20;
 		const user = await this.getUser();
-		if (!user.loggedIn || user.id === 'guest') {
+		if (!user) {
 			count = 20; // limit results just to be safe
 		}
 		const args = SQL``;
@@ -1053,7 +1021,7 @@ export const actions: { [k: string]: QueryHandler } = {
 	async 'replays/check-login'() {
 		this.setHeader('Cache-Control', 'private, no-store');
 		const user = await this.getUser();
-		if (!user.loggedIn) return DISPATCH_PREFIX + ',';
+		if (!user) return DISPATCH_PREFIX + ',';
 		return (
 			DISPATCH_PREFIX + `${user.name},` +
 			`${user.isSysop() ? 'sysop' : user.isLeader() ? 'leader' : ''}`
@@ -1144,7 +1112,7 @@ export const actions: { [k: string]: QueryHandler } = {
 		this.verifyCrossDomainRequest();
 
 		const user = await this.getUser();
-		if (!user.loggedIn) throw new ActionError(`Access denied: You must be logged in.`);
+		if (!user) throw new ActionError(`Access denied: You must be logged in.`);
 		if (params.sort && params.sort !== 'rating' && params.sort !== 'date') {
 			throw new ActionError('Sort must be "rating" or "date"');
 		}
@@ -1178,7 +1146,7 @@ export const actions: { [k: string]: QueryHandler } = {
 	},
 	async 'replays/edit'(params) {
 		const user = await this.getUser();
-		if (!user.isLeader()) throw new ActionError(`Access denied.`);
+		if (!user?.isLeader()) throw new ActionError(`Access denied.`);
 		const id = (params.id || '').toLowerCase();
 		if (id && !/^[a-z0-9-]+$/.test(id)) throw new ActionError(`Invalid replay ID.`);
 		if (!id) throw new ActionError(`No replay ID was provided.`);
@@ -1217,7 +1185,7 @@ export const actions: { [k: string]: QueryHandler } = {
 		if (replay.inputlog) {
 			if (params.manage !== undefined) {
 				const user = await this.getUser();
-				if (!user.isLeader()) throw new ActionError('Access denied: not logged in as an admin');
+				if (!user?.isLeader()) throw new ActionError('Access denied: not logged in as an admin');
 			} else if (!Replays.isSafeInputlog(replay.formatid!)) {
 				delete replay.inputlog;
 			}
@@ -1247,7 +1215,7 @@ export const actions: { [k: string]: QueryHandler } = {
 		if (replay.inputlog) {
 			if (params.manage !== undefined) {
 				const user = await this.getUser();
-				if (!user.isLeader()) throw new ActionError('Access denied: not logged in as an admin');
+				if (!user?.isLeader()) throw new ActionError('Access denied: not logged in as an admin');
 			} else if (!Replays.isSafeInputlog(replay.formatid)) {
 				this.response.statusCode = 403;
 				return (
@@ -1266,7 +1234,7 @@ export const actions: { [k: string]: QueryHandler } = {
 	// sent by ps server
 	async 'smogon/validate'(params) {
 		await this.requireMainServer();
-		if (this.getIp() !== Config.mainserverip) {
+		if (this.getIp() !== Config.mainServerIP) {
 			throw new ActionError("Access denied.");
 		}
 		params.username = toID(params.username);
@@ -1274,7 +1242,7 @@ export const actions: { [k: string]: QueryHandler } = {
 			throw new ActionError("Invalid PS username provided.");
 		}
 		return {
-			signed_username: await signAsync("RSA-SHA1", params.username, Config.privatekey),
+			signed_username: await signForSmogon(params.username),
 		};
 	},
 	async 'smogon/assoc-ips'(params) {
@@ -1282,12 +1250,10 @@ export const actions: { [k: string]: QueryHandler } = {
 		if (!params.data || !signature) {
 			throw new ActionError("Access denied");
 		}
-		const key = Config.smogonpublickey;
+		const key = Config.smogonPublicKey;
 		if (!key) throw new ActionError("Smogon key not set.");
 
-		const verified = verify({
-			data: params.data, signature, algo: 'RSA-SHA1', key,
-		});
+		const verified = verify(params.data, key, signature);
 		if (!verified) throw new ActionError("Data not verified, access denied");
 		// smogon prefers not having to use this, and since we've verified
 		// it IS from smogon, we can skip this
@@ -1308,8 +1274,8 @@ export const actions: { [k: string]: QueryHandler } = {
 		for (const s of sessions) {
 			times.add(s.ip, s.time);
 		}
-		if (Config.getuserips) {
-			times.merge(await Config.getuserips(userid));
+		if (Config.getUserIPs) {
+			times.merge(await Config.getUserIPs(userid));
 		}
 
 		return { ips: times.toJSON() };
@@ -1317,7 +1283,7 @@ export const actions: { [k: string]: QueryHandler } = {
 
 	async 'suspects/add'(params) {
 		await this.requireMainServer();
-		if (this.getIp() !== Config.mainserverip) {
+		if (this.getIp() !== Config.mainServerIP) {
 			throw new ActionError("Access denied.");
 		}
 		const id = toID(params.format);
@@ -1367,7 +1333,7 @@ export const actions: { [k: string]: QueryHandler } = {
 	},
 	async 'suspects/edit'(params) {
 		await this.requireMainServer();
-		if (this.getIp() !== Config.mainserverip) {
+		if (this.getIp() !== Config.mainServerIP) {
 			throw new ActionError("Access denied.");
 		}
 		const id = toID(params.format);
@@ -1403,7 +1369,7 @@ export const actions: { [k: string]: QueryHandler } = {
 	},
 	async 'suspects/end'(params) {
 		await this.requireMainServer();
-		if (this.getIp() !== Config.mainserverip) {
+		if (this.getIp() !== Config.mainServerIP) {
 			throw new ActionError("Access denied.");
 		}
 		const id = toID(params.format);
@@ -1419,7 +1385,7 @@ export const actions: { [k: string]: QueryHandler } = {
 	},
 	async 'suspects/verify'(params) {
 		await this.requireMainServer();
-		if (this.getIp() !== Config.mainserverip) {
+		if (this.getIp() !== Config.mainServerIP) {
 			throw new ActionError("Access denied.");
 		}
 		const id = toID(params.format || params.formatid);
@@ -1436,7 +1402,7 @@ export const actions: { [k: string]: QueryHandler } = {
 	},
 	async setbot(params) {
 		await this.requireMainServer();
-		if (this.getIp() !== Config.mainserverip) {
+		if (this.getIp() !== Config.mainServerIP) {
 			throw new ActionError("Access denied.");
 		}
 		const owner = toID(params.owner);

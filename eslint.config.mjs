@@ -190,6 +190,9 @@ export default configure([
 			'api/**/*.test.ts',
 		],
 		rules: {
+			'no-restricted-imports': ['error', {
+				paths: [{ name: 'node:test', message: 'Use ./test-utils.ts to guard against running on real databases.' }],
+			}],
 			"@typescript-eslint/restrict-template-expressions": "off",
 		},
 	},

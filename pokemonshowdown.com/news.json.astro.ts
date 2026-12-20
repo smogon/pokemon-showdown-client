@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { User } from '../api/src/user.ts';
+import { Session } from '../api/src/user.ts';
 import { News } from '../lib/news.ts';
 
 export const prerender = false;
@@ -13,4 +13,4 @@ export const GET: APIRoute = async ({ url }) => {
 	});
 };
 
-export const POST: APIRoute = context => News.handleWrite(context, User);
+export const POST: APIRoute = context => News.handleWrite(context, Session.fromAstro(context));

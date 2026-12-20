@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs';
 import * as crypto from 'node:crypto';
 import * as url from 'node:url';
 
-import { ActionError, Session } from './user.ts';
+import { ActionError } from './user.ts';
+import { APISession } from './api-session.ts';
 import * as tables from './tables.ts';
 
 export type OAuthClient = {
@@ -61,7 +62,7 @@ export const OAuth = new class {
 		const redirectUri = params.redirect_uri;
 		if (!redirectUri) throw new ActionError("No redirect_uri provided.");
 		const client = await this.getClient(params.client_id, redirectUri, 'redirect_uri');
-		const { rawChallenge: challenge, error } = Session.unpackChallenge(params, 'packed');
+		const { rawChallenge: challenge, error } = APISession.unpackChallenge(params, 'packed');
 		if (error) throw new ActionError(error);
 		return { clientId: client.id, title: client.client_title, owner: client.owner, redirectUri, challenge };
 	}

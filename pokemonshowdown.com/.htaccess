@@ -27,6 +27,7 @@ RewriteRule ^index\.php$ / [L]
 RewriteRule ^credits\.php$ /credits [L]
 RewriteRule ^userstats$ userstats.php [L,QSA]
 RewriteRule ^interstice$ interstice.php [L,QSA]
+RewriteRule ^resetpassword\.php$ /resetpassword/ [L]
 RewriteRule ^versions$ versions.php [L,QSA]
 RewriteRule ^(intro|news/version0\.9|news/june2013attack)\.php$ /$1 [L]
 RewriteRule ^news/index\.php$ /news/ [L]
@@ -40,7 +41,6 @@ RewriteRule ^users/(.*)\.json$ users.php?user=$1&json [L,QSA]
 RewriteRule ^users/(.*)/modlog$ usermodlog.php?user=$1 [L,QSA]
 RewriteRule ^users/(.*)$ users.php?user=$1 [L,QSA]
 RewriteRule ^usersearch/?$ usersearch.php [L,QSA]
-RewriteRule ^resetpassword/?(.*)$ resetpassword.php?token=$1 [L,QSA]
 RewriteRule ^damagecalc/wall\/?$ https://calc.pokemonshowdown.com/honkalculate.html?mode=all-vs-one [R=302,L,QSA]
 RewriteRule ^damagecalc/coverage\/?$ https://calc.pokemonshowdown.com/honkalculate.html?mode=one-vs-all [R=302,L,QSA]
 RewriteRule ^damagecalc\/(.*)$ https://calc.pokemonshowdown.com/$1 [R=302,L,QSA]
@@ -144,7 +144,6 @@ DirectoryCheckHandler On
 RequestHeader set X-AstralHP-Document-Root "expr=%{DOCUMENT_ROOT}" env=ASTRALHP_PROXY
 
 # Headers for the proxy
-RequestHeader unset X-Forwarded-For env=ASTRALHP_PROXY
 RequestHeader unset X-Forwarded-Host env=ASTRALHP_PROXY
 RequestHeader set X-Forwarded-Proto "expr=%{REQUEST_SCHEME}" env=ASTRALHP_PROXY
 
@@ -154,6 +153,7 @@ RewriteRule "^news/?$" "http://127.0.0.1:4321%{REQUEST_URI}" [E=ASTRALHP_PROXY:1
 RewriteRule "^news\.json/?$" "http://127.0.0.1:4321%{REQUEST_URI}" [E=ASTRALHP_PROXY:1,P,END,NE,NS]
 RewriteRule "^news/[^/]+?/?$" "http://127.0.0.1:4321%{REQUEST_URI}" [E=ASTRALHP_PROXY:1,P,END,NE,NS]
 RewriteRule "^news/[^/]+?\.json/?$" "http://127.0.0.1:4321%{REQUEST_URI}" [E=ASTRALHP_PROXY:1,P,END,NE,NS]
+RewriteRule "^resetpassword(?:/.*?)?/?$" "http://127.0.0.1:4321%{REQUEST_URI}" [E=ASTRALHP_PROXY:1,P,END,NE,NS]
 RewriteRule "^servers\.json/?$" "http://127.0.0.1:4321%{REQUEST_URI}" [E=ASTRALHP_PROXY:1,P,END,NE,NS]
 
 # ===== END ASTRALHP =====

@@ -2,6 +2,7 @@ CREATE TABLE users (
 	userid TEXT PRIMARY KEY,
 	usernum INTEGER UNIQUE,
 	username TEXT NOT NULL,
+	password TEXT,
 	nonce TEXT,
 	passwordhash TEXT,
 	email TEXT,

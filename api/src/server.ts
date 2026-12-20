@@ -14,7 +14,8 @@ import * as pathModule from 'node:path';
 import { toID, md5, parseGameOrigin } from './utils.ts';
 import { Config } from './config-loader.ts';
 import { actions } from './actions.ts';
-import { ActionError, type User, Session } from './user.ts';
+import { ActionError } from './user.ts';
+import { APISession } from './api-session.ts';
 import IPTools from './ip-tools.ts';
 
 export { ActionError };
@@ -48,9 +49,9 @@ export const DISPATCH_PREFIX = ']';
 
 let requestLog: fs.WriteStream | null = null;
 function logRequest(ip: string, start: number, body: any) {
-	if (Config.logrequests) {
+	if (Config.logRequests) {
 		if (!requestLog) {
-			requestLog = fs.createWriteStream(Config.logrequests, { flags: 'a' });
+			requestLog = fs.createWriteStream(Config.logRequests, { flags: 'a' });
 		}
 		requestLog.write(`${Date.now()}|ip:${ip}|act:${body.act}|${Date.now() - start}ms\n`);
 	}
@@ -88,21 +89,19 @@ export type QueryHandler = (
 export class ActionContext {
 	readonly request: http.IncomingMessage;
 	readonly response: http.ServerResponse;
-	readonly session: Session;
+	readonly session: APISession;
 	readonly ActionError = ActionError;
-	private userPromise?: Promise<User>;
 	private prefix: string | null = null;
 	readonly body: ActionRequest;
 	useDispatchPrefix = true;
-	constructor(req: http.IncomingMessage, res: http.ServerResponse, body: ActionRequest) {
+	constructor(req: http.IncomingMessage, res: http.ServerResponse, body: ActionRequest = { act: '' }) {
 		this.request = req;
 		this.response = res;
-		this.session = new Session(this);
 		this.body = body;
+		this.session = new APISession(this);
 	}
-	getUser(): Promise<User> {
-		if (!this.userPromise) this.userPromise = this.session.getUser();
-		return this.userPromise;
+	getUser() {
+		return this.session.getUser();
 	}
 	async executeActions() {
 		const body = this.body;
@@ -131,7 +130,7 @@ export class ActionContext {
 
 			for (const k of ['pass', 'password', 'idToken']) delete body[k];
 			Server.crashlog(e, 'an API request', body);
-			if (Config.devmode && Config.devmode === body.devmode) {
+			if (Config.devMode && Config.devMode === body.devmode) {
 				throw new ActionError(e.stack + '\n' + JSON.stringify(body), 200);
 			} else {
 				throw new ActionError("Internal Server Error", 500);
@@ -254,7 +253,7 @@ export class ActionContext {
 		const num = IPTools.ipToNumber(ip) || 0;
 		return (
 			ip === '::ffff:127.0.0.1' || ip === '127.0.0.1' ||
-			Config.trustedproxies.some(f => IPTools.checkPattern(f, ip)) ||
+			Config.trustedProxies.some(f => IPTools.checkPattern(f, ip)) ||
 			IPTools.privateRelayIPs.some(f => f.minIP <= num && num <= f.maxIP)
 		);
 	}
@@ -311,7 +310,7 @@ export class ActionContext {
 		}
 		return server;
 	}
-	async requireMainServer(mainServerId = Config.mainserver) {
+	async requireMainServer(mainServerId = Config.mainServer) {
 		const server = await this.requireServer();
 		if (!mainServerId) throw new ActionError(`Main server misconfigured`, 500);
 		if (server.id !== mainServerId) throw new ActionError(`This API can only be used by the main server.`);
@@ -356,7 +355,7 @@ export const SimServers = new class SimServersT {
 		if (!server) return null;
 
 		const ip = context.getIp();
-		if (!server.skipipcheck && !server.token && serverid !== Config.mainserver) {
+		if (!server.skipipcheck && !server.token && serverid !== Config.mainServer) {
 			if (!server.ipcache) {
 				server.ipcache = await this.getHost(server.server);
 			}
@@ -388,7 +387,7 @@ export class Server {
 	awaitingEnd?: () => void;
 	closing?: Promise<void>;
 	activeRequests = 0;
-	constructor(port: number | null = (Config.port || 8000), host = (Config.bindaddress || "0.0.0.0")) {
+	constructor(port: number | null = (Config.port || 8000), host = (Config.bindAddress || "0.0.0.0")) {
 		this.host = host;
 		this.port = port || 0;
 
@@ -404,7 +403,7 @@ export class Server {
 		try {
 			const require = module.createRequire(import.meta.url);
 			const { crashlogger } = require(CRASHLOGGER_PATH);
-			crashlogger(error, source, { ...details, date: new Date().toISOString() }, Config.crashguardemail);
+			crashlogger(error, source, { ...details, date: new Date().toISOString() }, Config.crashGuardEmail);
 		} catch (e) {
 			// don't have data/pokemon-showdown built? something else went wrong? oh well
 			console.log('CRASH', error);
@@ -493,4 +492,4 @@ export class Server {
 	}
 }
 
-if (Config.loadprivaterelayips) void IPTools.loadPrivateRelayIPs();
+if (Config.loadPrivateRelayIPs) void IPTools.loadPrivateRelayIPs();
