@@ -92,8 +92,8 @@ class BattlesPanel extends PSRoomPanel<BattlesRoom> {
 		const minElo = this.base!.querySelector<HTMLSelectElement>('select[name=elofilter]')!.value;
 		const prefix = this.base!.querySelector<HTMLInputElement>('input[name=prefixsearch]')!.value;
 		const bots = this.base!.querySelector<HTMLInputElement>('input[name=togglebots]')!;
-		bots.value = !bots.value ? 'on' : '';
-		room.setFilters(room.format, minElo, toID(prefix), bots.value ? 'true' : '');
+		bots.checked = !bots.checked;
+		room.setFilters(room.format, minElo, toID(prefix), bots.checked ? 'on' : '');
 	};
 	clearFilters = () => {
 		this.base!.querySelector('form')!.reset();
@@ -145,14 +145,12 @@ class BattlesPanel extends PSRoomPanel<BattlesRoom> {
 					</p>
 				</form>
 
-				<label class="label">
-					{TL.label(TL`Show bot battles`)}{" "}
+				<label class="checkbox">
 					<input
 						type="checkbox" name="togglebots"
 						checked={!room.filterBots}
-						value={room.filterBots}
 						onChange={this.applyBotFilter}
-					/>
+					/>{" "}{TL`Show bot battles`}
 				</label>
 				<div class="list">{!room.battles ? (
 					<p>{TL`Loading...`}</p>

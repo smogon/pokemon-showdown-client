@@ -434,6 +434,7 @@ export const translations: TranslationCatalog = {
 	"Unrevealed Illusion user": null,
 	"Not revealed": null,
 	"Battle controls": null,
+	"Show bot battles": null,
 
 	// #endregion Battle
 
