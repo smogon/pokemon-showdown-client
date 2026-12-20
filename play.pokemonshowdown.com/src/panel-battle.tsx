@@ -37,22 +37,24 @@ export class BattlesRoom extends PSRoom {
 	format = '';
 	minElo = '';
 	usernamePrefix = '';
+	filterBots = '';
 	/** null means still loading */
 	battles: BattleDesc[] | null = null;
 	constructor(options: RoomOptions) {
 		super(options);
 		this.refresh();
 	}
-	setFilters(format: string, minElo: string, usernamePrefix: string) {
+	setFilters(format: string, minElo: string, usernamePrefix: string, filterBots: string) {
 		this.format = format;
 		this.minElo = minElo;
 		this.usernamePrefix = usernamePrefix;
+		this.filterBots = filterBots;
 		this.battles = null;
 		this.update(null);
 		this.refresh();
 	}
 	refresh() {
-		PS.send(`/cmd roomlist ${toID(this.format)},${this.minElo},${this.usernamePrefix}`);
+		PS.send(`/cmd roomlist ${toID(this.format)},${this.minElo},${this.usernamePrefix},${this.filterBots}`);
 	}
 }
 
@@ -72,18 +74,31 @@ class BattlesPanel extends PSRoomPanel<BattlesRoom> {
 	changeFormat = (e: Event) => {
 		const room = this.props.room;
 		const value = (e.target as HTMLButtonElement).value;
-		room.setFilters(value, room.minElo, room.usernamePrefix);
+		room.setFilters(value, room.minElo, room.usernamePrefix, room.filterBots);
 	};
 	applyFilters = (e: Event) => {
 		e.preventDefault();
 		const room = this.props.room;
 		const minElo = this.base!.querySelector<HTMLSelectElement>('select[name=elofilter]')!.value;
 		const prefix = this.base!.querySelector<HTMLInputElement>('input[name=prefixsearch]')!.value;
-		room.setFilters(room.format, minElo, toID(prefix));
+		const bots = this.base!.querySelector<HTMLInputElement>('input[name=togglebots]')!.value;
+		room.setFilters(room.format, minElo, toID(prefix), bots ? 'true' : '');
+	};
+	applyBotFilter = () => {
+		// since we don't use react state, we have to cache this weirdly
+		// and trying to use the function above means the bubble of changing the checkbox
+		// gets blocked by preventDefault, thus making it not work
+		const room = this.props.room;
+		const minElo = this.base!.querySelector<HTMLSelectElement>('select[name=elofilter]')!.value;
+		const prefix = this.base!.querySelector<HTMLInputElement>('input[name=prefixsearch]')!.value;
+		const bots = this.base!.querySelector<HTMLInputElement>('input[name=togglebots]')!;
+		bots.value = !bots.value ? 'on' : '';
+		room.setFilters(room.format, minElo, toID(prefix), bots.value ? 'true' : '');
 	};
 	clearFilters = () => {
 		this.base!.querySelector('form')!.reset();
-		this.props.room.setFilters('', '', '');
+		this.base!.querySelector<HTMLInputElement>('input[name=togglebots]')!.checked = false;
+		this.props.room.setFilters('', '', '', '');
 	};
 	renderBattleLink(battle: BattleDesc) {
 		const format = battle.id.split('-')[1];
@@ -129,6 +144,16 @@ class BattlesPanel extends PSRoomPanel<BattlesRoom> {
 						<button type="submit" class="button">{TL`[Search]`}</button>
 					</p>
 				</form>
+
+				<label class="label">
+					{TL.label(TL`Show bot battles`)}{" "}
+					<input
+						type="checkbox" name="togglebots"
+						checked={!room.filterBots}
+						value={room.filterBots}
+						onChange={this.applyBotFilter}
+					/>
+				</label>
 				<div class="list">{!room.battles ? (
 					<p>{TL`Loading...`}</p>
 				) : !room.battles.length && (room.format || room.minElo || room.usernamePrefix) ? (
