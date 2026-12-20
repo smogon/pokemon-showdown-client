@@ -6,7 +6,6 @@
  */
 import { promises as fs, readFileSync, watchFile } from 'node:fs';
 import * as pathModule from 'node:path';
-import * as crypto from 'node:crypto';
 import * as module from 'node:module';
 import { Config } from './config-loader.ts';
 import { Ladder, type LadderEntry } from './ladder.ts';
@@ -17,7 +16,7 @@ import {
 } from './server.ts';
 import { ActionError, User } from './user.ts';
 import {
-	toID, updateserver, bash, time, signAsync, TimeSorter,
+	toID, updateserver, bash, time, signAsync, verify, TimeSorter,
 } from './utils.ts';
 import * as tables from './tables.ts';
 import { SQL } from './database.ts';
@@ -49,21 +48,6 @@ function loadData(path: string) {
 	}
 }
 
-const verify = (
-	{ data, signature, algo, key }: {
-		data: string, signature: string, algo: string, key: string,
-	}
-) => {
-	const verifier = crypto.createVerify(algo);
-	verifier.update(data);
-	let success = false;
-	try {
-		success = verifier.verify(key, signature, 'hex');
-	} catch {}
-
-	return success;
-};
-
 export let coil: Record<string, number> = loadData(COIL_PATH);
 let updating = false;
 
@@ -86,9 +70,15 @@ const redundantFetch = async (targetUrl: string, data: RequestInit, attempts = 0
 	return out;
 };
 
+function signForSmogon(data: string) {
+	const key = Config.privateKeys[Config.smogonKeyId];
+	if (!key) throw new ActionError("Smogon signing key unavailable.", 500);
+	return signAsync(data, key);
+}
+
 export const smogonFetch = async (targetUrl: string, method: string, data: { [k: string]: any }) => {
 	const bodyText = JSON.stringify(data);
-	const hash = await signAsync("RSA-SHA1", bodyText, Config.privateKey);
+	const hash = await signForSmogon(bodyText);
 	return redundantFetch(`https://www.smogon.com/${targetUrl}`, {
 		method,
 		body: new URLSearchParams({ data: bodyText, hash }),
@@ -1252,7 +1242,7 @@ export const actions: { [k: string]: QueryHandler } = {
 			throw new ActionError("Invalid PS username provided.");
 		}
 		return {
-			signed_username: await signAsync("RSA-SHA1", params.username, Config.privateKey),
+			signed_username: await signForSmogon(params.username),
 		};
 	},
 	async 'smogon/assoc-ips'(params) {
@@ -1263,9 +1253,7 @@ export const actions: { [k: string]: QueryHandler } = {
 		const key = Config.smogonPublicKey;
 		if (!key) throw new ActionError("Smogon key not set.");
 
-		const verified = verify({
-			data: params.data, signature, algo: 'RSA-SHA1', key,
-		});
+		const verified = verify(params.data, key, signature);
 		if (!verified) throw new ActionError("Data not verified, access denied");
 		// smogon prefers not having to use this, and since we've verified
 		// it IS from smogon, we can skip this

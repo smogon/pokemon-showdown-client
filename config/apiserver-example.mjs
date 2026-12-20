@@ -102,12 +102,6 @@ export const config = {
 	autoLockIPs: [],
 
 	/**
-	 * compromised private key indexes
-	 * @type {number[]}
-	 */
-	compromisedKeys: [],
-
-	/**
 	 * proxies to trust x-forwarded-for, x-forwarded-proto, and x-forwarded-host from
 	 * @type {string[]}
 	 */
@@ -135,12 +129,13 @@ export const config = {
 	sysops: [],
 
 	/**
-	 * Private key to use for validating assertions.
+	 * PEM signing keys for signing assertions and misc Smogon requests.
+	 * @type {{ [keyid: string]: string }}
 	 */
-	privateKey: '',
+	privateKeys: {},
 
-	// Active signing key ID for the challengekeyid request field
-	challengeKeyId: 4,
+	// Key ID for signing misc Smogon requests
+	smogonKeyId: 4,
 
 	/**
 	 * For emailing crashes.

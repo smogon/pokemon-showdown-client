@@ -83,20 +83,12 @@ export class APISession extends Session {
 		// Return any errors that getLegacyAssertion needs to convert to the legacy error format
 		if (challenge && toID(challenge) !== challenge) return { ...parsed, error: 'Corrupt challenge' };
 		if (keyId === undefined) return parsed;
-		if (!Number.isInteger(keyId) || keyId < 1) {
+		if (!Number.isInteger(keyId) || keyId < 1 || !Config.privateKeys[keyId]) {
 			return { ...parsed, error: (
 				'This server is requesting an invalid login key. ' +
-				'This probably means that either you are not connected to a server, ' +
-				'or the server is set up incorrectly.'
+				'Please tell the server owner to update their config.js file.'
 			) };
 		}
-		if (Config.compromisedKeys.includes(keyId)) {
-			return { ...parsed, error: (
-				`This server is using login key ${keyId}, which is no longer supported. ` +
-				`Please tell the server operator to update their config.js file.`
-			) };
-		}
-		if (Config.challengeKeyId !== keyId) return { ...parsed, error: 'Unknown key ID' };
 		return parsed;
 	}
 	async getChallenge(
@@ -195,6 +187,7 @@ export class APISession extends Session {
 			data = await Config.validateAssertion.call(this, challenge.token, user, data, serverHost);
 		}
 
-		return { status, assertion: data + ';' + await signAsync('RSA-SHA1', data, Config.privateKey) };
+		const signature = await signAsync(data, Config.privateKeys[challenge.keyId]);
+		return { status, assertion: data + ';' + signature };
 	}
 }
