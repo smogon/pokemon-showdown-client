@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { Session } from '../../api/src/user.ts';
+import { Session } from '../../lib/users.ts';
 import { News } from '../../lib/news.ts';
 
 export const prerender = false;

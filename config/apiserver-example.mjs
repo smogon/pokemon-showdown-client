@@ -5,9 +5,9 @@
  * @typedef {import('pg').PoolConfig} PoolConfig
  * @typedef {import('../api/src/database.ts').SQLiteDatabaseConfig} SQLiteDatabaseConfig
  * @typedef {import('../api/src/server.ts').QueryHandler} QueryHandler
- * @typedef {import('../api/src/user.ts').Session} Session
+ * @typedef {import('../lib/users.ts').Session} Session
  * @typedef {import('../api/src/api-session.ts').APISession} APISession
- * @typedef {import('../api/src/user.ts').User} User
+ * @typedef {import('../lib/users.ts').User} User
  * @typedef {(
  *   | (PoolOptions & { driver: 'mysql' })
  *   | (PoolConfig & { driver: 'postgres' })

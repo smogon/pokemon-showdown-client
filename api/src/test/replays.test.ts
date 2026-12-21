@@ -4,7 +4,7 @@
 import { strict as assert } from 'node:assert';
 import { suite, test } from './test-utils.ts';
 
-import { Replays } from '../replays.ts';
+import { Replays } from '../../../lib/replays.ts';
 import { replayPlayers, replays } from '../tables.ts';
 
 void suite('Replay database manipulation', () => {

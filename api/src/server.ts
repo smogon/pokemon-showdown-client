@@ -14,7 +14,7 @@ import * as pathModule from 'node:path';
 import { toID, md5, parseGameOrigin } from './utils.ts';
 import { Config } from './config-loader.ts';
 import { actions } from './actions.ts';
-import { ActionError } from './user.ts';
+import { ActionError } from '../../lib/users.ts';
 import { APISession } from './api-session.ts';
 import IPTools from './ip-tools.ts';
 

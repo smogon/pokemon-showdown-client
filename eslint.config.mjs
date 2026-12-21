@@ -150,9 +150,10 @@ export default configure([
 		},
 	},
 	{
-		name: "API JavaScript",
+		name: "Server JavaScript",
 		files: [
 			'api/**/*.{js,cjs,mjs}',
+			'lib/**/*.{js,cjs,mjs}',
 			'config/apiserver-example.mjs',
 		],
 		extends: [configs.js],
@@ -169,9 +170,10 @@ export default configure([
 		},
 	},
 	{
-		name: "API TypeScript",
+		name: "Server TypeScript",
 		files: [
 			'api/**/*.ts',
+			'lib/**/*.ts',
 		],
 		extends: [configs.ts],
 		languageOptions: {

@@ -5,7 +5,7 @@
 import { Config } from './config-loader.ts';
 import type { ActionContext, ActionRequest } from './server.ts';
 import { ladder, users } from './tables.ts';
-import { ActionError, Session, User } from './user.ts';
+import { ActionError, Session, User } from '../../lib/users.ts';
 import { toID, time, signAsync } from './utils.ts';
 
 const LOGINTIME_INTERVAL = 24 * 60 * 60;

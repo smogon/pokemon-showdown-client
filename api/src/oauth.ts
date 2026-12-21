@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import * as crypto from 'node:crypto';
 import * as url from 'node:url';
 
-import { ActionError } from './user.ts';
+import { ActionError } from '../../lib/users.ts';
 import { APISession } from './api-session.ts';
 import * as tables from './tables.ts';
 

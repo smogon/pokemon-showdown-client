@@ -13,7 +13,7 @@ import { Config } from '../config-loader.ts';
 import { Ladder } from '../ladder.ts';
 import { Server } from '../server.ts';
 import * as tables from '../tables.ts';
-import { Session, type User } from '../user.ts';
+import { Session, type User } from '../../../lib/users.ts';
 import { time, toID } from '../utils.ts';
 
 const token = '42354y6dhgfdsretr';

@@ -141,8 +141,8 @@ export class Servers {
 
 		const defaultPort = protocol === 'https:' ? 443 : 8000;
 		const { host, port = defaultPort } = Servers.decodeHost(id);
-		const match = host === 'localhost' ? undefined : this.values().find(server =>
-			server.server === host && (server.port === port || server.httpsport === port || server.altport === port)
+		const match = host === 'localhost' ? undefined : this.values().find(candidate =>
+			candidate.server === host && (candidate.port === port || candidate.httpsport === port || candidate.altport === port)
 		);
 		return { host, port, redirectId: match?.id };
 	}

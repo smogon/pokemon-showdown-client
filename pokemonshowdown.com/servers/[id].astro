@@ -1,6 +1,6 @@
 ---
 import { randomBytes } from 'node:crypto';
-import { Session } from '../../api/src/user.ts';
+import { Session } from '../../lib/users.ts';
 import { md5, toID } from '../../api/src/utils.ts';
 import routes from '../../config/routes.json';
 import Layout from '../../includes/Layout.astro';
@@ -23,7 +23,7 @@ if (!server) {
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 Astro.response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
 const user = await Session.fromAstro(Astro).getUser();
-const isLeader = user?.isLeader() || true;
+const isLeader = user?.isLeader();
 const canEdit = () => {
 	if (!user || id === 'showdown') return false;
 	return isLeader || (!server.banned && server.owner?.split(',').includes(user.id));
@@ -89,7 +89,7 @@ if (Astro.request.method === 'POST') {
 	</Fragment>
 
 	<p>You're logged in as: {user?.name ?? 'Guest'}</p>
-	<p><a class="button" href="/servers/"><span aria-hidden="true">&#x25C0;&#xFE0E;</span> Server list</a></p>
+	<p><a class="button" href="/servers/"><span aria-hidden="true">❮</span> Server list</a></p>
 	{Astro.request.method === 'POST' && <p><strong style="color:#119911">Successfully updated.</strong></p>}
 	{token && <p>
 		Add this to your config.js, replacing all other "exports.serverid" and "exports.servertoken" lines if you have them:<br />
@@ -110,11 +110,11 @@ if (Astro.request.method === 'POST') {
 			<summary class="button">Edit server</summary>
 			<form method="post">
 				<p>
-					<label class="label">Location:<br /><input type="text" name="loc" size="60" placeholder={`http://${server.server}${server.port === 8000 ? '' : '-' + server.port}.psim.us/`} /></label>
+					<label class="label">Location:<br /><input class="textbox" type="text" name="loc" size="60" placeholder={`http://${server.server}${server.port === 8000 ? '' : '-' + server.port}.psim.us/`} /></label>
 					<small>(you can leave off http:// etc if you want)</small>
 				</p>
 				<p>
-					<label class="label">Owner:<br /><input type="text" name="owner" value={server.owner ?? ''} placeholder="(none)" size="60" /></label>
+					<label class="label">Owner:<br /><input class="textbox" type="text" name="owner" value={server.owner ?? ''} placeholder="(none)" size="60" /></label>
 					<small>(separate multiple owners by commas)</small>
 				</p>
 				<button type="submit" class="button" name="act" value="editserver"><strong>Edit server</strong></button>
@@ -127,7 +127,7 @@ if (Astro.request.method === 'POST') {
 					<button class="button" type="submit" name="act" value="deltoken">Remove</button>
 				</> : <>
 					<p>Your config file should include this, replacing any other serverid or servertoken entry:</p>
-					<textarea readonly rows="2" cols="40">{`exports.serverid = '${id}';`}</textarea>
+					<textarea class="textbox" readonly rows="2" cols="40">{`exports.serverid = '${id}';`}</textarea>
 					<p>After that, you should show up on the main list and be able to upload replays.
 						If you still can't, you might need to generate a token:</p>
 					<em>(No token)</em> {}
@@ -144,7 +144,7 @@ if (Astro.request.method === 'POST') {
 				<details class="fieldset">
 					<summary class="button">Ban server</summary>
 					<form method="post">
-						<p><label class="label">Reason:<br /><input type="text" name="message" size="80" /></label></p>
+						<p><label class="label">Reason:<br /><input class="textbox" type="text" name="message" size="80" /></label></p>
 						<button class="button" type="submit" name="act" value="banserver">I'm sure I want to ban this server</button>
 					</form>
 				</details>

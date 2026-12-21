@@ -1,6 +1,6 @@
 ---
 import { userstats } from '../../api/src/tables.ts';
-import { Session } from '../../api/src/user.ts';
+import { Session } from '../../lib/users.ts';
 import Layout from '../../includes/Layout.astro';
 import { Servers, type Server } from '../../lib/servers.ts';
 
@@ -75,19 +75,19 @@ if (isLeader) {
 		<form method="post">
 			<input type="hidden" name="act" value="addserver" />
 			<p>
-				<label class="label">Name:<br /><input type="text" name="name" required size={40} /></label>
+				<label class="label">Name:<br /><input class="textbox" type="text" name="name" required size={40} /></label>
 				<small>(Should be in title case: first letter of words capitalized except minor words; contact Zarel for exceptions)</small>
 			</p>
 			<p>
-				<label class="label">ID:<br /><input type="text" name="id" required />.psim.us</label>
+				<label class="label">ID:<br /><input class="textbox" type="text" name="id" required />.psim.us</label>
 				<small>(Should be identical to name; we'll automatically make it lowercase and remove spaces; contact Zarel for exceptions)</small>
 			</p>
 			<p>
-				<label class="label">Location:<br /><input type="text" name="loc" required size={40} /></label>
+				<label class="label">Location:<br /><input class="textbox" type="text" name="loc" required size={40} /></label>
 				<small>(can be in the form <code>173-252-196-254--8000.psim.us</code> or <code>173.252.196.254:8000</code>)</small>
 			</p>
 			<p>
-				<label class="label">Owner's username(s):<br /><input type="text" name="owner" placeholder="(Optional)" size={40} /></label>
+				<label class="label">Owner's username(s):<br /><input class="textbox" type="text" name="owner" placeholder="(Optional)" size={40} /></label>
 				<small>(separate multiple owners by commas)</small>
 			</p>
 			<button type="submit" class="button"><strong>Add server</strong></button>

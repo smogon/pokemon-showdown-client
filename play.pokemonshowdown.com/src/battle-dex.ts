@@ -494,6 +494,7 @@ export const Dex = new class implements ModdedDex {
 		},
 	};
 
+	/** Remove username suffixes, for tab completion. */
 	getShortName(name: string) {
 		let shortName = name.replace(/[^A-Za-z0-9]+$/, '');
 		if (shortName.includes('(')) {

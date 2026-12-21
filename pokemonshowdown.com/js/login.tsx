@@ -2,7 +2,7 @@
 import preact from '../../play.pokemonshowdown.com/js/lib/preact';
 import { Net } from './net.ts';
 import type { OAuth } from '../../api/src/oauth.ts';
-import type { PasswordOrToken } from '../../api/src/user.ts';
+import type { PasswordOrToken } from '../../lib/users.ts';
 
 type AuthorizationRequest = Awaited<ReturnType<typeof OAuth.getAuthorizationRequest>>;
 

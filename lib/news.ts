@@ -1,6 +1,6 @@
 import type { APIContext } from 'astro';
 import * as fs from 'node:fs/promises';
-import type { Session } from '../api/src/user.ts';
+import type { Session } from './users.ts';
 import { escapeHTML, time } from '../api/src/utils.ts';
 
 const directory = import.meta.dirname + '/../config';
@@ -53,7 +53,7 @@ export const News = {
 	formatYear(unixSeconds: LegacyPost['date']) {
 		return yearFormat.format(Number(unixSeconds) * 1000);
 	},
-	formatPost(post: LegacyPost) {
+	formatPost: (post: LegacyPost) => {
 		return {
 			id: post.topic_id,
 			title: post.title,
@@ -109,7 +109,8 @@ export const News = {
 
 	renderEmbed(post: LegacyPost) {
 		const date = this.formatDate(post.date);
-		const more = post.details_html ? ` <small><a href="https://pokemonshowdown.com/news/${post.topic_id}" target="_blank">Read more</a></small>` : '';
+		const more = post.details_html ?
+			` <small><a href="https://pokemonshowdown.com/news/${post.topic_id}" target="_blank">Read more</a></small>` : '';
 		return `<div class="newsentry" data-newsid="${post.topic_id}" data-date="${post.date}"><h4>${post.title_html ?? escapeHTML(post.title)}</h4>` +
 			`${post.summary_html ?? ''}<p>&mdash;<strong>${escapeHTML(post.authorname)}</strong> <small class="date">on ${date}</small>${more}</p></div>`;
 	},

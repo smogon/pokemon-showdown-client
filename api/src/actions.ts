@@ -10,11 +10,11 @@ import * as module from 'node:module';
 import { Config } from './config-loader.ts';
 import { Ladder, type LadderEntry } from './ladder.ts';
 import { OAuth } from './oauth.ts';
-import { Replays } from './replays.ts';
+import { Replays } from '../../lib/replays.ts';
 import {
 	type ActionContext, type ActionRequest, type QueryHandler, Server, DISPATCH_PREFIX,
 } from './server.ts';
-import { ActionError, User } from './user.ts';
+import { ActionError, User } from '../../lib/users.ts';
 import {
 	toID, updateserver, bash, time, signAsync, verify, TimeSorter,
 } from './utils.ts';

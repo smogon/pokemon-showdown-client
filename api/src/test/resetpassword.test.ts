@@ -4,7 +4,7 @@ import { beforeEach, test } from './test-utils.ts';
 import * as bcrypt from 'bcrypt';
 
 import { sessions, users, usermodlog } from '../tables.ts';
-import { Session, User } from '../user.ts';
+import { Session, User } from '../../../lib/users.ts';
 import { time } from '../utils.ts';
 
 const userid = 'resettest';

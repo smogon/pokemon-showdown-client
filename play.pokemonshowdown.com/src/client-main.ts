@@ -9,7 +9,7 @@
  * @license AGPLv3
  */
 
-import type { PasswordOrToken } from '../../api/src/user.ts';
+import type { PasswordOrToken } from '../../lib/users.ts';
 import { PSConnection, PSLoginServer } from './client-connection.ts';
 import { PSLoginPopup } from './login-popup.ts';
 import { PSModel, PSStreamModel } from './client-core.ts';

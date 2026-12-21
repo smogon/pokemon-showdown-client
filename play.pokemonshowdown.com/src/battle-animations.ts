@@ -2780,6 +2780,7 @@ export class PokemonSprite extends Sprite {
 		case 'commanding': {
 			const partner: Pokemon | undefined = effect?.[1];
 			if (partner) {
+				this.effects[id] = [];
 				if (instant) {
 					this.setVisibility(false);
 				} else {

@@ -1,6 +1,6 @@
 export const config: import("astralhp").Config = {
 	webroot: [
-		"pokemonshowdown.com",
+		{ webroot: "pokemonshowdown.com", markdownLayout: "includes/Layout.astro" },
 		"play.pokemonshowdown.com",
 		"replay.pokemonshowdown.com",
 		"teams.pokemonshowdown.com",
@@ -9,7 +9,7 @@ export const config: import("astralhp").Config = {
 	trustedProxies: ["cloudflare"],
 	workers: 2,
 	markdownAddTargetBlank: true,
-	markdownLayout: "includes/Layout.astro",
+	markdownLayout: "includes/SubdomainMarkdown.astro",
 	excludePages: ["README.md", "caches"],
 	urlPaths: {
 		"//pokemonshowdown.com/style/": "pokemonshowdown.com/style",
