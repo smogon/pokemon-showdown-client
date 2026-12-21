@@ -117,7 +117,6 @@ class LadderFormatPanel extends PSRoomPanel<LadderFormatRoom> {
 	static readonly icon = <i class="fa fa-list-ol" aria-hidden></i>;
 	override componentDidMount() {
 		const { room } = this.props;
-		room.requestLadderData('');
 		this.subscriptions.push(
 			room.subscribe((response: any) => {
 				if (response) {
@@ -138,6 +137,7 @@ class LadderFormatPanel extends PSRoomPanel<LadderFormatRoom> {
 				this.forceUpdate();
 			})
 		);
+		room.requestLadderData('');
 	}
 	showBots = false;
 	changeSearch = (e: Event) => {
