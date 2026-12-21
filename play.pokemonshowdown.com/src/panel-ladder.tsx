@@ -152,6 +152,10 @@ class LadderFormatPanel extends PSRoomPanel<LadderFormatRoom> {
 		this.forceUpdate();
 		this.changeSearch(e);
 	};
+	refresh = () => {
+		const { room } = this.props;
+		room.requestLadderData(room.usernamePrefix, this.showBots);
+	};
 	renderHeader() {
 		if (PS.teams.usesLocalLadder) return null;
 
@@ -269,7 +273,7 @@ class LadderFormatPanel extends PSRoomPanel<LadderFormatRoom> {
 					</button>
 				</p>
 				<p>
-					<button class="button" data-href="ladder" data-target="replace">
+					<button class="button" onClick={this.refresh} disabled={room.loading}>
 						<i class="fa fa-refresh" aria-hidden></i> {TL`[Refresh]`}
 					</button> <a class="button" href="/view-seasonladder-gen9randombattle">
 						<i class="fa fa-trophy" aria-hidden></i> {TL`[Seasonal rankings]`}
