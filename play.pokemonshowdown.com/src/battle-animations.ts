@@ -11,7 +11,7 @@
  * @license MIT
  */
 
-import type { Battle, HPColor, Pokemon, Side, WeatherState } from './battle.ts';
+import type { Battle, EffectState, HPColor, Pokemon, Side, WeatherState } from './battle.ts';
 import type { BattleSceneStub } from './battle-scene-stub.ts';
 import { BattleMoveAnims } from './battle-animations-moves.ts';
 import { BattleLog, eHTML } from './battle-log.ts';
@@ -1537,7 +1537,7 @@ export class BattleScene implements BattleSceneStub {
 		return pokemon.sprite.removeEffect(id, instant);
 	}
 	addEffect(pokemon: Pokemon, id: ID, instant?: boolean) {
-		return pokemon.sprite.addEffect(id, instant);
+		return pokemon.sprite.addEffect(id, instant, pokemon.volatiles[id]);
 	}
 	animSummon(pokemon: Pokemon, slot: number, instant?: boolean) {
 		return pokemon.sprite.animSummon(pokemon, slot, instant);
@@ -1802,6 +1802,9 @@ export class Sprite {
 		this.$el = null!;
 		this.scene = null!;
 	}
+	setVisibility(visible: boolean) {
+		this.$el?.css('visibility', visible ? '' : 'hidden');
+	}
 	delay(time: number) {
 		this.$el.delay(time);
 		return this;
@@ -1833,6 +1836,7 @@ export class PokemonSprite extends Sprite {
 		typeadd: null,
 		dynamax: ['Dynamaxed', 'good'],
 		trapped: null, // linked volatiles are not implemented yet
+		commanding: null,
 		throatchop: ['Throat Chop', 'bad'],
 		confusion: ['Confused', 'bad'],
 		healblock: ['Heal Block', 'bad'],
@@ -2193,7 +2197,7 @@ export class PokemonSprite extends Sprite {
 			z: this.z,
 		}, this.sp));
 
-		for (const id in pokemon.volatiles) this.addEffect(id as ID, true);
+		for (const id in pokemon.volatiles) this.addEffect(id as ID, true, pokemon.volatiles[id]);
 		for (const id in pokemon.turnstatuses) this.addEffect(id as ID, true);
 		for (const id in pokemon.movestatuses) this.addEffect(id as ID, true);
 	}
@@ -2513,6 +2517,47 @@ export class PokemonSprite extends Sprite {
 			});
 		}
 	}
+	override setVisibility(visible: boolean) {
+		super.setVisibility(visible);
+		this.$sub?.css('visibility', visible ? '' : 'hidden');
+	}
+	private animCommander(partner: PokemonSprite | null) {
+		const start = this.scene.pos(this, this.sp);
+		if (!partner) {
+			this.$el.stop(true, false);
+			this.$el.css({ ...start, opacity: this.$sub ? 0.3 : 1 });
+			this.setVisibility(true);
+			return;
+		}
+		if (!this.scene.animating) {
+			this.setVisibility(false);
+			return;
+		}
+
+		this.$el.delay(this.scene.timeOffset + 500 / this.scene.acceleration);
+		const land = this.scene.pos(partner, this.sp);
+		const jump = (from: JQuery.PlainObject, end: JQuery.PlainObject, height: number, duration: number) => {
+			const { top, ...position } = end;
+			this.$el.animate(position, {
+				duration: duration / this.scene.acceleration,
+				easing: 'linear',
+				progress: (_animation, t) => {
+					// Add a parabolic arc to the linear path between the two positions.
+					const baseline = from.top + (top - from.top) * t;
+					this.$el.css('top', baseline - 4 * height * t * (1 - t));
+				},
+			});
+		};
+		const hop = {
+			...start,
+			left: start.left + (land.left - start.left) * 0.15,
+			top: start.top + (land.top - start.top) * 0.15,
+		};
+		jump(start, hop, 12, 200);
+		jump(hop, land, 50, 500);
+		this.$el.promise().done(() => this.setVisibility(false));
+		this.scene.waitFor(this.$el);
+	}
 	animFaint(pokemon: Pokemon) {
 		this.removeSub();
 		if (!this.scene.animating) {
@@ -2665,15 +2710,18 @@ export class PokemonSprite extends Sprite {
 			});
 		}
 	}
-	addEffect(id: ID, instant?: boolean) {
+	addEffect(id: ID, instant?: boolean, effect?: EffectState) {
 		if (id in this.effects) {
 			this.pokeEffect(id);
 			return;
 		}
 		const spriten = +this.isFrontSprite;
-		if (id === 'substitute' || id === 'shedtail') {
+		switch (id) {
+		case 'substitute':
+		case 'shedtail':
 			this.animSub(instant);
-		} else if (id === 'leechseed') {
+			break;
+		case 'leechseed': {
 			const pos1 = {
 				display: 'block',
 				x: this.x - 30,
@@ -2706,7 +2754,9 @@ export class PokemonSprite extends Sprite {
 			this.scene.$spritesFront[spriten].append(leechseed2.$el);
 			this.scene.$spritesFront[spriten].append(leechseed3.$el);
 			this.effects['leechseed'] = [leechseed1, leechseed2, leechseed3];
-		} else if (id === 'protect' || id === 'magiccoat') {
+			break;
+		}
+		case 'protect': case 'magiccoat': {
 			const protect = new Sprite(BattleEffects.protect, {
 				display: 'block',
 				x: this.x,
@@ -2725,12 +2775,26 @@ export class PokemonSprite extends Sprite {
 				opacity: 0.4,
 				time: instant ? 0 : 300,
 			});
+			break;
+		}
+		case 'commanding': {
+			const partner: Pokemon | undefined = effect?.[1];
+			if (partner) {
+				if (instant) {
+					this.setVisibility(false);
+				} else {
+					this.animCommander(partner.sprite);
+				}
+			}
+			break;
+		}
 		}
 	}
 
 	removeEffect(id: ID, instant?: boolean) {
 		if (id === 'formechange') this.removeTransform();
 		if (id === 'substitute') this.animSubFade(instant);
+		if (id === 'commanding') this.animCommander(null);
 		if (this.effects[id]) {
 			for (const sprite of this.effects[id]) sprite.destroy();
 			delete this.effects[id];
@@ -2740,6 +2804,7 @@ export class PokemonSprite extends Sprite {
 		for (const id in this.effects) this.removeEffect(id as ID, true);
 		this.animSubFade(true);
 		this.removeTransform();
+		this.animCommander(null);
 	}
 
 	dogarsCheck(pokemon: Pokemon) {
