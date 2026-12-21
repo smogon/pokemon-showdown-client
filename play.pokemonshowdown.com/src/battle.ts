@@ -339,6 +339,9 @@ export class Pokemon implements PokemonDetails, PokemonHealth {
 	}
 	clearVolatiles() {
 		this.volatiles = {};
+		for (const ally of this.side.active) {
+			if (ally?.volatiles.commanding?.[1] === this) ally.removeVolatile('commanding' as ID);
+		}
 		this.clearTurnstatuses();
 		this.clearMovestatuses();
 		this.side.battle.scene.clearEffects(this);
@@ -3000,7 +3003,7 @@ export class Battle {
 		case '-activate': {
 			let poke = this.getPokemon(args[1])!;
 			let effect = Dex.getEffect(args[2]);
-			let target = this.getPokemon(args[3]);
+			let target = this.getPokemon(args[3]) || this.getPokemon(kwArgs.of);
 			this.activateAbility(poke, effect);
 			switch (effect.id) {
 			case 'poltergeist':
@@ -3115,6 +3118,9 @@ export class Battle {
 				this.activateAbility(poke, effect.name);
 				this.scene.wait(700);
 				this.activateAbility(target, effect.name, true);
+				break;
+			case 'commander':
+				poke.addVolatile('commanding' as ID, target);
 				break;
 
 			// item activations

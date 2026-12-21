@@ -68,6 +68,45 @@ describe('Battle', () => {
 		assert.deepEqual(zoroark.getTypeList(), ['Ghost']);
 	});
 
+	for (const skip of [false, true]) {
+		it(`releases Commander when Dondozo faints (${skip ? 'skipping' : 'playing'})`, () => {
+			const battle = new Battle({debug: true, log: [
+				'|gametype|doubles',
+				'|gen|9',
+				'|start',
+				'|switch|p1a: Tatsugiri|Tatsugiri|100/100',
+				'|switch|p1b: Dondozo|Dondozo|100/100',
+				'|switch|p2a: Pikachu|Pikachu|100/100',
+				'|turn|1',
+			]});
+			const [tatsugiri, dondozo] = battle.p1.active;
+			const transitions = [];
+			battle.scene.addEffect = (pokemon, id) => {
+				if (id === 'commanding') transitions.push([pokemon, pokemon.volatiles.commanding[1], battle.scene.animating]);
+			};
+			battle.scene.removeEffect = (pokemon, id) => {
+				if (id === 'commanding') transitions.push([pokemon, null, battle.scene.animating]);
+			};
+			battle.scene.animating = true;
+			battle.scene.animationOff = () => { battle.scene.animating = false; };
+			battle.scene.animationOn = () => { battle.scene.animating = true; };
+			if (skip) battle.pause();
+			battle.addBatch([
+				'|-activate|p1a: Tatsugiri|ability: Commander|[of] p1b: Dondozo',
+				'|faint|p2a: Pikachu',
+				'|turn|2',
+			]);
+			if (skip) battle.skipTurn();
+			assert.equal(tatsugiri.volatiles.commanding[1], dondozo);
+			assert.deepEqual(transitions, [[tatsugiri, dondozo, !skip]]);
+
+			battle.addBatch(['|faint|p1b: Dondozo', '|turn|3']);
+			if (skip) battle.skipTurn();
+			assert.equal(tatsugiri.volatiles.commanding, undefined);
+			assert.deepEqual(transitions, [[tatsugiri, dondozo, !skip], [tatsugiri, null, !skip]]);
+		});
+	}
+
 	it('stays caught up when resetting mid-turn after Volt Switch', () => {
 		const battle = new Battle({debug: true, log: [
 			'|start',
