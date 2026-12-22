@@ -188,8 +188,7 @@ export class PSConnection {
 		this.socket = null;
 		for (const roomid in PS.rooms) {
 			const room = PS.rooms[roomid]!;
-			// other rooms also connect after reconnecting but this flag is for rooms that were already connected
-			if (room.connected === true) room.connectMode = 'pending-reconnect';
+			if (room.connected === 'pending-login') continue;
 			room.connected = false;
 		}
 		PS.update();

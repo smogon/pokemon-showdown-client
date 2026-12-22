@@ -37,7 +37,6 @@ export class ChatRoom extends PSRoom {
 	/** not equal to onlineUsers.length because guests exist */
 	userCount = 0;
 	onlineUsers: [ID, string][] = [];
-	override connectMode: PSRoom['connectMode'] = 'normal';
 
 	// PM-only properties
 	pmTarget: string | null = null;
@@ -63,25 +62,16 @@ export class ChatRoom extends PSRoom {
 
 	constructor(options: RoomOptions) {
 		super(options);
-		if (options.connectMode !== undefined) this.connectMode = options.connectMode;
 		if (options.args?.pmTarget) this.pmTarget = options.args.pmTarget as string;
 		if (options.args?.challengeMenuOpen) this.challengeMenuOpen = true;
 		if (options.args?.initialSlash) this.initialSlash = true;
 		this.updateTarget(this.pmTarget);
-		this.connect();
-	}
-	override connect() {
-		if (!this.connected && (
-			this.connectMode === 'normal' || this.connectMode === 'pending-reconnect' ||
-			this.connectMode === 'pending-login'
-		)) {
-			if (this.pmTarget === null) {
-				PS.send(`/join ${this.id}`);
-				this.connected = 'pending';
-			} else {
-				this.connectMode = null;
-			}
+		if (this.pmTarget !== null) {
+			this.connectMode = null;
+		} else if (options.connectMode === undefined) {
+			this.connectMode = 'pending-init';
 		}
+		this.connect();
 	}
 	override interruptClose(explicit?: boolean, elem?: HTMLElement | null): string | boolean {
 		if (this.type === 'chat' && this.connected === true && PS.prefs.leavePopupRoom && !explicit) {

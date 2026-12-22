@@ -324,26 +324,17 @@ class PSPrefs extends PSStreamModel<string | null> {
 		}
 	}
 	doAutojoin() {
-		let autojoin = PS.prefs.autojoin;
-		if (autojoin) {
-			if (typeof autojoin === 'string') {
-				autojoin = { showdown: autojoin };
-			}
-			let rooms = autojoin[PS.server.id] || '';
-			for (let title of rooms.split(",")) {
-				const id = /[^a-z0-9-]/.test(title) ? toID(title) as any as RoomID : title as RoomID;
-				PS.addRoom({ id, title, connected: 'pending', autofocus: false });
-			}
-			const cmd = `/autojoin ${rooms}`;
-			// Don't jam up the queue with duplicate autojoin requests.
-			// Sending multiple autojoins is a server error.
-			if (PS.connection?.queue.includes(cmd)) return;
-			PS.send(cmd);
-		}
+		const rooms = PS.setupAutojoinRooms();
+		// send even if `rooms` is empty, for server autojoins
+		const cmd = `/autojoin ${rooms}`;
+		// Don't jam up the queue with duplicate autojoin requests.
+		// Sending multiple autojoins is a server error.
+		if (PS.connection?.queue.includes(cmd)) return;
+		PS.send(cmd);
 
 		for (const roomid in PS.rooms) {
 			const room = PS.rooms[roomid]!;
-			if (room.type === 'battle' && room.connectMode === 'pending-reconnect') {
+			if (room.type === 'battle' && room.connectMode === 'normal') {
 				// The server autojoins ongoing battles.
 				// Fortunately, joining a joined room is a no-op.
 				room.connect();
@@ -760,7 +751,7 @@ class PSUser extends PSStreamModel<PSLoginState | null> {
 		if (loggingIn) {
 			for (const roomid in PS.rooms) {
 				const room = PS.rooms[roomid]!;
-				if (room.connectMode === 'pending-login') room.connect();
+				if (room.connected === 'pending-login') room.connect();
 			}
 		}
 		this.updateRegExp();
@@ -1160,23 +1151,22 @@ export class PSRoom extends PSStreamModel<Args | null> implements RoomOptions {
 	closable = true;
 	/**
 	 * Whether the room is connected to the server.
-	 *
+	 * * `'pending-login'` while waiting to send `/join` after login.
 	 * * `'pending'` after sending `/join`.
-	 *
 	 * * `'init'` after getting a response from the server, while handling
 	 *   the lines after receiving `'init'` from the server.
 	 */
-	connected: boolean | 'pending' | 'init' = false;
+	connected: boolean | 'pending-login' | 'pending' | 'init' = false;
 	/**
 	 * How this room connects to the server.
+	 * * `undefined` = placeholder, will figure out mode later
 	 * * `null` = client-only
-	 * * `'normal'` = can connect normally
-	 * * `'pending-reconnect'` = once connected, now not (flag to retry after reconnect)
-	 * * `'pending-login'` = failed to connect (flag to retry after login)
+	 * * `'pending-init'` = waiting for the first successful initialization
+	 * * `'normal'` = initialized at least once, even if currently disconnected
 	 * * `'deleted'` = deleted server-side, but should remain visible client-side
 	 * * `'not-found'` = got `noinit` from the server
 	 */
-	connectMode: null | 'normal' | 'deleted' | 'not-found' | 'pending-reconnect' | 'pending-login' = null;
+	connectMode: undefined | null | 'pending-init' | 'normal' | 'deleted' | 'not-found' = null;
 	/** Receives keyboard events while this room is focused. Return false to prevent default. */
 	onParentKeyDown: ((ev: KeyboardEvent, isNonEmptyTextInput: boolean) => boolean | void) | null = null;
 
@@ -1299,8 +1289,15 @@ export class PSRoom extends PSStreamModel<Args | null> implements RoomOptions {
 	interruptClose(explicit?: boolean, elem?: HTMLElement | null): string | boolean {
 		return false;
 	}
-	connect(): void {
-		throw new Error(`This room is not designed to connect to a server room`);
+	canConnect() {
+		if (this.connectMode !== 'pending-init' && this.connectMode !== 'normal') return false;
+		if (this.connected === 'pending-login') return PS.user.named;
+		return !this.connected;
+	}
+	connect() {
+		if (!this.canConnect()) return;
+		PS.send(`/join ${this.id}`);
+		this.connected = 'pending';
 	}
 	/**
 	 * By default, a reconnected room will receive the init message in `receiveBatch`
@@ -1436,18 +1433,16 @@ export class PSRoom extends PSStreamModel<Args | null> implements RoomOptions {
 			PS.user.logOut();
 		},
 		'reconnect,connect'() {
-			if (this.connected) {
-				if (this.connected !== true) return this.errorReply(`You are already connecting.`);
-				return this.errorReply(`You are already connected.`);
-			}
-
 			if (!PS.isOffline) {
 				// connect to room
-				try {
-					this.connect();
-				} catch (err: any) {
-					this.errorReply(err.message);
+				if (this.connected) {
+					if (this.connected !== true) return this.errorReply(`You are already connecting.`);
+					return this.errorReply(`You are already connected.`);
 				}
+				if (this.connectMode === null) {
+					return this.errorReply(`This room is not designed to connect to a server room`);
+				}
+				this.connect();
 				return;
 			}
 
@@ -1950,10 +1945,10 @@ export class PSRoom extends PSStreamModel<Args | null> implements RoomOptions {
 		PS.send(msg, this.id);
 	}
 	destroy() {
-		if (this.connected) {
+		if (this.connected && this.connected !== 'pending-login') {
 			this.sendDirect(`/noreply /leave ${this.id}`);
-			this.connected = false;
 		}
+		this.connected = false;
 		this.dismissAllNotifications();
 	}
 }
@@ -1963,6 +1958,7 @@ class PlaceholderRoom extends PSRoom {
 	constructor(options: RoomOptions) {
 		super(options);
 		this.isPlaceholder = true;
+		this.connectMode = options.connectMode;
 	}
 	override handleLine(args: Args): boolean {
 		if (super.handleLine(args)) return true;
@@ -2249,17 +2245,7 @@ export const PS = new class extends PSModel {
 		}
 
 		// Create rooms before /autojoin is sent to the server
-		let autojoin = this.prefs.autojoin;
-		if (autojoin) {
-			if (typeof autojoin === 'string') {
-				autojoin = { showdown: autojoin };
-			}
-			let rooms = autojoin[this.server.id] || '';
-			for (let title of rooms.split(",")) {
-				const id = /[^a-z0-9-]/.test(title) ? toID(title) as any as RoomID : title as RoomID;
-				this.addRoom({ id, title, connected: 'pending', autofocus: false });
-			}
-		}
+		this.setupAutojoinRooms();
 
 		// for old versions of Safari
 		if (window.webkitNotification) {
@@ -2463,13 +2449,11 @@ export const PS = new class extends PSModel {
 					room = this.rooms[roomid2];
 				}
 				if (room) {
-					if (room.connectMode === 'pending-reconnect') {
-						room.connectMode = 'normal';
-						if (room.handleReconnect(msg)) {
-							room.connected = true;
-							return;
-						}
+					if (room.connectMode === 'normal' && room.handleReconnect(msg)) {
+						room.connected = true;
+						return;
 					}
+					room.connectMode = 'normal';
 					room.connected = true;
 				}
 				this.updateAutojoin();
@@ -2486,28 +2470,27 @@ export const PS = new class extends PSModel {
 				continue;
 			} case 'noinit': {
 				room = PS.rooms[roomid2];
-				const roomPreviouslyConnected = room?.connected === true || room?.connectMode === 'pending-reconnect';
 				if (!room && roomid2.startsWith('battle-') && args[1] === 'nonexistent') {
 					// possible replay; init a battle room for it
 					room = this.addRoom({
 						id: roomid2,
 						type: 'battle',
-						connectMode: null,
+						connectMode: 'not-found',
 					});
 					(room as BattleRoom).rejoining = false;
-				}
-				if (room) {
+					batch.push(args);
+				} else if (room) {
 					room.connected = false;
 					if (args[1] === 'namerequired') {
-						room.connectMode = 'pending-login';
+						room.connected = 'pending-login';
 						if (!PS.user.initializing) {
 							batch.push(['error', args[2]]);
 						}
 					} else if (args[1] === 'nonexistent' || args[1] === 'joinfailed') {
 						// sometimes we assume a room is a chatroom when it's not
 						// when that happens, just ignore this error
-						if (room.type === 'chat' || room.type === 'battle') {
-							room.connectMode = roomPreviouslyConnected ? 'deleted' : 'not-found';
+						if (room.connectMode === 'normal' || room.connectMode === 'pending-init') {
+							room.connectMode = room.connectMode === 'normal' ? 'deleted' : 'not-found';
 							batch.push(args);
 						}
 					} else if (args[1] === 'rename') {
@@ -2538,10 +2521,7 @@ export const PS = new class extends PSModel {
 			}
 			batch.push(args);
 		}
-		if (room && isInit) {
-			room.connected = true;
-			batch.push(['initdone']);
-		}
+		if (room && isInit) batch.push(['initdone']);
 		room?.receiveBatch(batch);
 	}
 	send(msg: string, roomid?: RoomID) {
@@ -2686,7 +2666,8 @@ export const PS = new class extends PSModel {
 			const options: RoomOptions = room;
 			if (RoomType.title) options.title = RoomType.title;
 			options.type = type;
-			options.connectMode = undefined;
+			// ChatRoom was not actually a chatroom
+			if (options.connectMode === 'pending-init') options.connectMode = undefined;
 			const Model = RoomType.Model || PSRoom;
 			const newRoom = new Model(options);
 			this.rooms[roomid] = newRoom;
@@ -3219,6 +3200,28 @@ export const PS = new class extends PSModel {
 		return cleared;
 	}
 
+	/**
+	 * Doesn't send the `/autojoin` command, just makes clientside placeholder
+	 * rooms for them, and returns the list to pass to `/autojoin`
+	 * @returns autojoin list
+	 */
+	setupAutojoinRooms() {
+		let autojoin = this.prefs.autojoin;
+		if (!autojoin) return '';
+		if (typeof autojoin === 'string') autojoin = { showdown: autojoin };
+		const rooms = autojoin[this.server.id] || '';
+		for (const title of rooms.split(',')) {
+			if (!title) continue;
+			const id = /[^a-z0-9-]/.test(title) ? toID(title) as any as RoomID : title as RoomID;
+			const room = this.rooms[id];
+			if (room) {
+				if (room.canConnect()) room.connected = 'pending';
+			} else {
+				this.addRoom({ id, title, connected: 'pending', connectMode: 'pending-init', autofocus: false });
+			}
+		}
+		return rooms;
+	}
 	updateAutojoin() {
 		if (!PS.server.registered) return;
 		let autojoins: string[] = [];
