@@ -2443,6 +2443,7 @@ export const PS = new class extends PSModel {
 				isInit = true;
 				room = PS.rooms[roomid2];
 				const [, type] = args;
+				let isBattleReinit = false;
 				if (!room) {
 					room = this.addRoom({
 						id: roomid2,
@@ -2457,13 +2458,15 @@ export const PS = new class extends PSModel {
 						(room as BattleRoom).rejoining = msg.includes('\n|start\n');
 					}
 				} else {
+					isBattleReinit = room.type === 'battle';
 					room.type = type;
 					room.connected = 'init';
 					this.updateRoomTypes();
 					room = this.rooms[roomid2];
 				}
 				if (room) {
-					if (room.connectMode === 'pending-reconnect') {
+					// reset existing battle when |init| is sent 
+					if (room.connectMode === 'pending-reconnect' || isBattleReinit) {
 						room.connectMode = 'normal';
 						if (room.handleReconnect(msg)) {
 							room.connected = true;
