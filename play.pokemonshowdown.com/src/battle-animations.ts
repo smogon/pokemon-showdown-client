@@ -2804,7 +2804,6 @@ export class PokemonSprite extends Sprite {
 		for (const id in this.effects) this.removeEffect(id as ID, true);
 		this.animSubFade(true);
 		this.removeTransform();
-		this.animCommander(null);
 	}
 
 	dogarsCheck(pokemon: Pokemon) {
