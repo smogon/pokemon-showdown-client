@@ -197,7 +197,7 @@ it('reuses prepared rooms and picks up new autojoin preferences on connect', () 
 	const {PS, sent} = createBattleClient();
 	PS.server.id = 'showdown';
 	PS.prefs.autojoin = 'Test Room';
-	PS.prepareAutojoin();
+	PS.setupAutojoinRooms();
 	const room = PS.rooms.testroom;
 	assert.equal(room.connected, 'pending');
 	assert.deepEqual(sent, []);
