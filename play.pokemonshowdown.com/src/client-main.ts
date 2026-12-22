@@ -2465,7 +2465,7 @@ export const PS = new class extends PSModel {
 					room = this.rooms[roomid2];
 				}
 				if (room) {
-					// reset existing battle when |init| is sent 
+					// |init| includes the whole battle log, so reset any existing battle first to avoid replaying it twice
 					if (room.connectMode === 'pending-reconnect' || isBattleReinit) {
 						room.connectMode = 'normal';
 						if (room.handleReconnect(msg)) {
