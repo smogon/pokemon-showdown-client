@@ -1307,7 +1307,7 @@ export class ChatTextEntry extends preact.Component<{
 	}
 	override render() {
 		const { room } = this.props;
-		if (room.connectMode === null && room.id.startsWith('battle-')) {
+		if (room.type === 'battle' && room.connectMode === null && room.id.startsWith('battle-')) {
 			return <div
 				class="chat-log-add hasuserlist" onClick={this.focusIfNoSelection} style={{ left: this.props.left || 0 }}
 			><CopyableURLBox url={`https://psim.us/r/${room.id.slice(7)}`} /></div>;

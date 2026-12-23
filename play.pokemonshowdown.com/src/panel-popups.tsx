@@ -155,7 +155,8 @@ class UserPanel extends PSRoomPanel<UserRoom> {
 			// offline; server doesn't know the actual username
 			user.name = room.name;
 		}
-		const hideInteraction = room.id.startsWith('viewuser-');
+		const fakeZarel = room.args?.fakeZarel || (room.id === 'users' && room.userid === 'zarel');
+		const hideInteraction = fakeZarel || room.id.startsWith('viewuser-');
 
 		const group = PS.server.getGroup(room.name);
 		let groupName: preact.ComponentChild = group.name || null;
@@ -233,7 +234,13 @@ class UserPanel extends PSRoomPanel<UserRoom> {
 		}
 
 		const buttonbar = [];
-		if (!hideInteraction) {
+		if (fakeZarel) {
+			buttonbar.push(<p class="buttonbar">
+				<button class="button" data-href="battle-zarel">{TL`[Challenge]`}</button> {}
+				<button class="button" data-cmd="/chatzarel">{TL`[Chat]`}</button> {}
+				<button class="button" aria-label="More" disabled>{'\u2026'}</button>
+			</p>);
+		} else if (!hideInteraction) {
 			buttonbar.push(isSelf ? (
 				<p class="buttonbar">
 					<button class="button" disabled>{TL`[Challenge]`}</button> {}
@@ -263,7 +270,8 @@ class UserPanel extends PSRoomPanel<UserRoom> {
 			}
 		}
 
-		const avatar = user.avatar !== '[loading]' ? Dex.resolveAvatar(`${user.avatar || 'unknown'}`) : null;
+		const avatarID = fakeZarel ? 'scientist-gen4dp' : user.avatar;
+		const avatar = avatarID !== '[loading]' ? Dex.resolveAvatar(`${avatarID || 'unknown'}`) : null;
 		return [<div class="userdetails">
 			{avatar && (room.isSelf ? (
 				<img src={avatar} class="trainersprite yours" data-href="avatars" />

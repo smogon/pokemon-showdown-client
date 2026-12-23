@@ -5,8 +5,10 @@
  * @license AGPLv3
  */
 
+import preact from "../js/lib/preact";
 import { PS, PSRoom, type RoomID, type Team } from "./client-main.ts";
 import { PSPanelWrapper, PSRoomPanel } from "./panels.tsx";
+import { FormatDropdown } from "./panel-mainmenu.tsx";
 import { PSTeambuilder, TeamBox } from "./panel-teamdropdown.tsx";
 import { Dex, PSUtils, TL, toID, type ID } from "./battle-dex.ts";
 import { Teams } from "./battle-teams.ts";
@@ -18,7 +20,7 @@ const ADD_FOLDER_VALUE = '++';
 const TEAM_RENDER_BATCH = 50;
 const TEAM_ROW_HEIGHT_ESTIMATE = 53;
 
-class TeambuilderRoom extends PSRoom {
+export class TeambuilderRoom extends PSRoom {
 	readonly DEFAULT_FORMAT = Dex.modid;
 
 	/**
@@ -37,6 +39,14 @@ class TeambuilderRoom extends PSRoom {
 	exportDirty = false;
 	exportKey = 0;
 	pendingTeamScrollRestore: { key: string, top: number } | null = null;
+	openChatZarel = false;
+
+	openGreeting() {
+		this.openChatZarel = true;
+		this.curFolder = '';
+		if (!this.exportDirty) this.setExportMode(false);
+		this.update(null);
+	}
 
 	preserveTeamScroll(team: Team | undefined, elem?: HTMLElement | null) {
 		if (!team?.key || !elem) return;
@@ -254,6 +264,13 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 	}
 	override componentDidUpdate() {
 		super.componentDidUpdate();
+		const room = this.props.room;
+		if (room.openChatZarel) {
+			room.openChatZarel = false;
+			this.resetTeamScroll = true;
+			const greeting = this.base?.querySelector<HTMLDetailsElement>('details.mini-window');
+			if (greeting) greeting.open = true;
+		}
 		if (this.resetTeamScroll) {
 			this.resetTeamScroll = false;
 			const pane = this.base?.querySelector('.teampane');
@@ -262,7 +279,6 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 		this.handleTeamScroll();
 		const scrollFocus = this.teamFocusScrollPending;
 		this.teamFocusScrollPending = false;
-		const room = this.props.room;
 		const restore = room.pendingTeamScrollRestore;
 		if (!restore) {
 			if (scrollFocus && this.teamListFocusIndex >= 0) {
@@ -924,9 +940,11 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 		this.teamListFocusIndex = Math.min(this.teamListFocusIndex, this.teamList.length - 1);
 		const focusedTeam = this.teamList[this.teamListFocusIndex];
 
+		const greeting = !room.curFolder && <TeambuilderGreeting />;
 		if (room.exportMode) {
 			const exportedTeams = filteredTeams.filter(Boolean) as Team[];
 			return <div class="teampane">
+				{greeting}
 				<p>
 					<button data-cmd="/backup" class="button">
 						<i class="fa fa-caret-left" aria-hidden></i> {TL`[Back]`}
@@ -965,6 +983,7 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 		const renderLimit = this.getTeamRenderLimit(filteredTeams);
 		return <div class="teampane" onScroll={this.handleTeamScroll}>
 			{window.TeamEditorState && TeamEditorState.renderClipboard(this.cancelClipboard)}
+			{greeting}
 			<h2>
 				<span class="teambuilder-folder-title">
 					{this.renderFolderTitle()} {}
@@ -1108,6 +1127,341 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 			</div>
 			{this.renderTeamPane()}
 		</PSPanelWrapper>;
+	}
+}
+
+type GreetingResponseID = keyof typeof TeambuilderGreeting.responses;
+type GreetingMessage = string | ((name: string) => string);
+
+interface GreetingResponse {
+	message: readonly GreetingMessage[];
+	replies: readonly { message?: GreetingMessage, next: GreetingResponseID }[];
+	challenge?: 'rps' | 'chess';
+}
+
+class TeambuilderGreeting extends preact.Component {
+	static readonly responses = {
+		hello: {
+			message: [
+				// dumb hack so we don't have to worry about when `formatText` is loaded
+				"/html Hi!",
+				"/html How was your day?",
+			],
+			replies: [
+				{ message: "I'd say it was pretty good", next: 'good' },
+				{ message: "Honestly bro? It sucked", next: 'bad' },
+				{ message: "Why am I talking to a teambuilder?", next: 'wtf' },
+			],
+		},
+		good: {
+			message: [
+				"Mine too!",
+				"I've made a lot of improvements to Showdown over the years and I'm working on more, and it's still fun for me.",
+			],
+			replies: [
+				{ message: "Wait. Why am I talking to a teambuilder?", next: 'wtf' },
+			],
+		},
+		bad: {
+			message: [
+				"Aww, that's too bad. :(",
+				"I hope playing on my site will help cheer you up!",
+			],
+			replies: [
+				{ message: "Wait. Why am I talking to a teambuilder?", next: 'wtf' },
+			],
+		},
+		wtf: {
+			message: [
+				"Hi! I'm Zarel! I made this site.",
+				"With a lot of help, of course. Hold on, I made a button for this.",
+				`/html <a class="button" href="/credits"><i class="fa fa-info-circle"></i> Credits</a>`,
+				"I've made a lot of buttons, actually.",
+				`/html <a class="button" href="/changebackground"><i class="fa fa-picture-o"></i> Change background</a>`,
+				"Did you know we have a Vertical Tabs layout on desktop now?",
+			],
+			replies: [
+				{
+					message: (name: string) => name ? `Nice to meet you, Zarel. I'm ${name}` : "Nice to meet you, Zarel.",
+					next: 'meet',
+				},
+				{ message: "What other changes are you proud of?", next: 'changes' },
+				{ message: "Wait, can I put buttons in chat messages too?", next: 'buttons' },
+				{ message: "That doesn't answer my question...", next: 'question' },
+			],
+		},
+		meet: {
+			message: [
+				(name: string) => name ? `Nice to meet you too, ${name}!` : "Nice to meet you too!",
+				"Was there anything you wanted to ask me?",
+			],
+			replies: [
+				{ message: "Wait, do I have the conversation initiative? I can control the conversation now?", next: 'initiative' },
+				{ message: "What's your favorite pokemon?", next: 'favpokemon' },
+				{ message: "What's your favorite food?", next: 'favfood' },
+				{ message: "What's your favorite color?", next: 'favcolor' },
+				{ message: "What's your favorite Pokémon Showdown feature?", next: 'changes' },
+			],
+		},
+		initiative: {
+			message: [
+				"Well, you did. You lost the initiative by asking that question.",
+				"(Let that be a lesson to you! A lesson useful for your future Pokémon battles!)",
+				"Anyway. Now that it's my turn. We're gonna play Rock Paper Scissors!",
+				"I'll be Rock!",
+			],
+			replies: [
+				{ message: "Rock", next: 'rock' },
+				{ message: "Paper", next: 'paper' },
+				{ message: "Scissors", next: 'scissors' },
+				{ message: "You can't do this to me! I have free will!", next: 'freewill' },
+			],
+		},
+		favpokemon: {
+			message: [
+				"A lot of people think it's Meloetta. But Meloetta's actually just the mascot.",
+				"My favorite Pokémon is actually Glimmora.",
+				"It's got a cool design and also it's got some pretty interesting things that make it useful competitively.",
+				"And I just think Rock is a really cool type that gets screwed over by the thing where no Rock moves have good accuracy.",
+				"And Rock type special attackers get to sidestep all that with Power Gem. And gems are cool.",
+				"Rocks are also really cool in real life. I could name one or two feldspars, if you know what I mean.",
+			],
+			replies: [
+				{ message: "And your favorite food?", next: 'favfood' },
+				{ message: "I'm done asking questions. Wanna play Rock Paper Scissors?", next: 'rps' },
+			],
+		},
+		favfood: {
+			message: [
+				"Blackberries. They're basically candy but healthy!",
+				"Scientists don't want you to know this One Weird Trick...",
+			],
+			replies: [
+				{ message: "And your favorite color?", next: 'favcolor' },
+				{ message: "I'm done asking questions. Wanna play Rock Paper Scissors?", next: 'rps' },
+			],
+		},
+		favcolor: {
+			message: [
+				"Teal.",
+				"Sometimes I think I like blue more and sometimes I think I like green more.",
+				"So of course my favorite color is the one where people argue about whether it's blue or green.",
+				"Fun fact: there are some colors that you can see that a computer screen can't display, and they're mostly shades of teal.",
+				"Look closely at the green light of a stoplight sometime.",
+				"It's not pure green (or people with red-green colorblindness couldn't tell it apart from red).",
+				"Instead, it's this brilliant blue-green.",
+			],
+			replies: [
+				{ message: "And your favorite Pokémon Showdown feature?", next: 'changes' },
+				{ message: "I'm done asking questions. Wanna play Rock Paper Scissors?", next: 'rps' },
+			],
+		},
+		buttons: {
+			message: [
+				"Nope, sorry, admin privilege.",
+				"You can use links, though. Go ahead and type in ``<<options>>``",
+			],
+			replies: [
+				{ message: "Like this? <<options>>", next: 'options' },
+				{ message: "You can't tell me what to do! <<avatars>>! <<login>>! <<faq>>! <<replays>>!", next: 'notoptions' },
+			],
+		},
+		options: {
+			message: [
+				"Yeah! Like that!",
+			],
+			replies: [
+				{ message: "I heard I could play Rock Paper Scissors with you here?", next: 'rps' },
+				{ message: "Wait, you never answered why I was talking to a teambuilder...", next: 'question' },
+			],
+		},
+		notoptions: {
+			message: [
+				"Oh, you sure showed me, by... clicking on a button that I made...",
+			],
+			replies: [
+				{ message: "Wait, you never answered why I was talking to a teambuilder...", next: 'question' },
+				{ message: "I heard I could play Rock Paper Scissors with you here?", next: 'rps' },
+			],
+		},
+		changes: {
+			message: [
+				"Oh, that's a tough one.",
+				"If you upload a custom background, we'll automatically recolor the main menu buttons to match.",
+				"It's a tiny feature we've had for over a decade but it's just one of those things that I hope people notice.",
+				"There's another one, the thing where you can drag teams between the teambuilder and folders on your computer.",
+				"It took so much work to get right and it's not used much but it's such a cool feature to me.",
+			],
+			replies: [
+				{ message: "Wait, you never answered why I was talking to a teambuilder...", next: 'question' },
+			],
+		},
+		question: {
+			message: [
+				"Look, let's be honest, it just wasn't a very good question.",
+				"Why are you talking to a teambuilder? Because you clicked the button for talking to the teambuilder.",
+				"You have free will, you know. Here's a button. You could just, like, not click it.",
+			],
+			replies: [
+				{ message: "I just lost the game", next: 'lost' },
+			],
+		},
+		freewill: {
+			message: [
+				"No you don't.",
+			],
+			replies: [
+				{ message: "I just lost the game", next: 'lost' },
+			],
+		},
+		lost: {
+			message: [
+				"UGH, now I lost too. This is all your fault.",
+			],
+			replies: [
+				{ message: "How can this be my fault? You made the button!", next: 'fault' },
+			],
+		},
+		fault: {
+			message: [
+				"Oh so it's my fault you can't refrain from clicking a button? Fine. No more buttons for you!",
+			],
+			replies: [
+				{ message: "Wait! Come back! Let's play rock paper scissors or something!", next: 'rps' },
+				{ message: "Bring it on! I really seriously want no more buttons.", next: 'nobuttons' },
+			],
+		},
+		nobuttons: {
+			message: [
+				"I have bad news for you. The rest of Showdown is full of buttons. You can't escape them.",
+				"Look down there. The teambuilder is full of buttons.",
+			],
+			replies: [],
+		},
+		rps: {
+			message: [
+				"Oh, yeah. Let's go! I'll be Rock!",
+			],
+			replies: [
+				{ message: "Rock", next: 'rock' },
+				{ message: "Paper", next: 'paper' },
+				{ message: "Scissors", next: 'scissors' },
+			],
+		},
+		paper: {
+			message: [
+				"You win!",
+				"Wait. Did... did you just cheat?",
+			],
+			replies: [
+				{ message: "How dare you! I would never!", next: 'realrps' },
+				{ message: "You said your choice first! What was I supposed to do?", next: 'realrps' },
+				{ message: "I plead the fifth! Fourth! Sixth? The one where I don't have to answer.", next: 'realrps' },
+			],
+		},
+		rock: {
+			message: [
+				"It's a tie!",
+				"Good old Rock. Nothing beats that.",
+				"Oh, I know how to make this better.",
+			],
+			replies: [],
+			challenge: 'rps',
+		},
+		scissors: {
+			message: [
+				"I win!",
+				"I know you didn't intentionally let me win. This is called trust. It's gotten me very far in life.",
+				"Oh, I know how to make this better.",
+			],
+			replies: [],
+			challenge: 'rps',
+		},
+		realrps: {
+			message: [
+				"Whatever. We're playing for real this time.",
+			],
+			replies: [],
+			challenge: 'rps',
+		},
+		better: {
+			message: [
+				"Yeah, fair enough, Rock Paper Scissors is for kids.",
+				"Real smart people play chess.",
+			],
+			replies: [],
+			challenge: 'chess',
+		},
+	} as const;
+	log!: BattleLog;
+	response: GreetingResponse = TeambuilderGreeting.responses.hello;
+
+	override componentDidMount() {
+		this.log = new BattleLog(
+			this.base!.querySelector<HTMLDivElement>('.chat-log')!,
+			null,
+			this.base!.querySelector<HTMLDivElement>('.message-log')!
+		);
+		this.addResponse();
+	}
+	override componentWillUnmount() {
+		this.log.destroy();
+	}
+
+	formatMessage(message: GreetingMessage) {
+		return typeof message === 'string' ? message : message(PS.user.named ? PS.user.name : '');
+	}
+	addResponse() {
+		for (const message of this.response.message) {
+			this.log.add(['c', '~Zarel', this.formatMessage(message)]);
+		}
+	}
+	choose(reply: GreetingResponse['replies'][number]) {
+		this.response = TeambuilderGreeting.responses[reply.next];
+		this.forceUpdate(() => {
+			if (reply.message) this.log.add(['c', PS.user.named ? PS.user.name : ' You', this.formatMessage(reply.message)]);
+			this.addResponse();
+		});
+	}
+
+	override render() {
+		const replies = this.response.replies;
+		const challenge = this.response.challenge;
+		return <details class="mini-window" open style="margin-left: 0; max-width: 500px; width: auto;">
+			<summary class="mini-window-header">[DM] ~Zarel</summary>
+			<div class="mini-window-contents mini-window-flex ps-room-light">
+				<div
+					class="chat-log" role="log" aria-label="Chat with Zarel"
+					style="border-bottom-left-radius: 5px; border-bottom-right-radius: 5px; background: none; max-height: 80vh"
+				>
+					<div class="inner message-log" role="log" style="padding: 6px 8px"></div>
+					{challenge && <div class="challenge">
+						<p>Zarel wants to battle!</p>
+						<p><label class="label">Game:<br />
+							<FormatDropdown format={challenge === 'chess' ? 'Chess' : 'Rock Paper Scissors'} />
+						</label></p>
+						<p>
+							<a class="button" href={challenge === 'chess' ? '/battle-zarel-chess' : '/battle-zarel'}>
+								<strong>Accept</strong>
+							</a> {}
+							<button
+								class="button" disabled={challenge === 'chess'}
+								onClick={challenge === 'chess' ? undefined : () => this.choose({
+									message: '/me rejected the challenge', next: 'better',
+								})}
+							>Reject</button>
+						</p>
+					</div>}
+					{!!replies.length && <div style="padding: 6px 8px">
+						{replies.map(reply => <div>
+							<button class="button" onClick={() => this.choose(reply)} style="text-align: left">
+								{reply.message && this.formatMessage(reply.message)}
+							</button>
+						</div>)}
+					</div>}
+				</div>
+			</div>
+		</details>;
 	}
 }
 

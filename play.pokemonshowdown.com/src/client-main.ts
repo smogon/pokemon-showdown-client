@@ -16,6 +16,7 @@ import { PSModel, PSStreamModel } from './client-core.ts';
 import type { PSRoomPanel, PSRouter } from './panels.tsx';
 import { ChatRoom } from './panel-chat.tsx';
 import type { MainMenuRoom } from './panel-mainmenu.tsx';
+import type { TeambuilderRoom } from './panel-teambuilder.tsx';
 import { Dex, TL, toID, type ID } from './battle-dex.ts';
 import { BattleTextParser, type Args } from './battle-text-parser.ts';
 import type { BattleRoom } from './panel-battle.tsx';
@@ -1392,6 +1393,11 @@ export class PSRoom extends PSStreamModel<Args | null> implements RoomOptions {
 			const roomid = /[^a-z0-9-]/.test(target) ? toID(target) as any as RoomID : target as RoomID;
 			PS.join(roomid, { parentElem: elem });
 		},
+		'chatzarel'() {
+			PS.join('teambuilder' as RoomID);
+			const room = PS.rooms['teambuilder'] as TeambuilderRoom;
+			room.openGreeting();
+		},
 		'part,leave,close'(target, cmd, elem) {
 			const roomid = (/[^a-z0-9-]/.test(target) ? toID(target) as any as RoomID : target as RoomID) || this.id;
 			const room = PS.rooms[roomid];
@@ -2301,7 +2307,7 @@ export const PS = new class extends PSModel {
 				width: 660,
 				maxWidth: 660,
 			};
-		case 'battle': {
+		case 'battle-zarel': case 'battle': {
 			const sideBySide = !this.prefs.battlelayout ||
 				this.prefs.battlelayout === 'side-by-side' || this.prefs.battlelayout === 'side-by-side-overlay';
 			return {
@@ -2592,6 +2598,15 @@ export const PS = new class extends PSModel {
 		return 0;
 	}
 	createRoom(options: RoomOptions) {
+		if ((options.id === 'battle-zarel' || options.id === 'battle-zarel-chess') && !this.roomTypes['battle-zarel']) {
+			options.type = 'battle-zarel';
+			if (this.roomTypes.battle) {
+				this.loadZarelBattle();
+			} else {
+				// A direct link can open before the base battle panel has loaded.
+				document.addEventListener('DOMContentLoaded', () => this.loadZarelBattle(), { once: true });
+			}
+		}
 		options.location ||= this.getRouteLocation(options.id);
 		options.location = this.normalizeRoomLocation(options.location);
 		options.type ||= this.getRoute(options.id) || '';
@@ -2602,6 +2617,19 @@ export const PS = new class extends PSModel {
 		const room = new Model(options);
 		room.location = this.normalizeRoomLocation(room.location);
 		return room;
+	}
+	private loadZarelBattle() {
+		if (document.getElementById('panel-battle-zarel')) return;
+		const script = document.createElement('script');
+		script.id = 'panel-battle-zarel';
+		script.src = Config.testclient ? 'js/panel-battle-zarel.js' : '/js/panel-battle-zarel.js';
+		script.onerror = () => {
+			script.remove();
+			const pending = Object.values(this.rooms).filter(room => room?.isPlaceholder && room.type === 'battle-zarel');
+			for (const room of pending) this.leave(room!.id);
+			if (pending.length) this.alert("Couldn't load the battle with Zarel. Try joining again.");
+		};
+		document.head.appendChild(script);
 	}
 	normalizeRoomLocation(location: string): PSRoomLocation;
 	normalizeRoomLocation(location: string | undefined): PSRoomLocation | undefined;

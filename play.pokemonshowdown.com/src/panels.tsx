@@ -1079,11 +1079,14 @@ export class PSView extends preact.Component {
 				if (elem.classList.contains('username')) {
 					const name = elem.getAttribute('data-name') || elem.innerText;
 					const userid = toID(name);
-					const roomid = `${elem.classList.contains('no-interact') ? 'viewuser' : 'user'}-${userid}` as RoomID;
+					const fakeZarel = userid === 'zarel' &&
+						(clickedRoom?.type === 'teambuilder' || clickedRoom?.type === 'battle-zarel');
+					const viewOnly = fakeZarel || elem.classList.contains('no-interact');
+					const roomid = `${viewOnly ? 'viewuser' : 'user'}-${userid}` as RoomID;
 					PS.join(roomid, {
 						parentElem: elem,
 						rightPopup: elem.className === 'userbutton username',
-						args: { username: name },
+						args: { username: name, fakeZarel },
 					});
 					ev.preventDefault();
 					ev.stopImmediatePropagation();

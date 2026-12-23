@@ -465,8 +465,8 @@ class TimerButton extends preact.Component<{ room: BattleRoom, top: number }> {
 	}
 };
 
-class BattlePanel extends PSRoomPanel<BattleRoom> {
-	static readonly id = 'battle';
+export class BattlePanel<T extends BattleRoom = BattleRoom> extends PSRoomPanel<T> {
+	static readonly id: string = 'battle';
 	static readonly routes = ['battle-*', 'game-*'];
 	static readonly Model = BattleRoom;
 	static getTitle(room: PSRoom) {
@@ -745,7 +745,7 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 		moveData: { pp?: number, maxpp?: number, disabled?: boolean },
 	} | null) {
 		if (!props) {
-			return <button class="movebutton" disabled>&nbsp;</button>;
+			return <button class="movebutton" disabled />;
 		}
 		const pp = props.moveData.maxpp ? `${props.moveData.pp!}/${props.moveData.maxpp}` : '\u2014';
 		return <button
@@ -755,7 +755,7 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 		>
 			{props.name}<br />
 			<small class="type">{props.type} <span class="effectiveness-icon">{props.tags}</span></small> {}
-			<small class="pp">{pp}</small>&nbsp;
+			<small class="pp">{pp}</small>
 		</button>;
 	}
 	renderPokemonButton(props: {
@@ -1447,6 +1447,12 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 		e.stopPropagation();
 	};
 
+	renderChatEntry(left: number, tinyLayout: boolean) {
+		return <ChatTextEntry
+			room={this.props.room} onMessage={this.send} onKey={this.onKey} left={left} tinyLayout={tinyLayout}
+		/>;
+	}
+
 	override render() {
 		this.updateLayout();
 		const room = this.props.room;
@@ -1469,7 +1475,7 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 					<div style="height:18px;position:relative">
 						<ChatUserList room={room} top={0} minimized />
 					</div>
-					<ChatTextEntry room={room} onMessage={this.send} onKey={this.onKey} left={0} tinyLayout={room.width < 400} />
+					{this.renderChatEntry(0, room.width < 400)}
 					<div style={`height:${battleHeight}px;width:${battleWidth}px;margin: 0 auto;position:relative`}>
 						<BattleDiv room={room} />
 					</div>
@@ -1514,7 +1520,7 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 						{this.renderConnectError()}
 					</div>
 				</ChatLog>
-				<ChatTextEntry room={room} onMessage={this.send} onKey={this.onKey} left={0} tinyLayout={room.width < 400} />
+				{this.renderChatEntry(0, room.width < 400)}
 				<ChatUserList room={room} top={battleHeight} minimized />
 				{(room.battle && !room.battle.ended && room.request && room.battle.mySide.id === PS.user.userid) &&
 					<TimerButton room={room} top={battleHeight + 7} />}
@@ -1550,7 +1556,7 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 				</div>
 				<div style={!showingChat ? 'display:none;' : ''}>
 					<ChatLog class={logClass} room={room} noSubscription hasPreempt />
-					<ChatTextEntry room={room} onMessage={this.send} onKey={this.onKey} tinyLayout />
+					{this.renderChatEntry(0, true)}
 					<ChatUserList room={room} minimized />
 				</div>
 				{showingChat ? (
@@ -1594,9 +1600,7 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 			>
 				{}
 			</ChatLog>
-			<ChatTextEntry
-				room={room} onMessage={this.send} onKey={this.onKey} left={battleWidth} tinyLayout={room.width < battleWidth + 340}
-			/>
+			{this.renderChatEntry(battleWidth, room.width < battleWidth + 340)}
 			<ChatUserList room={room} left={battleWidth} minimized />
 		</PSPanelWrapper>;
 	}
