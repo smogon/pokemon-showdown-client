@@ -3339,6 +3339,20 @@ class SetImportForm extends preact.Component<{
 		this.refreshText();
 		this.props.onChange();
 	};
+	pasteText = (ev: ClipboardEvent) => {
+		const textbox = this.textbox;
+		if (this.props.editor.readonly || !textbox || !ev.clipboardData) return;
+		const text = ev.clipboardData.getData('text/plain');
+		const formatted = Teams.formatPastedSet(text);
+		if (formatted === text) return;
+
+		ev.preventDefault();
+		// Keep the paste in the browser's undo history where insertText is supported.
+		if (!document.execCommand('insertText', false, formatted)) {
+			textbox.setRangeText(formatted, textbox.selectionStart, textbox.selectionEnd, 'end');
+			this.inputText();
+		}
+	};
 	inputText = () => {
 		const { editor, setIndex } = this.props;
 		if (editor.readonly || !this.textbox) return;
@@ -3377,7 +3391,7 @@ class SetImportForm extends preact.Component<{
 				{this.state.error && <p class="message-error">{this.state.error}</p>}
 				<textarea
 					ref={this.setTextbox} class="textbox set-import-textbox" rows={14}
-					readOnly={editor.readonly} onInput={this.inputText}
+					readOnly={editor.readonly} onInput={this.inputText} onPaste={this.pasteText}
 					style="min-height:6em"
 				></textarea>
 				<SetSourceButtons
