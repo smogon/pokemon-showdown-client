@@ -285,8 +285,8 @@ export class BattleRoom extends ChatRoom {
 		BattleChoiceBuilder.fixRequest(request, this.battle);
 
 		if (request.side) {
-			this.battle.myPokemon = request.side.pokemon;
 			this.battle.setViewpoint(request.side.id);
+			this.battle.setMyPokemon(request.side.pokemon);
 			this.side = request.side;
 		}
 		if (request.ally) {

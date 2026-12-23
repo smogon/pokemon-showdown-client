@@ -1159,7 +1159,6 @@
 		},
 		updateSide: function () {
 			var sideData = this.request.side;
-			this.battle.myPokemon = sideData.pokemon;
 			this.battle.setViewpoint(sideData.id);
 			for (var i = 0; i < sideData.pokemon.length; i++) {
 				var pokemonData = sideData.pokemon[i];
@@ -1172,6 +1171,7 @@
 				pokemonData.getHPColorClass = Pokemon.prototype.getHPColorClass;
 				pokemonData.getHPColor = Pokemon.prototype.getHPColor;
 			}
+			this.battle.setMyPokemon(sideData.pokemon);
 		},
 		addAlly: function (allyData) {
 			this.battle.myAllyPokemon = allyData.pokemon;

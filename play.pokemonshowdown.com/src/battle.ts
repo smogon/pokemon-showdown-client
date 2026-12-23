@@ -92,6 +92,7 @@ export class Pokemon implements PokemonDetails, PokemonHealth {
 	ability = '';
 	baseAbility = '';
 	item = '';
+	itemStep = -1;
 	itemEffect = '';
 	prevItem = '';
 	prevItemEffect = '';
@@ -133,6 +134,10 @@ export class Pokemon implements PokemonDetails, PokemonHealth {
 
 	isActive() {
 		return this.side.active.includes(this);
+	}
+	setItem(item: string) {
+		this.item = item;
+		this.itemStep = this.side.battle.currentStep;
 	}
 
 	/** @deprecated */
@@ -798,6 +803,7 @@ export class Side {
 		const poke = new Pokemon(data, this);
 		if (oldPokemon) {
 			poke.item = oldPokemon.item;
+			poke.itemStep = oldPokemon.itemStep;
 			poke.baseAbility = oldPokemon.baseAbility;
 			poke.teraType = oldPokemon.teraType;
 		}
@@ -1076,8 +1082,13 @@ export interface ServerPokemon extends PokemonDetails, PokemonHealth {
 	terastallized: string;
 }
 
+interface BattleTeamSnapshot {
+	step: number;
+	pokemon: ServerPokemon[];
+}
+
 export class Battle {
-	scene: BattleSceneStub;
+	scene: BattleScene | BattleSceneStub;
 
 	viewpointSwitched = false;
 
@@ -1149,6 +1160,8 @@ export class Battle {
 	sides: Side[] = null!;
 	myPokemon: ServerPokemon[] | null = null;
 	myAllyPokemon: ServerPokemon[] | null = null;
+	private displayedTeam: BattleTeamSnapshot | null = null;
+	private pendingTeams: BattleTeamSnapshot[] = [];
 	lastMove = '';
 
 	gen = 8;
@@ -1338,6 +1351,8 @@ export class Battle {
 		}
 		this.myPokemon = null;
 		this.myAllyPokemon = null;
+		this.displayedTeam = null;
+		this.pendingTeams = [];
 
 		// DOM state
 		this.scene.reset();
@@ -1580,7 +1595,7 @@ export class Battle {
 				const previousLine = this.stepQueue[this.currentStep - 1];
 				const zPower = previousLine.startsWith('|-zpower');
 				if (move.isZ && zPower) {
-					pokemon.item = move.isZ;
+					pokemon.setItem(move.isZ);
 					let item = Dex.items.get(move.isZ);
 					if (item.zMoveFrom) moveName = item.zMoveFrom;
 				} else if (move.name.startsWith('Z-') && zPower) {
@@ -1588,7 +1603,7 @@ export class Battle {
 					move = Dex.moves.get(moveName);
 					if (window.BattleItems) {
 						for (let item in BattleItems) {
-							if (BattleItems[item].zMoveType === move.type) pokemon.item = item;
+							if (BattleItems[item].zMoveType === move.type) pokemon.setItem(item);
 						}
 					}
 				}
@@ -1799,7 +1814,7 @@ export class Battle {
 				if (effect.effectType === 'Item') {
 					const itemPoke = ofpoke || poke;
 					if (itemPoke.prevItem !== effect.name && !CONSUMED.includes(itemPoke.prevItemEffect)) {
-						itemPoke.item = effect.name;
+						itemPoke.setItem(effect.name);
 					}
 				}
 				switch (effect.id) {
@@ -1857,7 +1872,7 @@ export class Battle {
 				this.activateAbility(ofpoke || poke, effect);
 				if (effect.effectType === 'Item' && !CONSUMED.includes(poke.prevItemEffect)) {
 					if (poke.prevItem !== effect.name) {
-						poke.item = effect.name;
+						poke.setItem(effect.name);
 					}
 				}
 				switch (effect.id) {
@@ -2127,7 +2142,7 @@ export class Battle {
 			let fromeffect = Dex.getEffect(kwArgs.from);
 			let ofpoke = this.getPokemon(kwArgs.of);
 			if (fromeffect.id === 'clearamulet') {
-				ofpoke!.item = 'Clear Amulet';
+				ofpoke!.setItem('Clear Amulet');
 			} else {
 				this.activateAbility(ofpoke || poke, fromeffect);
 			}
@@ -2189,13 +2204,13 @@ export class Battle {
 				break;
 
 			case 'safetygoggles':
-				poke.item = 'Safety Goggles';
+				poke.setItem('Safety Goggles');
 				break;
 			case 'protectivepads':
-				poke.item = 'Protective Pads';
+				poke.setItem('Protective Pads');
 				break;
 			case 'abilityshield':
-				poke.item = 'Ability Shield';
+				poke.setItem('Ability Shield');
 				break;
 			}
 			this.log(args, kwArgs);
@@ -2233,7 +2248,7 @@ export class Battle {
 			poke.status = args[2] as Dex.StatusName;
 			this.activateAbility(ofpoke || poke, effect);
 			if (effect.effectType === 'Item') {
-				ofpoke.item = effect.name;
+				ofpoke.setItem(effect.name);
 			}
 
 			switch (args[2]) {
@@ -2346,7 +2361,7 @@ export class Battle {
 					throw new Error('No Pokemon in -item message');
 				}
 			}
-			poke.item = item.name;
+			poke.setItem(item.name);
 			poke.itemEffect = '';
 			poke.removeVolatile('airballoon' as ID);
 			if (item.id === 'airballoon') poke.addVolatile('airballoon' as ID);
@@ -2374,7 +2389,7 @@ export class Battle {
 				case 'thief':
 				case 'covet':
 					// simulate the removal of the item from the ofpoke
-					ofpoke!.item = '';
+					ofpoke!.setItem('');
 					ofpoke!.itemEffect = '';
 					ofpoke!.prevItem = item.name;
 					ofpoke!.prevItemEffect = 'stolen';
@@ -2414,7 +2429,7 @@ export class Battle {
 			let item = Dex.items.get(args[2]);
 			let effect = Dex.getEffect(kwArgs.from);
 			if (this.gen > 4 || effect.id !== 'knockoff') {
-				poke.item = '';
+				poke.setItem('');
 				poke.itemEffect = '';
 				poke.prevItem = item.name;
 				poke.prevItemEffect = '';
@@ -2619,7 +2634,7 @@ export class Battle {
 			let poke = this.getPokemon(args[1])!;
 			let item = Dex.items.get(args[3]);
 			if (args[3]) {
-				poke.item = item.name;
+				poke.setItem(item.name);
 			}
 			this.log(args, kwArgs);
 			break;
@@ -3007,15 +3022,15 @@ export class Battle {
 			this.activateAbility(poke, effect);
 			switch (effect.id) {
 			case 'poltergeist':
-				poke.item = kwArgs.item;
+				poke.setItem(kwArgs.item);
 				poke.itemEffect = 'disturbed';
 				break;
 			case 'symbiosis':
-				poke.item = '';
+				poke.setItem('');
 				poke.itemEffect = '';
 				poke.prevItem = kwArgs.item;
 				poke.prevItemEffect = 'given away';
-				target!.item = kwArgs.item;
+				target!.setItem(kwArgs.item);
 				target!.itemEffect = 'shared';
 				break;
 			case 'grudge':
@@ -3129,13 +3144,13 @@ export class Battle {
 				poke.rememberMove(kwArgs.move, effect.id === 'leppaberry' ? -10 : -5);
 				break;
 			case 'focusband':
-				poke.item = 'Focus Band';
+				poke.setItem('Focus Band');
 				break;
 			case 'quickclaw':
-				poke.item = 'Quick Claw';
+				poke.setItem('Quick Claw');
 				break;
 			case 'abilityshield':
-				poke.item = 'Ability Shield';
+				poke.setItem('Ability Shield');
 				break;
 			default:
 				if (kwArgs.broken) { // for custom moves that break protection
@@ -3439,6 +3454,36 @@ export class Battle {
 		}
 		return null;
 	}
+	setMyPokemon(pokemon: ServerPokemon[]) {
+		this.myPokemon = pokemon;
+		// The server sends each private request after the battle messages it reflects.
+		const snapshot = { step: this.stepQueue.length, pokemon };
+		if (this.atQueueEnd) {
+			this.displayedTeam = snapshot;
+		} else {
+			this.pendingTeams.push(snapshot);
+		}
+	}
+	getDisplayedPokemon(pokemon: Pokemon): ServerPokemon | null {
+		const team = this.displayedTeam;
+		if (!team || pokemon.side !== this.mySide) return null;
+		const teraSuffix = /, tera:[a-z]+$/i;
+		const searchid = pokemon.searchid.replace(teraSuffix, '');
+		let match = null;
+		for (const entry of team.pokemon) {
+			if (entry.searchid.replace(teraSuffix, '') !== searchid) continue;
+			if (match) return null;
+			match = entry;
+		}
+		if (!match) return null;
+		return {
+			...match,
+			hp: pokemon.hp,
+			maxhp: pokemon.maxhp,
+			item: pokemon.itemStep >= team.step ? pokemon.item : match.item,
+			terastallized: pokemon.terastallized,
+		};
+	}
 	getPokemon(pokemonid: string | undefined, faintedOnly = false) {
 		if (!pokemonid || pokemonid === '??' || pokemonid === 'null' || pokemonid === 'false') {
 			return null;
@@ -3738,9 +3783,9 @@ export class Battle {
 		case 'poke': {
 			let pokemon = this.rememberTeamPreviewPokemon(args[1], args[2]);
 			if (args[3] === 'mail') {
-				pokemon.item = '(mail)';
+				pokemon.setItem('(mail)');
 			} else if (args[3] === 'item') {
-				pokemon.item = '(exists)';
+				pokemon.setItem('(exists)');
 			}
 			break;
 		}
@@ -3771,7 +3816,7 @@ export class Battle {
 				const details = set.species + (!set.level || set.level === 100 ? '' : `, L${set.level}`) +
 					(!set.gender || set.gender === 'N' ? '' : `, ${set.gender}`) + (set.shiny ? ', shiny' : '');
 				const pokemon = side.addPokemon('', '', details);
-				if (set.item) pokemon.item = set.item;
+				if (set.item) pokemon.setItem(set.item);
 				if (set.ability) pokemon.rememberAbility(set.ability);
 				for (const move of set.moves) {
 					pokemon.rememberMove(move, 0);
@@ -4035,6 +4080,9 @@ export class Battle {
 
 		let interruptionCount: number;
 		do {
+			while (this.pendingTeams.length && this.pendingTeams[0].step <= this.currentStep) {
+				this.displayedTeam = this.pendingTeams.shift()!;
+			}
 			// modified in this.run() but idk how to tell TS that
 			this.waitForAnimations = true;
 			if (this.currentStep >= this.stepQueue.length) {
@@ -4045,6 +4093,7 @@ export class Battle {
 					this.scene.updateBgm();
 				}
 				this.subscription?.('atqueueend');
+				if (this.atQueueEnd && 'tooltips' in this.scene) this.scene.tooltips.refreshActivePokemonTooltip();
 				return;
 			}
 
@@ -4074,6 +4123,7 @@ export class Battle {
 		}
 
 		if (!animations) return;
+		if ('tooltips' in this.scene) this.scene.tooltips.refreshActivePokemonTooltip();
 
 		interruptionCount = this.scene.interruptionCount;
 		animations.done(() => {

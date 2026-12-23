@@ -161,6 +161,7 @@ export class BattleTooltips {
 	static longTapTimeout: Timeout | null = null;
 	static elem: HTMLDivElement | null = null;
 	static parentElem: HTMLElement | null = null;
+	private static current: BattleTooltips | null = null;
 	static isLocked = false;
 	static isPressed = false;
 	static outsideClickListenerAdded = false;
@@ -174,6 +175,7 @@ export class BattleTooltips {
 		BattleTooltips.elem.parentNode!.removeChild(BattleTooltips.elem);
 		BattleTooltips.elem = null;
 		BattleTooltips.parentElem = null;
+		BattleTooltips.current = null;
 		BattleTooltips.isLocked = false;
 		$('#tooltipwrapper').removeClass('tooltip-locked tooltip-locking-click tooltip-locking-tap');
 	}
@@ -311,6 +313,17 @@ export class BattleTooltips {
 		BattleTooltips.hideTooltip();
 	}
 
+	refreshActivePokemonTooltip() {
+		const elem = BattleTooltips.parentElem;
+		if (BattleTooltips.current !== this || !elem?.dataset.tooltip?.startsWith('activepokemon|')) return;
+		const wasLocked = BattleTooltips.isLocked;
+		if (!document.documentElement.contains(elem) || !this.showTooltip(elem)) {
+			BattleTooltips.hideTooltip();
+		} else if (wasLocked) {
+			this.lockTooltip();
+		}
+	}
+
 	showTooltip(elem: HTMLElement) {
 		const args = (elem.dataset.tooltip || '').split('|');
 		const [type] = args;
@@ -371,14 +384,15 @@ export class BattleTooltips {
 				side = this.battle.sides[side.n + 2];
 			}
 			let pokemon = side.active[activeIndex];
+			if (!pokemon) return false;
 			let serverPokemon = null;
-			if (side === this.battle.mySide && this.battle.myPokemon) {
+			if (!this.battle.atQueueEnd) {
+				serverPokemon = this.battle.getDisplayedPokemon(pokemon);
+			} else if (side === this.battle.mySide && this.battle.myPokemon) {
 				serverPokemon = this.battle.myPokemon[pokemonIndex];
-			}
-			if (side === this.battle.mySide.ally && this.battle.myAllyPokemon) {
+			} else if (side === this.battle.mySide.ally && this.battle.myAllyPokemon) {
 				serverPokemon = this.battle.myAllyPokemon[pokemonIndex];
 			}
-			if (!pokemon) return false;
 			buf = this.showPokemonTooltip(pokemon, serverPokemon, true);
 			break;
 		}
@@ -500,6 +514,7 @@ export class BattleTooltips {
 		}
 
 		BattleTooltips.parentElem = hoveredElem || null;
+		BattleTooltips.current = this;
 		return true;
 	}
 
@@ -914,8 +929,6 @@ export class BattleTooltips {
 	showPokemonTooltip(
 		clientPokemon: Pokemon | null, serverPokemon?: ServerPokemon | null, isActive?: boolean, illusionIndex?: number
 	) {
-		// we're not at queue end, and serverPokemon is for a future state
-		if (clientPokemon && !this.battle.atQueueEnd) serverPokemon = null;
 		const pokemon = clientPokemon || serverPokemon!;
 		let text = '';
 		let genderBuf = '';
