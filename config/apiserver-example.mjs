@@ -225,6 +225,9 @@ export const config = {
 	 * @type {((this: Session, userid: string, hash: string) => boolean | Promise<boolean>) | null}
 	 */
 	passwordNeedsRehash: null,
+
+	/** @type {number | null} */
+	smogonBotID: null,
 };
 
 /**

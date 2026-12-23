@@ -76,10 +76,13 @@ function signForSmogon(data: string) {
 	return signAsync(data, key);
 }
 
-export const smogonFetch = async (targetUrl: string, method: string, data: { [k: string]: any }) => {
+export const smogonFetch = async (
+	targetUrl: string, method: string, data: { [k: string]: any },
+	{ retry = true }
+) => {
 	const bodyText = JSON.stringify(data);
 	const hash = await signForSmogon(bodyText);
-	return redundantFetch(`https://www.smogon.com/${targetUrl}`, {
+	return (retry ? redundantFetch : fetch)(`https://www.smogon.com/${targetUrl}`, {
 		method,
 		body: new URLSearchParams({ data: bodyText, hash }),
 	});
@@ -1244,6 +1247,50 @@ export const actions: { [k: string]: QueryHandler } = {
 		return {
 			signed_username: await signForSmogon(params.username),
 		};
+	},
+	async 'smogon/createpost'(params) {
+		await this.requireMainServer();
+		if (this.getIp() !== Config.mainServerIP) {
+			throw new ActionError("Access denied.");
+		}
+		if (!Config.smogonBotID) {
+			throw new ActionError("Smogon posting is not configured.");
+		}
+		const threadID = Number(params.thread);
+		if (!Number.isInteger(threadID) || threadID <= 0) {
+			throw new ActionError("Invalid thread ID.");
+		}
+		if (!params.message?.trim()) {
+			throw new ActionError("No message specified.");
+		}
+
+		let status, raw;
+		try {
+			const res = await smogonFetch("forums/bridge", "POST", {
+				fn: 'create-post',
+				author: Config.smogonBotID,
+				thread_id: threadID,
+				message: params.message,
+			}, { retry: false });
+			status = res!.status;
+			raw = await res!.text();
+		} catch (e: any) {
+			throw new ActionError(`Request to Smogon failed (check the thread before retrying): ${e.message}`);
+		}
+
+		let out;
+		try {
+			out = JSON.parse(raw);
+		} catch {}
+		const error = out?.error || out?.errors?.[0];
+		if (error) throw new ActionError(`Smogon error: ${error.message || error}`);
+		const postID = Number(out?.post?.post_id || out?.post_id);
+		if (status !== 200 || !postID) {
+			throw new ActionError(
+				`Unexpected response from Smogon (check the thread before retrying): ${status} ${raw.slice(0, 200)}`
+			);
+		}
+		return { postID };
 	},
 	async 'smogon/assoc-ips'(params) {
 		const signature = params.hash;
