@@ -78,11 +78,11 @@ function signForSmogon(data: string) {
 
 export const smogonFetch = async (
 	targetUrl: string, method: string, data: { [k: string]: any },
-	{ retry = true }
+	options = { retry: true }
 ) => {
 	const bodyText = JSON.stringify(data);
 	const hash = await signForSmogon(bodyText);
-	return (retry ? redundantFetch : fetch)(`https://www.smogon.com/${targetUrl}`, {
+	return (options.retry ? redundantFetch : fetch)(`https://www.smogon.com/${targetUrl}`, {
 		method,
 		body: new URLSearchParams({ data: bodyText, hash }),
 	});
