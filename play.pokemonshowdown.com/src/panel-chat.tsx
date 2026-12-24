@@ -41,7 +41,6 @@ export class ChatRoom extends PSRoom {
 
 	// PM-only properties
 	pmTarget: string | null = null;
-	lastSentPM: string | null = null;
 	challengeMenuOpen = false;
 	initialSlash = false;
 	challenging: Challenge | null = null;
@@ -784,8 +783,6 @@ export class ChatRoom extends PSRoom {
 	}
 	override sendDirect(line: string) {
 		if (this.pmTarget) {
-			const isCommand = (line.startsWith('/') && !line.startsWith('//')) || line.startsWith('!');
-			this.lastSentPM = isCommand || this.id === 'dm-' ? null : line;
 			line = line.split('\n').filter(Boolean).map(row => `/pm ${this.pmTarget!}, ${row}`).join('\n');
 			PS.send(line);
 			return;
@@ -793,12 +790,13 @@ export class ChatRoom extends PSRoom {
 		super.sendDirect(line);
 	}
 	restoreLastPM() {
-		const lastSent = this.lastSentPM;
-		this.lastSentPM = null;
-		if (!lastSent) return;
+		if (this.id === 'dm-') return;
 		const textEntry: ChatTextEntry | undefined = (this as any).__textentry;
 		if (!textEntry || textEntry.getValue()) return;
-		textEntry.setValue(lastSent, lastSent.length);
+		const lastMessage = [...textEntry.history].reverse().find(line =>
+			!line.startsWith('!') && (!line.startsWith('/') || line.startsWith('//'))
+		);
+		if (lastMessage) textEntry.setValue(lastMessage, lastMessage.length);
 	}
 	setUsers(count: number, usernames: string[]) {
 		this.userCount = count;
