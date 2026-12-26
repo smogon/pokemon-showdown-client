@@ -52,7 +52,7 @@
     "babel-plugin-remove-import-export": "^1.1.1",
     "bcrypt": "^6.0.0",
     "google-auth-library": "^10.9.0",
-    "image-size": "^0.7.5",
+    "image-size": "^2.1.0",
     "mysql2": "^3.27.0",
     "pg": "^8.23.1",
     "pm2": "^7.1.2"
