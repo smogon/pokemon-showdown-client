@@ -1077,6 +1077,7 @@ export const Dex = new class implements ModdedDex {
 		].includes(species.id) && !(species.isMega && species.gen === 9);
 		if (gen >= 8 && homeExists) {
 			spriteData.spriteDir = 'sprites/home-centered';
+			if (species.forme.endsWith('-Gmax')) spriteData.spriteid = spriteid.replace(/gmax$/, '-gmax');
 			spriteData.x = 8;
 			spriteData.y = 10;
 			spriteData.h = 96;
