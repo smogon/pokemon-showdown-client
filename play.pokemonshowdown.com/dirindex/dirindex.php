@@ -208,9 +208,9 @@ if ($sort_by === 'name' || $sort_by === 'N') {
 } else if ($sort_by === 'size' || $sort_by === 'S') {
 	usort($fileinfo, fn($a, $b) => ($a['size'] <=> $b['size']) * ($sort_order === 'asc' ? 1 : -1));
 } else if ($sort_by === 'mtime' || $sort_by === 'M') {
-	usort($fileinfo, fn($a, $b) => $a['mtime'] <=> $b['mtime']) * ($sort_order === 'asc' ? 1 : -1);
+	usort($fileinfo, fn($a, $b) => ($a['mtime'] <=> $b['mtime']) * ($sort_order === 'asc' ? 1 : -1));
 } else if ($sort_by === 'type') {
-	usort($fileinfo, fn($a, $b) => $a['ext'] <=> $b['ext']) * ($sort_order === 'asc' ? 1 : -1);
+	usort($fileinfo, fn($a, $b) => ($a['ext'] <=> $b['ext']) * ($sort_order === 'asc' ? 1 : -1));
 } else { // name, dirs-first
 	usort($fileinfo, fn($a, $b) => !!$a['ext'] <=> !!$b['ext']) * ($sort_order === 'asc' ? 1 : -1);
 }
