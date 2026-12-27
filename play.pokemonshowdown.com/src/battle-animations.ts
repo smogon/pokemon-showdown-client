@@ -296,8 +296,28 @@ export class BattleScene implements BattleSceneStub {
 		if (!end.yscale && end.yscale !== 0 && start.yscale) end.yscale = start.yscale;
 		end = { ...start, ...end };
 
-		let startpos = this.pos(start, effect);
-		let endpos = this.posT(end, effect, transition, start);
+		const startpos = this.pos(start, effect);
+		const duration = end.time! - start.time;
+		const { w, h } = effect;
+		// Schedule simple particles up front so a late timer doesn't restart the entire
+		// animation. The underlying image stays hidden before and after the effect.
+		if (
+			transition === 'linear' && !after && end.opacity === 0 && duration > 0 && w && h &&
+			typeof $effect[0].animate === 'function' && !$.fx.off && !$effect.queue().length
+		) {
+			const keyframe = ({ left, top, width, height, opacity }: JQuery.PlainObject) => ({
+				transform: `translate(${left}px, ${top}px) scale(${width / w}, ${height / h})`,
+				opacity,
+			});
+			$effect.css({ left: 0, top: 0, width: w, height: h, transformOrigin: '0 0', opacity: 0 });
+			$effect[0].animate([keyframe(startpos), keyframe(this.pos(end, effect))], {
+				delay: start.time, duration,
+			});
+			// Keep the existing queue and interruption handling for this effect.
+			this.waitFor($effect.delay(end.time!));
+			return $effect;
+		}
+		const endpos = this.posT(end, effect, transition, start);
 
 		if (start.time) {
 			$effect.css({ ...startpos, opacity: 0 });
@@ -309,7 +329,7 @@ export class BattleScene implements BattleSceneStub {
 		} else {
 			$effect.css(startpos);
 		}
-		$effect.animate(endpos, end.time! - start.time);
+		$effect.animate(endpos, duration);
 		if (after === 'fade') {
 			$effect.animate({
 				opacity: 0,
