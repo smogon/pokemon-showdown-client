@@ -3541,14 +3541,11 @@ export class Battle {
 				this.messageFadeTime = 40;
 				this.isBlitz = true;
 			}
-			if (this.format.isLetsGo) {
-				this.dex = Dex.mod('gen7letsgo' as ID);
-			}
-			if (this.tier.includes('Super Staff Bros')) {
+			// The gen string sets the gen for us :D
+			if (!/^gen\d+$/.test(this.format.mod)) {
+				this.dex = Dex.mod(this.format.mod);
+			} else if (this.tier.includes('Super Staff Bros')) {
 				this.dex = Dex.mod('gen9ssb' as ID);
-			}
-			if (this.format.isChampions) {
-				this.dex = Dex.mod('champions' as ID);
 			}
 			this.log(args);
 			break;
@@ -3762,7 +3759,7 @@ export class Battle {
 			break;
 		}
 		case 'showteam': {
-			const team = Teams.unpack(args[2]);
+			const team = Teams.unpack(args[2], this.dex);
 			if (!team.length) return;
 			const side = this.getSide(args[1]);
 			side.openTeamSheet = true;
@@ -3830,6 +3827,8 @@ export class Battle {
 			this.resetTurnsSinceMoved();
 			let poke = this.getPokemon(args[1])!;
 			let move = Dex.moves.get(args[2]);
+			// move exclusive to the active mod
+			if (!move.exists) move = this.dex.moves.get(args[2]);
 			if (this.checkActive(poke)) return;
 			let poke2 = this.getPokemon(args[3]);
 			this.scene.beforeMove(poke);

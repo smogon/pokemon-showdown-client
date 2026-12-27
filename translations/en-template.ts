@@ -91,6 +91,7 @@ export const translations: TranslationCatalog = {
 	// TRANSLATORS: appends a parenthetical to a value, e.g. "Ability: ? (Levitate, Heatproof)"
 	// TRANSLATORS: note the leading space (fullwidth parens probably don't want one)
 	" ({PARENTHETICAL})": null,
+	"Custom items": null,
 
 	// #endregion Generic UI
 

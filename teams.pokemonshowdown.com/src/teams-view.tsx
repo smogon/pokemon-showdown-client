@@ -5,6 +5,7 @@ import { getShowdownUsername, query } from './utils.tsx';
 import { BattleLog } from '../../play.pokemonshowdown.com/src/battle-log.ts';
 import { PSRouter } from './teams.tsx';
 import { Dex, toID, type ID } from '../../play.pokemonshowdown.com/src/battle-dex.ts';
+import { Teams } from '../../play.pokemonshowdown.com/src/battle-teams.ts';
 import { TeamEditor } from '../../play.pokemonshowdown.com/src/battle-team-editor.tsx';
 
 /** Defined inline in index.html. */
@@ -172,7 +173,12 @@ export class TeamViewer extends preact.Component<TeamViewerProps> {
 	}
 
 	showTeam(team: Team | null) {
-		if (!team || Dex.formats.get(team.format).mod === Dex.modid || window.BattleTeambuilderTable) {
+		if (
+			!team || window.BattleTeambuilderTable ||
+			// Format names are not reliable to determine mods, especially inheritance trees
+			(Dex.formats.get(team.format).mod === Dex.modid &&
+				Teams.unpack(team.team).every(set => Dex.species.get(set.species).exists))
+		) {
 			this.setState({ team });
 			return;
 		}

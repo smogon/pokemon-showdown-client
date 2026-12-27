@@ -140,8 +140,10 @@ export const Teams = new class {
 		return name.replace(/[^A-Za-z0-9]+/g, '');
 	}
 
-	unpack(buf: string): Teams.PokemonSet[] {
+	/** Dex is required for mod-exclusive elements */
+	unpack(buf: string, dex: ModdedDex = Dex): Teams.PokemonSet[] {
 		if (!buf) return [];
+		if (!dex.mods.length) dex = Dex;
 
 		// first, detect if this has team metadata
 		const endIndex = buf.indexOf(']');
@@ -170,7 +172,7 @@ export const Teams = new class {
 			// species
 			j = buf.indexOf('|', i);
 			const speciesName = buf.substring(i, j);
-			const species = Dex.species.get(speciesName || name);
+			const species = dex.species.get(speciesName || name);
 			if (!speciesName) name = species.baseSpecies;
 			set.species = species.name;
 			if (species.baseSpecies !== name) set.name = name;
@@ -178,7 +180,7 @@ export const Teams = new class {
 
 			// item
 			j = buf.indexOf('|', i);
-			set.item = Dex.items.get(buf.substring(i, j)).name;
+			set.item = dex.items.get(buf.substring(i, j)).name;
 			i = j + 1;
 
 			// ability
@@ -191,14 +193,14 @@ export const Teams = new class {
 			} else if (['', '0', '1', 'H', 'S'].includes(ability)) {
 				set.ability = species.abilities[(ability || '0') as '0'] || (ability ? '!!!ERROR!!!' : '');
 			} else {
-				set.ability = Dex.abilities.get(ability).name;
+				set.ability = dex.abilities.get(ability).name;
 			}
 			i = j + 1;
 
 			// moves
 			j = buf.indexOf('|', i);
 			set.moves = buf.substring(i, j).split(',').map(
-				moveid => Dex.moves.get(moveid).name
+				moveid => dex.moves.get(moveid).name
 			);
 			i = j + 1;
 

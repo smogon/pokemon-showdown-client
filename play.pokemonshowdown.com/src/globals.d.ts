@@ -39,6 +39,7 @@ declare const BattleMovedex: { [id: string]: AnyObject };
 declare const BattleAbilities: { [id: string]: AnyObject };
 declare const BattleItems: { [id: string]: AnyObject };
 declare const BattleAliases: { [id: string]: string };
+declare const BattleTeambuilderTable: any;
 declare const BattleStatuses: { [id: string]: AnyObject };
 declare const BattlePokemonSprites: { [id: string]: AnyObject };
 declare const BattlePokemonSpritesBW: { [id: string]: AnyObject };

@@ -23,16 +23,7 @@
 			if (this.curTeam) {
 				this.curTeam.iconCache = '!';
 				this.curTeam.gen = this.getGen(this.curTeam.format);
-				this.curTeam.dex = Dex.forGen(this.curTeam.gen);
-				if (this.curTeam.format.includes('letsgo')) {
-					this.curTeam.dex = Dex.mod('gen7letsgo');
-				}
-				if (this.curTeam.format.includes('bdsp')) {
-					this.curTeam.dex = Dex.mod('gen8bdsp');
-				}
-				if (this.curTeam.format.includes('champions')) {
-					this.curTeam.dex = Dex.mod('champions');
-				}
+				this.curTeam.dex = this.getDex(this.curTeam.format);
 				Storage.activeSetList = this.curSetList;
 			}
 		},
@@ -178,7 +169,7 @@
 			app.loadTeam(this.curTeam, function (team) {
 				window.builderTeam = team;
 				teambuilder.loadingTeam = false;
-				teambuilder.curSetList = Storage.unpackTeam(team.team);
+				teambuilder.curSetList = Storage.unpackTeam(team.team, teambuilder.curTeam.dex);
 				Storage.activeSetList = teambuilder.curSetList;
 				teambuilder.curTeam.team = Storage.packTeam(teambuilder.curSetList);
 				teambuilder.updateTeamView();
@@ -751,17 +742,8 @@
 			this.curTeam = teams[i];
 			this.curTeam.iconCache = '!';
 			this.curTeam.gen = this.getGen(this.curTeam.format);
-			this.curTeam.dex = Dex.forGen(this.curTeam.gen);
-			if (this.curTeam.format.includes('letsgo')) {
-				this.curTeam.dex = Dex.mod('gen7letsgo');
-			}
-			if (this.curTeam.format.includes('bdsp')) {
-				this.curTeam.dex = Dex.mod('gen8bdsp');
-			}
-			if (this.curTeam.format.includes('champions')) {
-				this.curTeam.dex = Dex.mod('champions');
-			}
-			Storage.activeSetList = this.curSetList = Storage.unpackTeam(this.curTeam.team);
+			this.curTeam.dex = this.getDex(this.curTeam.format);
+			Storage.activeSetList = this.curSetList = Storage.unpackTeam(this.curTeam.team, this.curTeam.dex);
 			this.curTeamIndex = i;
 			this.update();
 		},
@@ -1618,16 +1600,7 @@
 		changeFormat: function (format) {
 			this.curTeam.format = format;
 			this.curTeam.gen = this.getGen(this.curTeam.format);
-			this.curTeam.dex = Dex.forGen(this.curTeam.gen);
-			if (this.curTeam.format.includes('letsgo')) {
-				this.curTeam.dex = Dex.mod('gen7letsgo');
-			}
-			if (this.curTeam.format.includes('bdsp')) {
-				this.curTeam.dex = Dex.mod('gen8bdsp');
-			}
-			if (this.curTeam.format.includes('champions')) {
-				this.curTeam.dex = Dex.mod('champions');
-			}
+			this.curTeam.dex = this.getDex(this.curTeam.format);
 			this.save();
 			if (this.curTeam.gen === 5 && !Dex.loadedSpriteData['bw']) Dex.loadSpriteData('bw');
 			this.update();
@@ -1829,7 +1802,7 @@
 				var team = teams[i];
 				if (team.format !== format || team.capacity !== 24) continue;
 
-				var setList = Storage.unpackTeam(team.team);
+				var setList = Storage.unpackTeam(team.team, this.curTeam.dex);
 				for (var j = 0; j < setList.length; j++) {
 					var set = setList[j];
 					var name = set.name + " " + (duplicateNameIndices[set.name] || "");
@@ -3716,6 +3689,9 @@
 			if (!format) return 7;
 			if (format.substr(0, 3) !== 'gen') return 6;
 			return parseInt(format.substr(3, 1), 10) || 6;
+		},
+		getDex: function (format) {
+			return format ? Dex.forFormat(format) : Dex.forGen(this.getGen(format));
 		}
 	});
 

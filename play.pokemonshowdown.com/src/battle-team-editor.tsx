@@ -81,7 +81,7 @@ export class TeamEditorState extends PSModel {
 	updateTeam(readonly: boolean) {
 		if (this.team.format !== this.format.id) this.setFormat(this.team.format);
 		if (this.lastPackedTeam !== this.team.packedTeam) {
-			this.sets = Teams.unpack(this.team.packedTeam);
+			this.sets = Teams.unpack(this.team.packedTeam, this.dex);
 			this.lastPackedTeam = this.team.packedTeam;
 		}
 		this.readonly = readonly;
@@ -305,7 +305,7 @@ export class TeamEditorState extends PSModel {
 		TeamEditorState.clipboard.teams[team.key] ||= {
 			team, sets: {}, entire: true,
 		};
-		const sets = Teams.unpack(team.packedTeam);
+		const sets = Teams.unpack(team.packedTeam, Dex.forFormat(team.format));
 		for (let i = 0; i < sets.length; i++) {
 			TeamEditorState.clipboard.teams[team.key].sets[i] = sets[i];
 		}
@@ -328,7 +328,7 @@ export class TeamEditorState extends PSModel {
 						if (source < index) index--;
 					} else {
 						const team = clipboardTeam.team;
-						const sets = Teams.unpack(team.packedTeam);
+						const sets = Teams.unpack(team.packedTeam, Dex.forFormat(team.format));
 						sets.splice(source, 1);
 						team.packedTeam = Teams.pack(sets);
 						team.iconCache = null;
@@ -830,7 +830,7 @@ export class TeamEditorState extends PSModel {
 			for (const team of window.PS?.teams.list || []) {
 				if (team.format !== this.format.id || !team.isBox) continue;
 
-				const setList = Teams.unpack(team.packedTeam);
+				const setList = Teams.unpack(team.packedTeam, Dex.forFormat(team.format));
 				const duplicateNameIndices: Record<string, number> = {};
 
 				for (const boxSet of setList) {
