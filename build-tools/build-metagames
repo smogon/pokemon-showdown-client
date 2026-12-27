@@ -436,7 +436,8 @@ function isStandard(entry, isNatDex) {
  * - `rules`: special rules we support
  * - `any`: `ability` or `move`, it lets pokemon use all of the category, except for bans
  * - `bans`, `unbans`: format specific list that differs from the mod
- * - `restricted`: things that can only be used by Pokemon that naturally have them (oms, this doesn't check restricted in VGC)
+ * - `restricted`: things that can only be used by Pokemon that naturally have them
+ * 		(oms only, this doesn't check restricted in VGC)
  */
 function getFormatEntry(format, TeamValidator) {
 	const checker = new FormatChecker(format, TeamValidator);
@@ -445,7 +446,9 @@ function getFormatEntry(format, TeamValidator) {
 	const entry = {};
 	if (isNatDex) entry.natdex = 1;
 	if (['doubles', 'triples', 'multi'].includes(format.gameType)) entry.doubles = 1;
-	const rules = ['stabmonsmovelegality', 'alphabetcupmovelegality', 'convergencelegality', 'sketchmonsmovelegality',].filter(rule => ruleTable.has(rule));
+	const rules =
+		['stabmonsmovelegality', 'alphabetcupmovelegality', 'convergencelegality', 'sketchmonsmovelegality']
+			.filter(rule => ruleTable.has(rule));
 	if (rules.length) entry.rules = rules;
 
 	const add = (key, type, ids) => {
