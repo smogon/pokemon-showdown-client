@@ -13,7 +13,9 @@ function toId() {
 		window.gui = require('nw.gui');
 		window.nwWindow = gui.Window.get();
 	}
-	if (navigator.userAgent.match(/(iPod|iPhone|iPad)/)) {
+	// iPadOS can identify as a Mac in desktop mode. Keep the iOS chat focus guard for these iPads.
+	var isDesktopIPad = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+	if (isDesktopIPad || navigator.userAgent.match(/(iPod|iPhone|iPad)/)) {
 		// Android mobile-web-app-capable doesn't support it very well, but iOS
 		// does it fine, so we're only going to show this to iOS for now
 		window.isiOS = true;
