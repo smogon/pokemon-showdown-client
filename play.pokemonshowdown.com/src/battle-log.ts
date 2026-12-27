@@ -353,7 +353,7 @@ export class BattleLog {
 
 		case 'showteam': {
 			if (!battle) return;
-			const team = Teams.unpack(args[2]);
+			const team = Teams.unpack(args[2], battle.dex);
 			if (!team.length) return;
 			const side = battle.getSide(args[1]);
 			const exportedTeam = team.map(set => {

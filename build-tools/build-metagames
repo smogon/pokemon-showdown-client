@@ -1,0 +1,552 @@
+'use strict';
+
+/**
+ * This process walks the data/mods list and config/formats list to generate tables of modifications between
+ * data mods and unique elements of formats (rules like Metronome Battle's Metronome or OM's specific bans.)
+ */
+
+/** Previously specialized mods */
+const BUILTIN_MODS = ['gen3rs', 'gen3frlg', 'gen5bw1', 'gen7letsgo', 'gen8bdsp', 'gen9ssb', 'champions'];
+
+/** Differences between mods, except descriptions. */
+const OVERRIDE_KEYS = {
+	Pokedex: [
+		'abilities', 'baseStats', 'cosmeticFormes', 'isNonstandard', 'requiredItems', 'types', 'unreleasedHidden',
+		'evos', 'prevo', 'otherFormes', 'gender', 'weightkg', 'eggGroups', 'tags',
+	],
+	Moves: [
+		'accuracy', 'basePower', 'category', 'flags', 'isNonstandard', 'pp', 'priority', 'target', 'type',
+		'critRatio', 'multihit', 'recoil', 'heal', 'secondaries', 'noPPBoosts',
+	],
+	Abilities: ['flags', 'isNonstandard', 'rating'],
+	Items: ['fling', 'isNonstandard', 'naturalGift', 'megaStone', 'itemUser'],
+};
+const DEX_KEYS = { Pokedex: 'species', Moves: 'moves', Abilities: 'abilities', Items: 'items' };
+const SEARCH_TYPES = { Pokedex: 'pokemon', Moves: 'move', Abilities: 'ability', Items: 'item' };
+
+const TIER_ORDER = [
+	"CAP", "CAP NFE", "CAP LC", "AG", "(AG)", "Uber", "OU", "(OU)", "UUBL", "UU", "RUBL", "RU", "NUBL", "NU", "PUBL", "PU", "ZUBL", "ZU", "New", "NFE", "LC",
+];
+
+function getFormats(Dex) {
+	return Dex.formats.all().filter(format => format.effectType === 'Format');
+}
+
+/** Mods that arent' `genx` */
+function getClientMods(Dex) {
+	const mods = new Set(BUILTIN_MODS);
+	for (const format of getFormats(Dex)) {
+		if (!/^gen\d+$/.test(format.mod)) mods.add(format.mod);
+	}
+	return [...mods];
+}
+
+/** The mod whose table this mod's table is based on */
+function getParentMod(Dex, mod) {
+	const modDex = Dex.mod(mod);
+	return getClientMods(Dex).includes(modDex.parentMod) ? modDex.parentMod : `gen${modDex.gen}`;
+}
+
+/** Gathers the inheritance tree of a mod (gen8aaa -> gen8 -> gen9) */
+function getModChain(Dex, mod) {
+	const chain = [mod];
+	while (!/^gen\d+$/.test(chain[0])) chain.unshift(getParentMod(Dex, chain[0]));
+	return chain;
+}
+
+/** Data that exists only outside of the base mod (pet mods) */
+function getCustomEntry(entry, rawData) {
+	const data = JSON.parse(JSON.stringify(rawData));
+	// drop conditions, inheritance (server only) and descs (built with all desciptions)
+	for (const key in data) {
+		if (['desc', 'shortDesc', 'condition', 'inherit'].includes(key) || /^on[A-Z]/.test(key)) delete data[key];
+	}
+	if (typeof rawData.basePowerCallback === 'function') data.basePowerCallback = true;
+	return { ...data, exists: true, gen: entry.gen, isNonstandard: entry.isNonstandard || null };
+}
+
+/** Returns true if the element is not in the base mod */
+function isCustom(Dex, table, id) {
+	return !(id in Dex.data[table]);
+}
+
+/** The differences between a mod and its parent, similar to ModdedDex */
+function getOverrides(Dex, mod, table) {
+	const modDex = Dex.mod(mod);
+	const parentDex = Dex.mod(getParentMod(Dex, mod));
+	const overrides = {};
+	for (const id in modDex.data[table]) {
+		const modEntry = modDex[DEX_KEYS[table]].get(id);
+		const parentEntry = parentDex[DEX_KEYS[table]].get(id);
+		if (modEntry === parentEntry) continue;
+		// Halloween's Grimm would be an alias of Grimmsnarl in the parent mod
+		const parentHasEntry = parentEntry.exists && id in parentDex.data[table];
+		if (!parentHasEntry && isCustom(Dex, table, id)) {
+			overrides[id] = getCustomEntry(modEntry, modDex.data[table][id]);
+			continue;
+		}
+		for (const key of OVERRIDE_KEYS[table]) {
+			if (key === 'category' && modDex.gen <= 3) continue;
+			if (JSON.stringify(modEntry[key]) === JSON.stringify(parentEntry[key])) continue;
+			overrides[id] ||= {};
+			// JSON has no `undefined`, but we still need to know the property is stripped
+			overrides[id][key] = modEntry[key] === undefined ? null : modEntry[key];
+		}
+	}
+	return overrides;
+}
+
+function getOverrideTypeChart(Dex, mod) {
+	const { TypeChart } = Dex.mod(mod).data;
+	const parentTypeChart = Dex.mod(getParentMod(Dex, mod)).data.TypeChart;
+	const overrides = {};
+	for (const id in TypeChart) {
+		if (JSON.stringify(TypeChart[id]) !== JSON.stringify(parentTypeChart[id])) overrides[id] = TypeChart[id];
+	}
+	return overrides;
+}
+
+/** Formes which aren't listed separately from their base forme */
+function isUnlistedForme(species) {
+	return !!species.forme && (
+		[
+			'Aegislash', 'Castform', 'Cherrim', 'Cramorant', 'Eiscue', 'Meloetta', 'Mimikyu', 'Minior', 'Morpeko', 'Ramnarok', 'Wishiwashi',
+		].includes(species.baseSpecies) || species.forme.includes('Totem') || species.forme.includes('Zen') ||
+		(species.baseSpecies === 'Ogerpon' && species.forme.includes('Tera')) || !!species.isCosmeticForme
+	);
+}
+
+/**
+ * - `overrideTier`: tiers that differ from the parent mod
+ * - `customTiers`: a full tier list, if the mod has its own Pokemon or tiers (pet mods wheee)
+ */
+function getModTiers(Dex, mod) {
+	const formats = getFormats(Dex).filter(format => format.mod === mod && !format.team);
+	const isNatDex = formats.length && formats.every(format => Dex.formats.getRuleTable(format).has('natdexmod'));
+	const tierType = isNatDex ? 'natDexTier' : 'tier';
+	const modDex = Dex.mod(mod);
+	const parentDex = Dex.mod(getParentMod(Dex, mod));
+	const overrideTier = {};
+	const tierTable = {};
+	let hasNewTiers = false;
+	for (const id of Object.keys(modDex.data.Pokedex).sort()) {
+		const species = modDex.species.get(id);
+		if (species.id !== id || species.gen > modDex.gen) continue;
+		const parentSpecies = parentDex.species.get(id);
+		const tier = species[tierType] || 'Illegal';
+		const isUnlisted = tier === 'Illegal' || tier === 'Unreleased' || isUnlistedForme(species) ||
+			(!parentSpecies.exists && species.forme && species.battleOnly && !species.isMega && !species.requiredItems);
+		if (tier !== parentSpecies[tierType]) {
+			overrideTier[id] = tier;
+			if (!isUnlisted) hasNewTiers = true;
+		}
+		if (isUnlisted) continue;
+		tierTable[tier] ||= [];
+		tierTable[tier].push(id);
+	}
+	if (!hasNewTiers) return { overrideTier };
+
+	const tiers = [];
+	const formatSlices = {};
+	const customTiers = Object.keys(tierTable).filter(tier => !TIER_ORDER.includes(tier));
+	for (const tier of [...customTiers, ...TIER_ORDER]) {
+		formatSlices[tier] = tiers.length;
+		if (!tierTable[tier]) continue;
+		let header = tier;
+		if (tier.startsWith('(')) header = `${tier.slice(1, -1)} by technicality`;
+		if (tier === 'NFE') header = "NFEs not in a higher tier";
+		tiers.push(['header', header], ...tierTable[tier]);
+	}
+	return { overrideTier, customTiers: { tiers, formatSlices } };
+}
+
+const gen3HMs = new Set(['cut', 'fly', 'surf', 'strength', 'flash', 'rocksmash', 'waterfall', 'dive']);
+const gen4HMs = new Set(['cut', 'fly', 'surf', 'strength', 'rocksmash', 'waterfall', 'rockclimb']);
+const NATIVE_CODES = { 6: 'p', 7: 'q', 8: 'g', 9: 'a' };
+
+/** Converts learnsets from server form to client form and packs them */
+function packLearnset(learnset, maxGen) {
+	const packed = {};
+	const allGens = '0123456789'.slice(0, maxGen + 1);
+	for (const moveid in learnset) {
+		const gens = learnset[moveid].map(x => Number(x[0]));
+		const minGen = Math.min(...gens);
+
+		if (minGen <= 4 && (gen3HMs.has(moveid) || gen4HMs.has(moveid))) {
+			let legalGens = '';
+			let available = false;
+
+			if (minGen === 3) {
+				legalGens += '3';
+				available = true;
+			}
+			if (available) available = !gen3HMs.has(moveid);
+
+			if (available || gens.includes(4)) {
+				legalGens += '4';
+				available = true;
+			}
+			if (available) available = !gen4HMs.has(moveid);
+
+			const minUpperGen = available ? 5 : Math.min(
+				...gens.filter(gen => gen > 4)
+			);
+			legalGens += allGens.slice(minUpperGen);
+			packed[moveid] = legalGens;
+		} else {
+			packed[moveid] = allGens.slice(minGen);
+		}
+
+		if (gens.includes(6)) packed[moveid] += 'p';
+		for (const gen of [7, 8, 9]) {
+			if (gen <= maxGen && learnset[moveid].some(x => x.startsWith(`${gen}`) && x !== `${gen}V`)) {
+				packed[moveid] += NATIVE_CODES[gen];
+			}
+		}
+	}
+	return packed;
+}
+
+/**
+ * Move learnset diffs between the current and parent mod.
+ * If a Pokemon loses a move, the learnset for it becomes ''.
+ */
+function getOverrideLearnsets(Dex, mod, parentLearnsets) {
+	const modDex = Dex.mod(mod);
+	const { gen } = modDex;
+	const parentData = Dex.mod(getParentMod(Dex, mod)).data.Learnsets;
+	/** Only the part that matter to the gen */
+	const simplify = code => [`${gen}`, NATIVE_CODES[gen]].filter(char => char && code?.includes(char)).join('');
+	const overrides = {};
+	for (const id in modDex.data.Learnsets) {
+		const { learnset } = modDex.data.Learnsets[id];
+		if (!learnset || learnset === parentData[id]?.learnset) continue;
+		const species = modDex.species.get(id);
+		if (!species.exists || species.gen > gen) continue;
+		const packed = packLearnset(learnset, gen);
+		const parentPacked = parentLearnsets[id] || {};
+		const changes = {};
+		for (const moveid of new Set([...Object.keys(packed), ...Object.keys(parentPacked)])) {
+			const code = simplify(packed[moveid]);
+			if (code === simplify(parentPacked[moveid])) continue;
+			const isEggMove = gen === 9 && code && learnset[moveid].includes('9E');
+			changes[moveid] = code + (isEggMove ? 'e' : '');
+		}
+		if (Object.keys(changes).length || !parentLearnsets[id]) overrides[id] = changes;
+	}
+	return overrides;
+}
+
+function getModSearchIndex(Dex, mod, { getAliases, getNameOffset }) {
+	const modDex = Dex.mod(mod);
+	const index = [];
+	for (const table in SEARCH_TYPES) {
+		const type = SEARCH_TYPES[table];
+		for (const id in modDex.data[table]) {
+			if (!isCustom(Dex, table, id)) continue;
+			const entry = modDex[DEX_KEYS[table]].get(id);
+			if (entry.id !== id || entry.isCosmeticForme) continue;
+			index.push([id, type, getNameOffset(id, entry.name)]);
+			for (const alias of getAliases(modDex, id, entry.name, type)) {
+				const [aliasid, , , matchStart] = alias.split(' ');
+				index.push([aliasid, type, id, Number(matchStart)]);
+			}
+		}
+	}
+	return index;
+}
+
+/** Builds the compiled data into each BattleTeambuilderTable */
+function addModTables(BattleTeambuilderTable, Dex, TeamValidator, searchTools) {
+	for (const mod of getClientMods(Dex)) {
+		const table = BattleTeambuilderTable[mod] ||= {};
+		const parent = getParentMod(Dex, mod);
+		table.gen = Dex.mod(mod).gen;
+		if (parent !== `gen${table.gen}`) table.parent = parent;
+		const overrides = {
+			overrideSpeciesData: getOverrides(Dex, mod, 'Pokedex'),
+			overrideMoveData: getOverrides(Dex, mod, 'Moves'),
+			overrideAbilityData: getOverrides(Dex, mod, 'Abilities'),
+			overrideItemData: getOverrides(Dex, mod, 'Items'),
+			overrideTypeChart: getOverrideTypeChart(Dex, mod),
+			// mods with special support already have tiers
+			...(!table.tiers && getModTiers(Dex, mod)),
+		};
+		for (const key in overrides) {
+			if (Object.keys(overrides[key]).length) table[key] = overrides[key];
+		}
+		if (!table.learnsets) {
+			const parentLearnsets = BattleTeambuilderTable[parent]?.learnsets || BattleTeambuilderTable.learnsets;
+			const overrideLearnsets = getOverrideLearnsets(Dex, mod, parentLearnsets);
+			if (Object.keys(overrideLearnsets).length) table.overrideLearnsets = overrideLearnsets;
+		}
+		const searchIndex = getModSearchIndex(Dex, mod, searchTools);
+		if (searchIndex.length) table.searchIndex = searchIndex;
+	}
+
+	const formatTables = getFormatTables(Dex, TeamValidator);
+	for (const mod in formatTables) {
+		// Gen 9's table is the main table
+		const table = mod === 'gen9' ? BattleTeambuilderTable : BattleTeambuilderTable[mod];
+		table.formats = formatTables[mod];
+	}
+}
+
+/*********************************************************
+ * Formats
+ *********************************************************/
+
+/** Validates one part of a set at a time. */
+class FormatChecker {
+	constructor(format, TeamValidator) {
+		this.validator = TeamValidator.get(format);
+		this.dex = this.validator.dex;
+		this.ruleTable = this.validator.ruleTable;
+		this.format = this.validator.format;
+		this.hooks = [];
+		/** Legal moves */
+		this.fillerMoves = [];
+		for (const ruleid of [...this.ruleTable.keys(), '']) {
+			if (/^[-+*!]/.test(ruleid)) continue;
+			const rule = ruleid ? this.dex.formats.get(ruleid) : this.format;
+			for (const hook of [rule.onChangeSet, rule.onValidateSet]) {
+				if (hook) this.hooks.push(hook);
+			}
+		}
+	}
+
+	makeSet(species, data) {
+		return {
+			name: species.baseSpecies, species: species.name, item: '', ability: species.abilities['0'],
+			moves: [], nature: 'Serious', gender: '', level: this.ruleTable.defaultLevel,
+			evs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+			ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
+			...data,
+		};
+	}
+
+	/** Try special rule cases (Metronome Battle, mostly tbh) */
+	hookAllows(hook, species, data) {
+		try {
+			return !hook.call(this.validator, this.makeSet(species, data), this.format, {}, {})?.length;
+		} catch {
+			return true; // it needs more validation than this check covers
+		}
+	}
+
+	hooksAllow(attempts) {
+		return this.hooks.every(hook => attempts.some(([species, data]) => this.hookAllows(hook, species, data)));
+	}
+
+	speciesIsLegal(species) {
+		const { dex, validator, ruleTable } = this;
+		const set = this.makeSet(species, {
+			item: species.requiredItems?.[0] || '',
+			moves: species.requiredMove ? [species.requiredMove] : [],
+		});
+		let baseSpecies = species;
+		if (ruleTable.has('obtainableformes') && (species.isMega || species.isPrimal)) {
+			// for battleOnly mons with >1 starting forme (Zygarde-Complete)
+			const [startingForme] = [species.battleOnly || species.baseSpecies].flat();
+			baseSpecies = dex.species.get(startingForme);
+		}
+		// hardcodes :D
+		if (species.id === 'rayquazamega' && ruleTable.has('megarayquazaclause')) return false;
+		if (species.id === 'terapagosstellar' && ruleTable.has('terapagosterastallizationclause')) return false;
+		if (species.forme.endsWith('Gmax') && ruleTable.has('dynamaxclause')) return false;
+		if (validator.checkSpecies(set, baseSpecies, species, {})) return false;
+		if (species.types.some(type => validator.checkType(set, dex.types.get(type), {}))) return false;
+		if (species.requiredItems?.length && species.requiredItems.every(
+			item => validator.checkItem(set, dex.items.get(item), {})
+		)) return false;
+		const abilities = this.getLegalAbilities(species, baseSpecies);
+		if (!abilities.length) return false;
+		if (!this.hooks.length) return true;
+
+		const attempts = abilities.flatMap(ability => this.getMoveAttempts(species, { ...set, ability }));
+		// roaming Pokemon's garbage ivs
+		attempts.push([species, {
+			...set, ability: abilities[0], ivs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+		}]);
+		return this.hooksAllow(attempts);
+	}
+
+	getLegalAbilities(species, baseSpecies) {
+		const { dex, validator, ruleTable } = this;
+		if (dex.gen < 3) return [species.abilities['0']];
+		const abilities = species.requiredAbility ? [species.requiredAbility] : Object.values(baseSpecies.abilities);
+		if (!species.requiredAbility && !ruleTable.has('obtainableabilities')) abilities.push('Run Away');
+		const set = this.makeSet(species, {});
+		return abilities.filter(ability => !validator.checkAbility(set, dex.abilities.get(ability), {}));
+	}
+
+	getMoveAttempts(species, set) {
+		return [[species, set], [species, { ...set, moves: ['metronome'] }]];
+	}
+
+	moveIsLegal(move, examples) {
+		const { validator, ruleTable } = this;
+		const problem = validator.checkMove(this.makeSet(examples[0], {}), move, {});
+		// Special move legality rules can allow these. (This is also how the validator decides it.)
+		const allowedByOM = ruleTable.has('omunobtainablemoves') && problem?.includes('hacking or glitches');
+		if (problem && !allowedByOM) return false;
+
+		if (this.hooksAllow(examples.map(species => [species, { moves: [move.id] }]))) {
+			if (this.fillerMoves.length < 3 && !ruleTable.isRestricted(`move:${move.id}`)) this.fillerMoves.push(move.id);
+			return true;
+		}
+		if (this.fillerMoves.length < 3) return false;
+		const [move1, move2, move4] = this.fillerMoves;
+		return this.hooksAllow(examples.map(species => [species, { moves: [move1, move2, move.id, move4] }]));
+	}
+
+	/**
+	 * Can a Pokemon use this, even if it doesn't naturally have it? False for
+	 * formats like Convergence that use special, but not global, special rules.
+	 */
+	allowsAny(type, species, thing) {
+		if (this.ruleTable.has(type === 'move' ? 'obtainablemoves' : 'obtainableabilities')) return false;
+		const data = type === 'move' ? { moves: [thing.id] } : { ability: thing.name };
+		return this.hooksAllow([[species, data], [species, { moves: ['metronome'], ...data }]]);
+	}
+
+	isLegal(thing, examples) {
+		const { validator } = this;
+		const set = this.makeSet(examples[0], {});
+		switch (thing.effectType) {
+		case 'Item':
+			if (validator.checkItem(set, thing, {})) return false;
+			return this.hooksAllow(examples.flatMap(species => this.getMoveAttempts(species, { item: thing.name })));
+		case 'Ability':
+			if (validator.checkAbility(set, thing, {})) return false;
+			return this.hooksAllow(examples.flatMap(species => this.getMoveAttempts(species, { ability: thing.name })));
+		}
+		throw new Error(`Unexpected effect type ${thing.effectType}`);
+	}
+}
+
+/** isNonstandard but backwards */
+function isStandard(entry, isNatDex) {
+	return !entry.isNonstandard || (isNatDex && entry.isNonstandard === 'Past');
+}
+
+/**
+ * Differences from the mod, by format:
+ * - `natdex`, `doubles`: special types of format
+ * - `rules`: special rules we support
+ * - `any`: `ability` or `move`, it lets pokemon use all of the category, except for bans
+ * - `bans`, `unbans`: format specific list that differs from the mod
+ * - `restricted`: things that can only be used by Pokemon that naturally have them (oms, this doesn't check restricted in VGC)
+ */
+function getFormatEntry(format, TeamValidator) {
+	const checker = new FormatChecker(format, TeamValidator);
+	const { dex, ruleTable } = checker;
+	const isNatDex = ruleTable.has('natdexmod');
+	const entry = {};
+	if (isNatDex) entry.natdex = 1;
+	if (['doubles', 'triples', 'multi'].includes(format.gameType)) entry.doubles = 1;
+	const rules = ['stabmonsmovelegality', 'alphabetcupmovelegality', 'convergencelegality', 'sketchmonsmovelegality',].filter(rule => ruleTable.has(rule));
+	if (rules.length) entry.rules = rules;
+
+	const add = (key, type, ids) => {
+		if (!ids.length) return;
+		entry[key] ||= {};
+		entry[key][type] = ids;
+	};
+	const addType = (type, things, isLegal) => {
+		const legal = [];
+		const illegal = [];
+		const bans = [];
+		const unbans = [];
+		const restricted = [];
+		for (const thing of things) {
+			if (thing.gen > dex.gen || !thing.exists || thing.isCosmeticForme) continue;
+			if (isLegal(thing)) {
+				legal.push(thing.id);
+				if (!isStandard(thing, isNatDex)) unbans.push(thing.id);
+			} else {
+				illegal.push(thing.id);
+				if (isStandard(thing, isNatDex)) bans.push(thing.id);
+			}
+			if (type !== 'pokemon' && ruleTable.isRestricted(`${type}:${thing.id}`)) restricted.push(thing.id);
+		}
+		const size = bans.length + unbans.length;
+		if (legal.length < size && legal.length <= illegal.length) {
+			add('bans', type, ['*']);
+			add('unbans', type, legal);
+		} else if (illegal.length < size) {
+			add('bans', type, illegal);
+			add('unbans', type, ['*']);
+		} else {
+			add('bans', type, bans);
+			add('unbans', type, unbans);
+		}
+		add('restricted', type, restricted);
+	};
+
+	const allSpecies = dex.species.all();
+	const legalSpecies = [];
+	addType('pokemon', allSpecies, species => {
+		const isLegal = checker.speciesIsLegal(species);
+		if (isLegal) legalSpecies.push(species);
+		return isLegal;
+	});
+	const example = legalSpecies.find(species => !species.forme) || legalSpecies[0] || dex.species.get('pikachu');
+	const abilityUsers = new Map();
+	for (const species of legalSpecies) {
+		for (const ability of Object.values(species.abilities)) {
+			if (!abilityUsers.has(ability)) abilityUsers.set(ability, species);
+		}
+	}
+	const typeUsers = new Map();
+	for (const species of legalSpecies) {
+		for (const type of species.types) {
+			if (!typeUsers.has(type)) typeUsers.set(type, species);
+		}
+	}
+	const moveIsLegal = move => checker.moveIsLegal(move, [typeUsers.get(move.type) || example, example]);
+	// find `fillerMoves` first
+	dex.moves.all().some(move => isStandard(move, isNatDex) && moveIsLegal(move) && checker.fillerMoves.length >= 3);
+	addType('move', dex.moves.all(), moveIsLegal);
+	addType('item', dex.items.all(), item => checker.isLegal(item, [example]));
+	addType('ability', dex.abilities.all(), ability => (
+		checker.isLegal(ability, [abilityUsers.get(ability.name) || example, example])
+	));
+
+	// cg has no bans, so skip if it is
+	if (!format.id.endsWith('customgame')) {
+		const exampleAbilities = Object.values(example.abilities);
+		const ability = dex.abilities.all().find(({ id, name }) => (
+			!exampleAbilities.includes(name) && isAllowed(entry, 'ability', dex.abilities.get(id), isNatDex) &&
+			!entry.restricted?.ability?.includes(id)
+		));
+		const any = [];
+		if (ability && checker.allowsAny('ability', example, ability)) any.push('ability');
+		const move = checker.fillerMoves[0] && dex.moves.get(checker.fillerMoves[0]);
+		if (move && checker.allowsAny('move', example, move)) any.push('move');
+		if (any.length) entry.any = any;
+	}
+	return entry;
+}
+
+function isAllowed(entry, type, thing, isNatDex) {
+	const unbans = entry.unbans?.[type] || [];
+	const bans = entry.bans?.[type] || [];
+	if (unbans.includes(thing.id)) return true;
+	if (bans.includes(thing.id) || bans[0] === '*') return false;
+	return unbans[0] === '*' || isStandard(thing, isNatDex);
+}
+
+function getFormatTables(Dex, TeamValidator) {
+	const tables = {};
+	for (const format of getFormats(Dex)) {
+		tables[format.mod] ||= {};
+		tables[format.mod][format.id] = format.team ? 0 : getFormatEntry(format, TeamValidator);
+	}
+	return tables;
+}
+
+module.exports = {
+	OVERRIDE_KEYS, FormatChecker, isAllowed, isUnlistedForme, packLearnset,
+	getClientMods, getParentMod, getModChain, getFormats, getFormatEntry, getFormatTables, addModTables,
+};

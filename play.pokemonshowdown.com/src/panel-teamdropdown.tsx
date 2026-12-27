@@ -46,8 +46,8 @@ export class PSTeambuilder {
 	}
 
 	static exportPackedTeam(team: Team) {
-		const sets = Teams.unpack(team.packedTeam);
 		const dex = Dex.forFormat(team.format);
+		const sets = Teams.unpack(team.packedTeam, dex);
 		return Teams.export(sets, dex);
 	}
 	static exportTeamBackup(teams: Team[], readable = false) {

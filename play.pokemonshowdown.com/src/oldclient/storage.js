@@ -988,8 +988,9 @@ Storage.fastUnpackTeam = function (buf) {
 	return team;
 };
 
-Storage.unpackTeam = function (buf) {
+Storage.unpackTeam = function (buf, dex) {
 	if (!buf) return [];
+	if (!dex || !dex.mods.length) dex = Dex;
 
 	var team = [];
 	var i = 0, j = 0;
@@ -1005,25 +1006,25 @@ Storage.unpackTeam = function (buf) {
 
 		// species
 		j = buf.indexOf('|', i);
-		var species = Dex.species.get(buf.substring(i, j) || set.name);
+		var species = dex.species.get(buf.substring(i, j) || set.name);
 		set.species = species.name;
 		i = j + 1;
 
 		// item
 		j = buf.indexOf('|', i);
-		set.item = Dex.items.get(buf.substring(i, j)).name;
+		set.item = dex.items.get(buf.substring(i, j)).name;
 		i = j + 1;
 
 		// ability
 		j = buf.indexOf('|', i);
-		var ability = Dex.abilities.get(buf.substring(i, j)).name;
+		var ability = dex.abilities.get(buf.substring(i, j)).name;
 		set.ability = (species.abilities && ability in { '': 1, 0: 1, 1: 1, H: 1 } ? species.abilities[ability || '0'] : ability);
 		i = j + 1;
 
 		// moves
 		j = buf.indexOf('|', i);
 		set.moves = buf.substring(i, j).split(',').map(function (moveid) {
-			return Dex.moves.get(moveid).name;
+			return dex.moves.get(moveid).name;
 		});
 		i = j + 1;
 

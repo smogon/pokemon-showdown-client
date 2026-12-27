@@ -40,6 +40,19 @@ export interface FormatData {
 	effectType: 'Format';
 }
 
+type FormatThings = { pokemon?: ID[], move?: ID[], item?: ID[], ability?: ID[] };
+
+/**  Specific teambuilder data for a given format */
+export interface FormatTable {
+	natdex?: 1;
+	doubles?: 1;
+	rules?: string[];
+	any?: ('ability' | 'move')[];
+	bans?: FormatThings;
+	unbans?: FormatThings;
+	restricted?: FormatThings;
+}
+
 // note: can't be called "Format" because it conflicts with some ad code
 export class BattleFormat implements FormatData {
 	id: ID;
@@ -70,6 +83,11 @@ export class BattleFormat implements FormatData {
 	formeLegality: 'normal' | 'hackmons' | 'custom' = 'normal';
 	abilityLegality: 'normal' | 'hackmons' = 'normal';
 	defaultLevel = 100;
+	/**
+	 * `undefined`: teambuilder tables not loaded
+	 * `null`: no special validation for this tier
+	 */
+	table: FormatTable | null | undefined = undefined;
 
 	constructor(name: string, data?: FormatData) {
 		this.id = toID(name);
@@ -100,6 +118,20 @@ export class BattleFormat implements FormatData {
 		) this.defaultLevel = 50;
 		if (id.includes('lc')) this.defaultLevel = 5;
 		if (data) Object.assign(this, data);
+		this.loadTable();
+	}
+	/** The teambuilder tables know which mod a format uses. Otherwise, we can only guess from its name. */
+	loadTable() {
+		if (this.table !== undefined) return;
+		const tables = Dex.formats.getTables();
+		if (!tables) return;
+		// e.g. "[Gen 9] Random Battle (Blitz)" can be the name of a battle, but not of a format
+		const [mod, table] = tables[this.id] || tables[this.id.replace(/blitz$/, '')] || [];
+		this.table = table || null;
+		if (!mod) return;
+		this.mod = mod;
+		if (this.table?.natdex) this.isNatDex = true;
+		if (Dex.mod(mod).mods.includes('champions' as ID)) this.isChampions = true;
 	}
 }
 
@@ -1283,6 +1315,7 @@ export class Item implements Effect {
 	readonly fling: any;
 	readonly naturalGift: { basePower: number, type: TypeName };
 	readonly isPokeball: boolean;
+	readonly isNonstandard: string | null;
 	readonly itemUser?: readonly string[];
 
 	constructor(id: ID, name: string, data: any) {
@@ -1309,6 +1342,7 @@ export class Item implements Effect {
 		this.fling = data.fling || null;
 		this.naturalGift = data.naturalGift || null;
 		this.isPokeball = !!data.isPokeball;
+		this.isNonstandard = data.isNonstandard || null;
 		this.itemUser = data.itemUser;
 
 		if (!this.gen) {
