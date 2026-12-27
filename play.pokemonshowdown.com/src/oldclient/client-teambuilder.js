@@ -2316,7 +2316,7 @@
 			var set = this.curSet;
 			var species = this.curTeam.dex.species.get(this.curSet.species);
 
-			var baseStats = species.baseStats;
+			var baseStats = Dex.getTeambuilderStats(species, this.curTeam.format, set);
 
 			buf += '<div class="resultheader"><h3>EVs</h3></div>';
 			buf += '<div class="statform">';
@@ -3676,7 +3676,7 @@
 			if (!set.level) set.level = usesStatPoints ? Dex.formats.get(this.curTeam.format).defaultLevel : 100;
 			if (typeof set.ivs[stat] === 'undefined') set.ivs[stat] = 31;
 
-			var baseStat = species.baseStats[stat];
+			var baseStat = Dex.getTeambuilderStats(species, this.curTeam.format, set)[stat];
 			var iv = (set.ivs[stat] || 0);
 			if (this.curTeam.gen <= 2) iv &= 30;
 			var ev = set.evs[stat];

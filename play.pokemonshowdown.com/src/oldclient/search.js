@@ -384,7 +384,7 @@
 		}
 
 		// base stats
-		var stats = pokemon.baseStats;
+		var stats = this.engine ? this.engine.getBaseStats(pokemon) : pokemon.baseStats;
 		buf += '<span class="col statcol"><em>HP</em><br />' + stats.hp + '</span> ';
 		buf += '<span class="col statcol"><em>Atk</em><br />' + stats.atk + '</span> ';
 		buf += '<span class="col statcol"><em>Def</em><br />' + stats.def + '</span> ';

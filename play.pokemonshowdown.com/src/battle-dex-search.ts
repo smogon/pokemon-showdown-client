@@ -216,6 +216,9 @@ export class DexSearch {
 			}
 		}
 	}
+	getBaseStats(species: Dex.Species) {
+		return this.typedSearch?.getBaseStats(species) || species.baseStats;
+	}
 
 	capitalizeFirst(str: string) {
 		return str.charAt(0).toUpperCase() + str.slice(1);
@@ -648,6 +651,16 @@ export class DexSearch {
 }
 
 abstract class BattleTypedSearch<T extends SearchType> {
+	private readonly formatid: ID;
+	private readonly baseStatsCache: { [id: string]: Readonly<Dex.StatsTable> } = Object.create(null);
+	getBaseStats(species: Dex.Species) {
+		let stats = this.baseStatsCache[species.id];
+		if (!stats) {
+			stats = Dex.getTeambuilderStats(species, this.formatid);
+			this.baseStatsCache[species.id] = stats;
+		}
+		return stats;
+	}
 	searchType: T;
 	/**
 	 * Dex for the mod/generation to search.
@@ -693,6 +706,7 @@ abstract class BattleTypedSearch<T extends SearchType> {
 	protected readonly sortRow: SearchRow | null = null;
 
 	constructor(searchType: T, format = '' as ID, speciesOrSet: ID | Dex.PokemonSet = '' as ID) {
+		this.formatid = format;
 		this.searchType = searchType;
 
 		this.baseResults = null;
@@ -1325,14 +1339,14 @@ class BattlePokemonSearch extends BattleTypedSearch<'pokemon'> {
 		const sortOrder = reverseSort ? -1 : 1;
 		if (['hp', 'atk', 'def', 'spa', 'spd', 'spe'].includes(sortCol)) {
 			return results.sort(([rowType1, id1], [rowType2, id2]) => {
-				const stat1 = this.dex.species.get(id1).baseStats[sortCol as Dex.StatName];
-				const stat2 = this.dex.species.get(id2).baseStats[sortCol as Dex.StatName];
+				const stat1 = this.getBaseStats(this.dex.species.get(id1))[sortCol as Dex.StatName];
+				const stat2 = this.getBaseStats(this.dex.species.get(id2))[sortCol as Dex.StatName];
 				return (stat2 - stat1) * sortOrder;
 			});
 		} else if (sortCol === 'bst') {
 			return results.sort(([rowType1, id1], [rowType2, id2]) => {
-				const base1 = this.dex.species.get(id1).baseStats;
-				const base2 = this.dex.species.get(id2).baseStats;
+				const base1 = this.getBaseStats(this.dex.species.get(id1));
+				const base2 = this.getBaseStats(this.dex.species.get(id2));
 				let bst1 = base1.hp + base1.atk + base1.def + base1.spa + base1.spd + base1.spe;
 				let bst2 = base2.hp + base2.atk + base2.def + base2.spa + base2.spd + base2.spe;
 				if (this.dex.gen === 1) {

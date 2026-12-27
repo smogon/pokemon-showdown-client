@@ -22,6 +22,7 @@ describe('PSSearchResults', () => {
 		const item = {id: '', name: ''};
 		const ability = {id: '', name: 'No Ability'};
 		const search = {
+			getBaseStats(pokemon) { return pokemon.baseStats; },
 			dex: {
 				items: {get() { return item; }},
 				abilities: {get() { return ability; }},
@@ -48,6 +49,7 @@ describe('PSSearchResults', () => {
 				abilities: {},
 			};
 			const search = {
+			getBaseStats(pokemon) { return pokemon.baseStats; },
 				dex: {
 					gen: 2,
 					species: {get() { return pokemon; }},

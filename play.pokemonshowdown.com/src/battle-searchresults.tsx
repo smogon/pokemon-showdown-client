@@ -111,7 +111,7 @@ export class PSSearchResults extends preact.Component<{
 		const baseIndex = pokemonText.baseSpecies ? displayName.indexOf(pokemonText.baseSpecies) : -1;
 		const baseStart = Math.max(0, baseIndex);
 		const baseEnd = baseIndex < 0 ? 0 : baseIndex + pokemonText.baseSpecies.length;
-		const stats = pokemon.baseStats;
+		const stats = search.getBaseStats(pokemon);
 		let bst = 0;
 		for (const stat of Object.values(stats)) bst += stat;
 		if (search.dex.gen < 2) bst -= stats['spd'];

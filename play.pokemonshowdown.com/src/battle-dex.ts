@@ -415,6 +415,71 @@ export const Dex = new class implements ModdedDex {
 	forFormat(format: string) {
 		return this.mod(this.formats.get(format).mod);
 	}
+	/** Base stats displayed by the teambuilder, without changing shared species data. */
+	getTeambuilderStats(species: Species, formatid: string, set?: Partial<Dex.PokemonSet>): Readonly<Dex.StatsTable> {
+		const format = this.formats.get(formatid);
+		if (!species.exists || format.gen !== 9) return species.baseStats;
+		const id = format.id.replace(/^gen9(?:champions)?(?:nationaldex|natdex)?/, '');
+		if (!['badnboosted', '350cup', 'flipped', 'scalemons', 'tiershift', 'reevolution'].includes(id)) {
+			return species.baseStats;
+		}
+		const stats = { ...species.baseStats };
+		const clamp = (value: number) => Math.max(1, Math.min(255, Math.floor(value)));
+		switch (id) {
+		case 'badnboosted':
+			for (const stat of this.statNames) {
+				if (stats[stat] <= 70) stats[stat] = clamp(stats[stat] * 2);
+			}
+			break;
+		case '350cup':
+			if (species.bst <= 350) {
+				for (const stat of this.statNames) stats[stat] = clamp(stats[stat] * 2);
+			}
+			break;
+		case 'flipped':
+			return { hp: stats.spe, atk: stats.spd, def: stats.spa, spa: stats.def, spd: stats.atk, spe: stats.hp };
+		case 'scalemons': {
+			const total = species.bst - stats.hp;
+			for (const stat of this.statNames) {
+				if (stat !== 'hp') stats[stat] = clamp(stats[stat] * (600 - stats.hp) / total);
+			}
+			break;
+		}
+		case 'tiershift': {
+			const boosts: { [tier: string]: number } = {
+				UU: 15, RUBL: 15, RU: 20, NUBL: 20, NU: 25, PUBL: 25, PU: 30, ZUBL: 30, ZU: 30, NFE: 30, LC: 30,
+			};
+			const tiers = format.isNatDex ?
+				window.BattleTeambuilderTable?.[format.isChampions ? 'natdexchampions' : 'gen9natdex']?.overrideTier : null;
+			const tier = toID(tiers?.[species.id] || tiers?.[toID(species.baseSpecies)] || species.tier).toUpperCase();
+			let boost = boosts[tier] || 0;
+			if (!boost) break;
+			if (boost && set && !format.isNatDex) {
+				if (toID(set.item) === 'lightclay') boost = Math.min(boost, 15);
+				if (toID(set.item) === 'quickclaw' || toID(set.ability) === 'drought') boost = Math.min(boost, 20);
+				if (toID(set.item) === 'damprock') boost = Math.min(boost, 25);
+			}
+			for (const stat of this.statNames) {
+				if (stat !== 'hp') stats[stat] = clamp(stats[stat] + boost);
+			}
+			break;
+		}
+		case 'reevolution': {
+			const dex = this.forFormat(formatid);
+			const base = dex.species.get(
+				(Array.isArray(species.battleOnly) ? species.battleOnly[0] : species.battleOnly) || species.changesFrom || species.name
+			);
+			const prevo = dex.species.get(species.prevo || base.prevo);
+			if (!prevo.exists) break;
+			for (const stat of this.statNames) {
+				stats[stat] = species.prevo ? clamp(2 * stats[stat] - prevo.baseStats[stat]) :
+					clamp(clamp(2 * base.baseStats[stat] - prevo.baseStats[stat]) + stats[stat] - base.baseStats[stat]);
+			}
+			break;
+		}
+		}
+		return stats;
+	}
 
 	resolveAvatar(avatar: string): string {
 		if (window.BattleAvatarNumbers && avatar in BattleAvatarNumbers) {

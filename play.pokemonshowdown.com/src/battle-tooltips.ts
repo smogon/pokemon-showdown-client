@@ -3045,7 +3045,7 @@ export class BattleStatGuesser {
 
 	constructor(formatid: ID) {
 		this.formatid = formatid;
-		this.dex = formatid ? Dex.mod(formatid.slice(0, 4) as ID) : Dex;
+		this.dex = formatid ? Dex.forFormat(formatid) : Dex;
 		this.ignoreEVLimits = (
 			this.dex.gen < 3 ||
 			((this.formatid.endsWith('hackmons') || this.formatid.endsWith('bh')) && this.dex.gen !== 6) ||
@@ -3099,7 +3099,7 @@ export class BattleStatGuesser {
 		let species = this.dex.species.get(set.species || set.name!);
 		if (item.megaStone?.[species.name]) species = this.dex.species.get(item.megaStone[species.name]);
 		if (!species.exists) return '?';
-		let stats = species.baseStats;
+		let stats = Dex.getTeambuilderStats(species, this.formatid, set);
 
 		if (set.moves.length < 1) return '?';
 		let needsFourMoves = !['Unown', 'Ditto'].includes(species.baseSpecies);
@@ -3384,7 +3384,7 @@ export class BattleStatGuesser {
 		if (!set) return {};
 		if (role === '?') return {};
 		let species = this.dex.species.get(set.species || set.name!);
-		let stats = species.baseStats;
+		let stats = Dex.getTeambuilderStats(species, this.formatid, set);
 
 		let hasMove = this.hasMove;
 		let moveCount = this.moveCount;
@@ -3622,7 +3622,7 @@ export class BattleStatGuesser {
 
 		let level = set.level || (this.useStatPoints ? Dex.formats.get(this.formatid).defaultLevel : 100);
 
-		let baseStat = species.baseStats[stat];
+		let baseStat = Dex.getTeambuilderStats(species, this.formatid, set)[stat];
 
 		let iv = set.ivs?.[stat];
 		if (typeof iv !== 'number') iv = 31;
@@ -3662,7 +3662,7 @@ export class BattleStatGuesser {
 export function BattleStatOptimizer(set: Dex.PokemonSet, formatid: ID) {
 	if (!set.evs) return null;
 
-	const dex = Dex.mod(formatid.slice(0, 4) as ID);
+	const dex = Dex.forFormat(formatid);
 	const ignoreEVLimits = (
 		dex.gen < 3 ||
 		((formatid.endsWith('hackmons') || formatid.endsWith('bh')) && dex.gen !== 6) ||
@@ -3673,9 +3673,10 @@ export function BattleStatOptimizer(set: Dex.PokemonSet, formatid: ID) {
 	if (!(useStatPoints || supportsEVs) || ignoreEVLimits) return null;
 
 	const species = dex.species.get(set.species);
+	const baseStats = Dex.getTeambuilderStats(species, formatid, set);
 	const level = set.level || (useStatPoints ? Dex.formats.get(formatid).defaultLevel : 100);
 	const getStat = (stat: Dex.StatNameExceptHP, ev: number, nature: Dex.Nature, statPoints: boolean) => {
-		const baseStat = species.baseStats[stat];
+		const baseStat = baseStats[stat];
 		const iv = set.ivs?.[stat] || 31;
 		let val = ~~(~~(2 * baseStat + iv + ~~(ev / 4)) * level / 100 + 5);
 		if (statPoints) val = Dex.getChampionsStat(stat, baseStat, ev, level);

@@ -643,7 +643,7 @@ export class TeamEditorState extends PSModel {
 
 		const level = set.level || this.format.defaultLevel;
 
-		const baseStat = species.baseStats[stat];
+		const baseStat = Dex.getTeambuilderStats(species, this.format.id, set)[stat];
 		const iv = ivOverride;
 		const ev = evOverride ?? set.evs?.[stat] ?? (this.gen > 2 ? 0 : 252);
 
@@ -3893,7 +3893,7 @@ class StatForm extends preact.Component<{
 		const narrow = editor.narrowStats;
 		const species = editor.dex.species.get(set.species);
 
-		const baseStats = species.baseStats;
+		const baseStats = Dex.getTeambuilderStats(species, editor.format.id, set);
 
 		const useEVs = !editor.format.isLetsGo && !editor.format.isChampions;
 		// const useAVs = editor.format.isLetsGo && team.format.endsWith('norestrictions');
