@@ -21,6 +21,8 @@ class TeamRoom extends PSRoom {
 	teamDeleted = false;
 	forceReload = false;
 	editor?: TeamEditorState;
+	customRules = '';
+	showCustomRules = false;
 	private loadAttempt?: { team: Team, uploaded: Team['uploaded'] };
 	override clientCommands = this.parseClientCommands({
 		'validate'(target) {
@@ -28,9 +30,15 @@ class TeamRoom extends PSRoom {
 				return this.errorReply(TL`You must select a format first.`);
 			}
 			this.send(`/utm ${this.team.packedTeam}`);
-			this.send(`/vtm ${this.team.format}`);
+			const rules = this.showCustomRules ? this.getCustomRules() : '';
+			this.send(`/vtm ${this.team.format}${rules ? `@@@${rules}` : ''}`);
 		},
 	});
+	/** Takes the rule string and breaks it to one-per-line and strips the format indicator. */
+	getCustomRules() {
+		return this.customRules.split('@@@').pop()!
+			.split(/[,\r\n]+/).map(rule => rule.trim()).filter(Boolean).join(', ');
+	}
 	constructor(options: RoomOptions) {
 		super(options);
 		const team = PS.teams.byUrlKey[this.id.slice(5)] || null;
@@ -286,6 +294,14 @@ class TeamPanel extends PSRoomPanel<TeamRoom> {
 			this.forceUpdate();
 		});
 	};
+	toggleCustomRules = () => {
+		const room = this.props.room;
+		room.showCustomRules = !room.showCustomRules;
+		this.forceUpdate();
+	};
+	changeCustomRules = (ev: Event) => {
+		this.props.room.customRules = (ev.currentTarget as HTMLTextAreaElement).value;
+	};
 	save = () => {
 		this.props.room.save();
 		this.forceUpdate();
@@ -390,9 +406,25 @@ class TeamPanel extends PSRoomPanel<TeamRoom> {
 				width={room.width}
 				editorRef={(editor: TeamEditorState) => { room.editor = editor; }}
 			>
-				{!!(team.packedTeam && team.format.length > 4) && <p>
-					<button data-cmd="/validate" class="button"><i class="fa fa-check"></i> {TL`[Validate]`}</button>
-				</p>}
+				{!!(team.packedTeam && team.format.length > 4) && <div style="margin:1em 0">
+					<button data-cmd="/validate" class="button"><i class="fa fa-check"></i> {TL`[Validate]`}</button> {}
+					<button
+						class={`button${room.showCustomRules ? ' cur' : ''}`}
+						aria-expanded={room.showCustomRules} onClick={this.toggleCustomRules}
+					>
+						<i class="fa fa-sliders"></i> {TL`Custom rules`}
+					</button>
+					{room.showCustomRules && <p>
+						<label class="label">
+							{TL`Custom rules`} (comma-separated)
+							<textarea
+								class="textbox" rows={3} style="display:block;width:100%;max-width:500px;box-sizing:border-box"
+								placeholder="-Protect, !Species Clause, !!Min Team Size = 1" spellcheck={false}
+								value={room.customRules} onInput={this.changeCustomRules}
+							/>
+						</label>
+					</p>}
+				</div>}
 				{!!(team.packedTeam || team.uploaded) && <p class="infobox" style="padding: 5px 8px">
 					{team.uploadedPackedTeam && !team.uploaded ? <>
 						{TL`Uploading...`}
