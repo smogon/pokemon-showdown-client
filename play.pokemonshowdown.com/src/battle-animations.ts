@@ -1094,7 +1094,7 @@ export class BattleScene implements BattleSceneStub {
 		const turnText = BattleLog.escapeHTML(this.log.turnText(`${this.battle.turn}`));
 		this.$turn.html(`<div class="turn has-tooltip" data-tooltip="field" data-ownheight="1">${turnText}</div>`);
 	}
-	incrementTurn() {
+	incrementTurn(waitForAnimation = true) {
 		if (!this.animating) return;
 
 		const turn = this.battle.turn;
@@ -1120,7 +1120,7 @@ export class BattleScene implements BattleSceneStub {
 			$prevTurn.remove();
 		});
 		this.updateAcceleration();
-		this.wait(500 / this.acceleration);
+		if (waitForAnimation) this.wait(500 / this.acceleration);
 	}
 	updateAcceleration() {
 		if (this.battle.turnsSinceMoved > 2) {

@@ -1442,7 +1442,10 @@ export class Battle {
 
 		if (this.seeking === null) this.turnsSinceMoved++;
 
-		this.scene.incrementTurn();
+		// Let live controls appear while the turn number animates. Preempted chat and timer updates
+		// have already been displayed, so only wait if there's more to play or this is a replay.
+		const remainingSteps = this.stepQueue.length - this.currentStep - 1;
+		this.scene.incrementTurn(this.isReplay || remainingSteps > this.preemptStepQueue.length);
 
 		if (this.seeking !== null) {
 			if (turnNum >= this.seeking) {

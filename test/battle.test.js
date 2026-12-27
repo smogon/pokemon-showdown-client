@@ -11,6 +11,28 @@ require('../play.pokemonshowdown.com/js/battle.js');
 
 describe('Battle', () => {
 
+	it('lets live controls appear during the turn animation once playback has caught up', () => {
+		const battle = new Battle({debug: true});
+		const waits = [];
+		battle.scene.incrementTurn = waitForAnimation => waits.push(waitForAnimation);
+
+		battle.addBatch(['|start', '|turn|1']);
+		battle.addBatch(['|turn|2', '|inactive|Time left: 150 sec this turn', '|c| Alice|Hi']);
+		assert.deepEqual(waits, [false, false]);
+		assert.equal(battle.atQueueEnd, true);
+
+		battle.addBatch(['|turn|3', '|upkeep', '|turn|4']);
+		assert.deepEqual(waits, [false, false, true, false]);
+	});
+
+	it('keeps the turn animation delay at the end of a replay', () => {
+		const battle = new Battle({debug: true, isReplay: true});
+		const waits = [];
+		battle.scene.incrementTurn = waitForAnimation => waits.push(waitForAnimation);
+		battle.addBatch(['|start', '|turn|1']);
+		assert.deepEqual(waits, [true]);
+	});
+
 	it('clears the disguise\'s displayed type when Illusion ends', () => {
 		const battle = new Battle({debug: true, log: [
 			'|gen|9',

@@ -28,7 +28,7 @@ export class BattleSceneStub {
 	finishAnimations(): JQuery.Promise<JQuery> | undefined { return undefined; }
 	healAnim(pokemon: Pokemon, damage: string | number): void { }
 	hideJoinButtons(): void { }
-	incrementTurn(): void { }
+	incrementTurn(waitForAnimation: boolean): void { }
 	updateAcceleration(): void { }
 	message(message: string, hiddenMessage?: string): void { }
 	pause(): void { }
