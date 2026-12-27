@@ -2261,7 +2261,6 @@
 				case 'Cherrim':
 				case 'Deerling':
 				case 'Flabebe':
-				case 'Floette':
 				case 'Florges':
 				case 'Furfrou':
 				case 'Gastrodon':
@@ -2276,6 +2275,11 @@
 				case 'Sinistea':
 				case 'Tatsugiri':
 				case 'Vivillon':
+					break;
+				case 'Floette':
+					if (toID(species.forme) === 'mega' || toID(species.forme) === 'eternal') {
+						smogdexid += '-' + toID(species.forme);
+					}
 					break;
 				default:
 					smogdexid += '-' + toID(species.forme);
