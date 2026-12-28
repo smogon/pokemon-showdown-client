@@ -91,6 +91,8 @@ export const translations: TranslationCatalog = {
 	// TRANSLATORS: appends a parenthetical to a value, e.g. "Ability: ? (Levitate, Heatproof)"
 	// TRANSLATORS: note the leading space (fullwidth parens probably don't want one)
 	" ({PARENTHETICAL})": null,
+	"Weaknesses": null,
+	"Resistances": null,
 
 	// #endregion Generic UI
 
@@ -683,6 +685,7 @@ export const translations: TranslationCatalog = {
 	"Your file \"{FILENAME}\" is not a valid team.": null,
 	"Hidden Power Type": null,
 	"Tera Type": null,
+	"Resists": null,
 
 	// #endregion Teambuilder
 

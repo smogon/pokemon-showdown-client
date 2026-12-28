@@ -28,12 +28,15 @@ function escapeCSSString(text: string) {
 }
 
 function getSearchDisplayName(search: DexSearch, type: string, name: string): string {
+	if (type.startsWith('!')) return '!' + getSearchDisplayName(search, type.slice(1), name);
 	switch (type) {
 	case 'pokemon': return search.dex.text.get(search.dex.species.get(name)).name;
 	case 'move': return search.dex.text.get(search.dex.moves.get(name)).name;
 	case 'item': return search.dex.text.get(search.dex.items.get(name)).name;
 	case 'ability': return search.dex.text.get(search.dex.abilities.get(name)).name;
 	case 'type': return TL.type[name] || name;
+	case 'weak': return TL`Weak` + ' ' + (TL.type[name] || name);
+	case 'resists': return TL`Resists` + ' ' + (TL.type[name] || name);
 	case 'category': return TL.tag[toID(name)] || name;
 	case 'egggroup': return TL.egggroup[name] || name;
 	default: return name;
@@ -361,7 +364,18 @@ export class PSSearchResults extends preact.Component<{
 			`</a></li>`;
 	}
 
-	renderRowHTML(row: SearchRow, index: number) {
+	renderRowHTML(row: SearchRow, index: number): string {
+		const type = row[0];
+		const isMatchup = type === 'weak' || type === 'resists';
+		const renderedRow: SearchRow = isMatchup ? ['type', row[1], row[2], row[3]] : row;
+		let html = this.renderRowHTMLInner(renderedRow, index);
+		if (isMatchup) html = html.replace('data-entry="type|', `data-entry="${type}|`);
+		const prefix = this.props.search.getFilterPrefix(type);
+		if (prefix) html = html.replace(/(<span class="col (?:namecol|movenamecol)">)/, `$1${escapeHTML(prefix)}`);
+		return html;
+	}
+
+	renderRowHTMLInner(row: SearchRow, index: number) {
 		const search = this.props.search;
 		const [type, id] = row;
 		let matchStart = 0;

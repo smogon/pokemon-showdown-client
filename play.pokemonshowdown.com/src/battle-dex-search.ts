@@ -15,7 +15,7 @@ import { Dex, type ModdedDex, TL, toID, type ID } from "./battle-dex.ts";
 import type { PSSearchResults } from "./battle-searchresults.tsx";
 
 export type SearchType = (
-	'pokemon' | 'type' | 'tier' | 'move' | 'item' | 'ability' | 'egggroup' | 'category' | 'article'
+	'pokemon' | 'type' | 'tier' | 'move' | 'item' | 'ability' | 'egggroup' | 'category' | 'article' | 'weak' | 'resists'
 );
 
 export type SearchRow = (
@@ -51,6 +51,7 @@ export class DexSearch {
 	 */
 	selection = 0;
 	exactMatch = false;
+	negatedQuery = false;
 
 	static typeTable = {
 		pokemon: 1,
@@ -62,6 +63,8 @@ export class DexSearch {
 		egggroup: 7,
 		category: 8,
 		article: 9,
+		weak: 10,
+		resists: 11,
 	};
 	static typeName = {
 		pokemon: 'Pok\u00e9mon',
@@ -73,6 +76,8 @@ export class DexSearch {
 		egggroup: 'Egg group',
 		category: 'Category',
 		article: 'Article',
+		weak: 'Weaknesses',
+		resists: 'Resistances',
 	};
 	static getTypeName(type: SearchType) {
 		switch (type) {
@@ -85,6 +90,8 @@ export class DexSearch {
 		case 'category': return TL`Categories`;
 		case 'tier': return TL`Tiers`;
 		case 'article': return TL`Article`;
+		case 'weak': return TL`Weaknesses`;
+		case 'resists': return TL`Resistances`;
 		default: return DexSearch.typeName[type];
 		}
 	}
@@ -124,7 +131,10 @@ export class DexSearch {
 	}
 
 	find(query: string) {
-		query = toID(query);
+		const rawQuery = query;
+		this.negatedQuery = /^\s*!/.test(query) &&
+			['pokemon', 'move'].includes(this.typedSearch?.searchType || '');
+		query = (this.negatedQuery ? '!' : '') + toID(query);
 		if (this.query === query && this.results) {
 			return false;
 		}
@@ -135,7 +145,7 @@ export class DexSearch {
 				this.results = [...this.prependResults, ...this.results];
 			}
 		} else {
-			this.results = this.textSearch(query);
+			this.results = this.textSearch(rawQuery);
 		}
 		this.selection = this.getFirstResultIndex();
 		return true;
@@ -178,6 +188,9 @@ export class DexSearch {
 
 	/** Will have a `|slot` after move names if there are move slots in the result */
 	getResultName(result: SearchRow): string {
+		if (result[0] === 'weak' || result[0] === 'resists' || this.negatedQuery) {
+			return this.getFilterName((this.negatedQuery ? '!' : '') + result[0], result[1]);
+		}
 		switch (result[0]) {
 		case 'pokemon':
 			return this.dex.species.get(result[1]).name;
@@ -199,7 +212,26 @@ export class DexSearch {
 		}
 	}
 
+	getFilterName(type: string, value: string): string {
+		if (type.startsWith('!')) return '!' + this.getFilterName(type.slice(1), value);
+		switch (type) {
+		case 'weak': return 'Weak ' + this.capitalizeFirst(value);
+		case 'resists': return 'Resists ' + this.capitalizeFirst(value);
+		case 'type': case 'category': return this.capitalizeFirst(value);
+		case 'move': return this.dex.moves.get(value).name;
+		case 'ability': return this.dex.abilities.get(value).name;
+		case 'pokemon': return this.dex.species.get(value).name;
+		default: return value;
+		}
+	}
+
+	getFilterPrefix(type: string): string {
+		if (!['type', 'weak', 'resists', 'ability', 'move', 'tier', 'egggroup', 'category'].includes(type)) return '';
+		return (this.negatedQuery ? '!' : '') + (type === 'weak' ? 'Weak ' : type === 'resists' ? 'Resists ' : '');
+	}
+
 	setType(searchType: SearchType | '', format = '' as ID, speciesOrSet: ID | Dex.PokemonSet = '' as ID) {
+		this.negatedQuery = false;
 		// invalidate caches
 		this.results = null;
 
@@ -225,11 +257,14 @@ export class DexSearch {
 	}
 	addFilter(entry: SearchFilter | SearchRow): boolean {
 		if (!this.typedSearch) return false;
+		entry = entry.slice() as SearchRow;
 		let [type] = entry;
+		const negated = type.startsWith('!') || this.negatedQuery;
+		if (type.startsWith('!')) type = type.slice(1) as SearchType;
 		if (this.typedSearch.searchType === 'pokemon') {
 			if (type === this.sortCol) this.sortCol = null;
-			if (!['type', 'move', 'ability', 'egggroup', 'tier'].includes(type)) return false;
-			if (type === 'type') entry[1] = this.capitalizeFirst(entry[1]);
+			if (!['type', 'weak', 'resists', 'move', 'ability', 'egggroup', 'tier'].includes(type)) return false;
+			if (['type', 'weak', 'resists'].includes(type)) entry[1] = this.capitalizeFirst(entry[1]);
 			if (type === 'move') entry[1] = toID(entry[1]);
 			if (type === 'ability') entry[1] = this.dex.abilities.get(entry[1]).name;
 			if (type === 'tier') {
@@ -242,10 +277,11 @@ export class DexSearch {
 				entry[1] = toID(entry[1]);
 				entry[1] = tierTable[entry[1]] || entry[1].toUpperCase();
 			}
+			entry[0] = ((negated ? '!' : '') + type) as SearchType;
 			if (!this.filters) this.filters = [];
 			this.results = null;
 			for (const filter of this.filters) {
-				if (filter[0] === type && filter[1] === entry[1]) {
+				if (filter[0] === entry[0] && filter[1] === entry[1]) {
 					return true;
 				}
 			}
@@ -257,6 +293,7 @@ export class DexSearch {
 			if (type === 'type') entry[1] = this.capitalizeFirst(entry[1]);
 			if (type === 'category') entry[1] = this.capitalizeFirst(entry[1]);
 			if (type === 'pokemon') entry[1] = toID(entry[1]);
+			entry[0] = ((negated ? '!' : '') + type) as SearchType;
 			if (!this.filters) this.filters = [];
 			this.filters.push(entry.slice(0, 2) as SearchFilter);
 			this.results = null;
@@ -317,6 +354,47 @@ export class DexSearch {
 	}
 
 	textSearch(query: string): SearchRow[] {
+		const searchType = this.typedSearch?.searchType;
+		if (searchType !== 'pokemon' && searchType !== 'move') return this.searchIndex(query);
+		this.negatedQuery = /^\s*!/.test(query);
+		const body = query.trim().replace(/^!\s*/, '');
+		const types = this.dex.types.names();
+		const command = searchType === 'pokemon' && /^(weak|resists)(?:\s+(.*))?$/i.exec(body);
+		let rows: SearchRow[];
+		if (command && command[2] !== undefined && types.some(type => toID(type).startsWith(toID(command[2])))) {
+			const mode = command[1].toLowerCase() as 'weak' | 'resists';
+			const partial = toID(command[2] || '');
+			rows = [['header', DexSearch.getTypeName(mode)], ...types
+				.filter(type => toID(type).startsWith(partial)).map(type => [mode, toID(type)] as SearchRow)];
+			this.exactMatch = false;
+		} else {
+			rows = body ? this.searchIndex(body) : [];
+			if (!body && this.negatedQuery) {
+				rows = [['header', DexSearch.getTypeName('type')], ...types.map(type => ['type', toID(type)] as SearchRow)];
+				if (searchType === 'move') rows.push(['header', DexSearch.getTypeName('category')],
+					...['physical', 'special', 'status'].map(id => ['category', id as ID] as SearchRow));
+			}
+			if (searchType === 'pokemon') {
+				(['weak', 'resists'] as const).forEach(mode => {
+					const matches = types.filter(type => toID(type).startsWith(toID(body)) ||
+						toID(mode + type).startsWith(toID(body)));
+					if (!matches.length) return;
+					rows.push(['header', DexSearch.getTypeName(mode)],
+						...matches.map(type => [mode, toID(type)] as SearchRow));
+				});
+			}
+		}
+		if (this.negatedQuery) {
+			const filterTypes = searchType === 'pokemon' ? ['type', 'weak', 'resists', 'move', 'ability', 'tier', 'egggroup'] :
+				['type', 'category'];
+			rows = rows.filter(([type]) => type === 'header' || filterTypes.includes(type));
+		}
+		if (this.filters) rows = rows.filter(row => this.typedSearch!.filter(row, this.filters!));
+		this.results = rows.filter((row, i) => row[0] !== 'header' || (rows[i + 1] && rows[i + 1][0] !== 'header'));
+		return this.results;
+	}
+
+	private searchIndex(query: string): SearchRow[] {
 		query = toID(query);
 
 		this.exactMatch = false;
@@ -411,7 +489,7 @@ export class DexSearch {
 
 		// Notes:
 		// - if we have a searchType, that searchType's buffer will be on top
-		let bufs: SearchRow[][] = [[], [], [], [], [], [], [], [], [], []];
+		let bufs: SearchRow[][] = [[], [], [], [], [], [], [], [], [], [], [], []];
 		let seenInBuf: Record<string, boolean>[] = bufs.map(() => Object.create(null));
 		let topbufIndex = -1;
 
@@ -1312,29 +1390,35 @@ class BattlePokemonSearch extends BattleTypedSearch<'pokemon'> {
 		return tierSet;
 	}
 	filter(row: SearchRow, filters: string[][]) {
-		if (!filters) return true;
-		if (row[0] !== 'pokemon') return true;
+		if (!filters || row[0] !== 'pokemon') return true;
 		const species = this.dex.species.get(row[1]);
-		for (const [filterType, value] of filters) {
-			switch (filterType) {
-			case 'type':
-				if (species.types[0] !== value && species.types[1] !== value) return false;
+		for (const [rawType, value] of filters) {
+			const negated = rawType.startsWith('!');
+			const type = negated ? rawType.slice(1) : rawType;
+			let matches: boolean;
+			switch (type) {
+			case 'type': matches = species.types.includes(value as Dex.TypeName); break;
+			case 'egggroup': matches = species.eggGroups.includes(value); break;
+			case 'tier': matches = this.getTier(species) === value; break;
+			case 'ability': matches = Dex.hasAbility(species, value); break;
+			case 'move': matches = this.canLearn(species.id, value as ID); break;
+			case 'weak': case 'resists': {
+				// Type-chart matchups only: abilities, items, and battle state are not assumed.
+				let effectiveness = 1;
+				for (const defenderType of species.types) {
+					const matchup = this.dex.types.get(defenderType).damageTaken?.[value as Dex.TypeName];
+					effectiveness *= matchup === 3 ? 0 : matchup === 1 ? 2 : matchup === 2 ? 0.5 : 1;
+				}
+				matches = type === 'weak' ? effectiveness > 1 : effectiveness < 1;
 				break;
-			case 'egggroup':
-				if (species.eggGroups[0] !== value && species.eggGroups[1] !== value) return false;
-				break;
-			case 'tier':
-				if (this.getTier(species) !== value) return false;
-				break;
-			case 'ability':
-				if (!Dex.hasAbility(species, value)) return false;
-				break;
-			case 'move':
-				if (!this.canLearn(species.id, value as ID)) return false;
 			}
+			default: continue;
+			}
+			if (matches === negated) return false;
 		}
 		return true;
 	}
+
 	sort(results: SearchRow[], sortCol: string, reverseSort?: boolean) {
 		const sortOrder = reverseSort ? -1 : 1;
 		if (['hp', 'atk', 'def', 'spa', 'spd', 'spe'].includes(sortCol)) {
@@ -2011,24 +2095,23 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 		return [...usableMoves, ...uselessMoves];
 	}
 	filter(row: SearchRow, filters: string[][]) {
-		if (!filters) return true;
-		if (row[0] !== 'move') return true;
+		if (!filters || row[0] !== 'move') return true;
 		const move = this.dex.moves.get(row[1]);
-		for (const [filterType, value] of filters) {
-			switch (filterType) {
-			case 'type':
-				if (move.type !== value) return false;
-				break;
-			case 'category':
-				if (move.category !== value) return false;
-				break;
-			case 'pokemon':
-				if (!this.canLearn(value as ID, move.id)) return false;
-				break;
+		for (const [rawType, value] of filters) {
+			const negated = rawType.startsWith('!');
+			const type = negated ? rawType.slice(1) : rawType;
+			let matches: boolean;
+			switch (type) {
+			case 'type': matches = move.type === value; break;
+			case 'category': matches = move.category === value; break;
+			case 'pokemon': matches = this.canLearn(value as ID, move.id); break;
+			default: continue;
 			}
+			if (matches === negated) return false;
 		}
 		return true;
 	}
+
 	sort(results: SearchRow[], sortCol: string, reverseSort?: boolean): SearchRow[] {
 		const sortOrder = reverseSort ? -1 : 1;
 		switch (sortCol) {

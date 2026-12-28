@@ -107,10 +107,8 @@
 	Search.prototype.getFilterText = function (q) {
 		var buf = '<p>Filters: ';
 		for (var i = 0; i < this.filters.length; i++) {
-			var text = this.filters[i][1];
-			if (this.filters[i][0] === 'move') text = Dex.moves.get(text).name;
-			if (this.filters[i][0] === 'pokemon') text = Dex.species.get(text).name;
-			buf += '<button class="filter" value="' + BattleLog.escapeHTML(this.filters[i].join(':')) + '">' + text + ' <i class="fa fa-times-circle"></i></button> ';
+			var text = this.engine.getFilterName(this.filters[i][0], this.filters[i][1]);
+			buf += '<button class="filter" value="' + BattleLog.escapeHTML(this.filters[i].join(':')) + '">' + BattleLog.escapeHTML(text) + ' <i class="fa fa-times-circle"></i></button> ';
 		}
 		if (!q) buf += '<small style="color: #888">(backspace = delete filter)</small>';
 		return buf + '</p>';
@@ -195,6 +193,14 @@
 	};
 
 	Search.prototype.renderRow = function (id, type, matchStart, matchLength, errorMessage, attrs) {
+		var rowType = type === 'weak' || type === 'resists' ? 'type' : type;
+		var html = this.renderRowInner(id, rowType, matchStart, matchLength, errorMessage, attrs);
+		if (rowType !== type) html = html.replace('data-entry="type|', 'data-entry="' + type + '|');
+		var prefix = this.engine && this.engine.getFilterPrefix(type);
+		if (prefix) html = html.replace(/(<span class="col (?:namecol|movenamecol)">)/, '$1' + BattleLog.escapeHTML(prefix));
+		return html;
+	};
+	Search.prototype.renderRowInner = function (id, type, matchStart, matchLength, errorMessage, attrs) {
 		// errorMessage = '<span class="col illegalcol"><em>' + errorMessage + '</em></span>';
 		switch (type) {
 		case 'html':
