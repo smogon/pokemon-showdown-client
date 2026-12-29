@@ -450,13 +450,15 @@ export class DexSearch {
 		this.negatedQuery = /^\s*!/.test(query);
 		const body = query.trim().replace(/^!\s*/, '');
 		const types = this.dex.types.names();
-		const command = searchType === 'pokemon' && /^(weak|resists)(?:\s+(?:to\s+)?(.*))?$/i.exec(body);
+		const command = searchType === 'pokemon' && /^(weak(?:\s+to)?|resists)(?:\s+(.*))?$/i.exec(body);
+		const commandMode = command && command[1].toLowerCase().startsWith('weak') ? 'weak' : 'resists';
+		let partial = command ? toID(command[2] || '') : '';
+		if (commandMode === 'weak' && partial === 't') partial = '';
 		let rows: SearchRow[];
-		if (command && command[2] !== undefined && types.some(type => toID(type).startsWith(toID(command[2])))) {
-			const mode = command[1].toLowerCase() as 'weak' | 'resists';
-			const partial = toID(command[2] || '');
+		if (command && (command[2] !== undefined || /\s+to$/i.test(command[1])) &&
+			types.some(type => toID(type).startsWith(partial))) {
 			rows = [['header', DexSearch.getTypeName('type')], ...types
-				.filter(type => toID(type).startsWith(partial)).map(type => [mode, toID(type)] as SearchRow)];
+				.filter(type => toID(type).startsWith(partial)).map(type => [commandMode, toID(type)] as SearchRow)];
 			this.exactMatch = false;
 		} else {
 			rows = body ? this.searchIndex(body) : [];
@@ -474,7 +476,7 @@ export class DexSearch {
 					matchupRows.push(...matches.map(type => [mode, toID(type)] as SearchRow));
 				});
 				const typesHeader = rows.findIndex(row => row[0] === 'header' && row[1] === DexSearch.getTypeName('type'));
-				let insertAt = rows.length;
+				let insertAt = 0;
 				if (typesHeader >= 0) {
 					insertAt = typesHeader + 1;
 					while (insertAt < rows.length && rows[insertAt][0] !== 'header') insertAt++;

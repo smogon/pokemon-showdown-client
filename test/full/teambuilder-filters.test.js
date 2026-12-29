@@ -37,6 +37,24 @@ describe('Teambuilder filters', () => {
 		assert.equal(search.results.filter(row => row[0] === 'resists').length, 18);
 	});
 
+	it('offers the displayed Weak to wording and puts its Types section first', () => {
+		const search = new DexSearch('pokemon', 'gen9ou');
+		for (const negated of ['', '!']) {
+			for (const query of ['wea', 'weak', 'weak ', 'weak t', 'weak to', 'weak to ', 'res', 'resists', 'resists ']) {
+				search.find(negated + query);
+				assert.deepEqual(plain(search.results[0]), ['header', 'Types'], negated + query);
+				const mode = query.startsWith('res') ? 'resists' : 'weak';
+				assert.equal(search.results.filter(row => row[0] === mode).length, 18, negated + query);
+				assert.equal(search.results[1][0], mode, negated + query);
+			}
+			for (const query of ['weak fi', 'weak to fi', 'resists fi']) {
+				search.find(negated + query);
+				const mode = query.startsWith('res') ? 'resists' : 'weak';
+				assert.deepEqual(plain(search.results), [['header', 'Types'], [mode, 'fighting'], [mode, 'fire']], negated + query);
+			}
+		}
+	});
+
 	it('puts matchup options in the Types section in normal and negated searches', () => {
 		const search = new DexSearch('pokemon', 'gen9ou');
 		for (const query of ['fire', '!fire']) {
