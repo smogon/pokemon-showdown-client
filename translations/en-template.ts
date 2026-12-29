@@ -99,6 +99,7 @@ export const translations: TranslationCatalog = {
 	"Filters": null, // NOT USED
 	"Banned Mix and Mega Items": null,
 	"Banned Moves": null,
+	"Mix and Mega Filters": null,
 
 	// #endregion Generic UI
 

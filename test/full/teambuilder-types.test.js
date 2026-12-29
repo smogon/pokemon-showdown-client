@@ -89,10 +89,10 @@ describe('OM teambuilder types', () => {
 			assert(!search.typedSearch.getMnmStones().includes('souldew'));
 			assert(!searchIncenses(search.typedSearch.getMnmStones()));
 			search.find('altaria');
-			assert.equal(search.results[0][1], 'Mix and Mega Items');
+			assert.equal(search.results[0][1], 'Mix and Mega Filters');
 			assert.equal(search.results[1][0], 'stone');
 			search.find('stone Altarianite');
-			assert.deepEqual(plain(search.results), [['header', 'Mix and Mega Items'], ['stone', 'altarianite']]);
+			assert.deepEqual(plain(search.results), [['header', 'Mix and Mega Filters'], ['stone', 'altarianite']]);
 			search.selectResult();
 			assert.deepEqual(plain(search.filters), [['stone', 'altarianite']]);
 			assert.equal(search.getFilterName('stone', 'altarianite'), 'Altarianite');

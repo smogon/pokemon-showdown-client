@@ -257,19 +257,43 @@ export class DexSearch {
 		return (this.negatedQuery ? '!' : '') + (type === 'weak' ? 'Weak ' : type === 'resists' ? 'Resists ' : '');
 	}
 
+	private normalizeFilterQuery(query: string): string {
+		const id = toID(query);
+		const aliases: [string, string][] = [
+			['resistantto', 'resists'], ['resistances', 'resists'], ['resistance', 'resists'],
+			['resistant', 'resists'], ['resists', 'resists'], ['resist', 'resists'],
+			['weaknesses', 'weak'], ['weakness', 'weak'], ['weakto', 'weak'],
+			['megastones', 'stone'], ['megastone', 'stone'], ['mixandmega', 'stone'],
+			['mixnmega', 'stone'], ['mixmega', 'stone'], ['stones', 'stone'], ['stone', 'stone'],
+			['mega', 'stone'], ['mnm', 'stone'], ['mm', 'stone'],
+		];
+		for (const [alias, canonical] of aliases) {
+			if (id.startsWith(alias)) return canonical + id.slice(alias.length);
+			if (id.length >= 3 && alias.startsWith(id) && !canonical.startsWith(id)) return canonical;
+		}
+		return id;
+	}
+
+	private stoneQueryMatches(id: ID, query: string): boolean {
+		const resolved = toID(window.BattleAliases?.[query] || query);
+		if (id.startsWith(query) || id.startsWith(resolved)) return true;
+		const donor = Dex.getMixAndMegaForme(this.dex, this.dex.items.get(id));
+		return !!donor && (donor.base.id.startsWith(resolved) || donor.forme.id.startsWith(resolved));
+	}
+
 	getStoneMatchEnd(id: string): number {
-		const query = toID(this.query).replace(/^stones?/, '');
+		const query = this.normalizeFilterQuery(this.query).replace(/^stone/, '');
 		if (!query) return 0;
 		const name = this.dex.items.get(id).name;
 		for (let end = 1; end <= name.length; end++) {
 			if (toID(name.slice(0, end)) === query) return end;
 		}
-		return 0;
+		return this.stoneQueryMatches(toID(id), query) ? name.length : 0;
 	}
 
 	getMatchupPrefixHighlight(type: string): number {
 		if (type !== 'weak' && type !== 'resists') return 0;
-		const query = toID(this.query);
+		const query = this.normalizeFilterQuery(this.query);
 		if (!query) return 0;
 		const prefix = type === 'weak' ? 'Weak' : 'Resists';
 		const normalized = toID(prefix);
@@ -283,7 +307,7 @@ export class DexSearch {
 	}
 
 	getMatchupHighlight(id: string): number {
-		const query = toID(this.query).replace(/^(?:weak(?:to)?|resists)/, '');
+		const query = this.normalizeFilterQuery(this.query).replace(/^(?:weak|resists)/, '');
 		return query && id.startsWith(query) ? query.length : 0;
 	}
 
@@ -481,27 +505,16 @@ export class DexSearch {
 	/** Format-aware filter candidates participate in matching before fuzzy search is considered. */
 	private getFilterSuggestions(query: string): SearchRow[] {
 		if (this.typedSearch?.searchType !== 'pokemon' || !query) return [];
-		const normalized = toID(query);
+		const normalized = this.normalizeFilterQuery(query);
 		const types = this.dex.types.names();
-		const command = /^(weak(?:\s+to)?|resists)(?:\s+(.*))?$/i.exec(query);
 		const rows: SearchRow[] = [];
-		if (command) {
-			const mode = command[1].toLowerCase().startsWith('weak') ? 'weak' : 'resists';
-			let partial: string = toID(command[2] || '');
-			if (mode === 'weak' && partial === 't') partial = '';
-			rows.push(...types.filter(type => toID(type).startsWith(partial))
-				.map(type => [mode, toID(type)] as SearchRow));
-		} else {
-			(['weak', 'resists'] as const).forEach(mode => {
-				rows.push(...types.filter(type => toID(type).startsWith(normalized) ||
-					toID(mode + type).startsWith(normalized) ||
-					(mode === 'weak' && toID('weakto' + type).startsWith(normalized)))
-					.map(type => [mode, toID(type)] as SearchRow));
-			});
-		}
+		(['weak', 'resists'] as const).forEach(mode => {
+			rows.push(...types.filter(type => toID(type).startsWith(normalized) ||
+				toID(mode + type).startsWith(normalized)).map(type => [mode, toID(type)] as SearchRow));
+		});
 		if (!this.negatedQuery) {
-			const partial = normalized.replace(/^stones?/, '');
-			rows.push(...this.typedSearch.getMnmStones().filter(id => id.startsWith(partial))
+			const partial = normalized.replace(/^stone/, '');
+			rows.push(...this.typedSearch.getMnmStones().filter(id => this.stoneQueryMatches(id, partial))
 				.map(id => ['stone', id] as SearchRow));
 		}
 		return rows;
@@ -509,6 +522,7 @@ export class DexSearch {
 
 	private searchIndex(query: string): SearchRow[] {
 		const filterSuggestions = this.getFilterSuggestions(query);
+		const filterQuery = this.normalizeFilterQuery(query);
 		query = toID(query);
 
 		this.exactMatch = false;
@@ -531,8 +545,7 @@ export class DexSearch {
 		// i represents the location of the search index we're looking at
 		let i = DexSearch.getClosest(query);
 		this.exactMatch = BattleSearchIndex[i][0] === query || filterSuggestions.some(([type, id]) =>
-			type === 'stone' ? query === id || query === 'stone' + id || query === 'stones' + id :
-			query === type + id || (type === 'weak' && query === 'weakto' + id));
+			type === 'stone' ? filterQuery === id || filterQuery === 'stone' + id : filterQuery === type + id);
 
 		// Even with output buffer buckets, we make multiple passes through
 		// the search index. searchPasses is a queue of which pass we're on:
@@ -752,7 +765,7 @@ export class DexSearch {
 			bufs[2].push(...matchupRows);
 		}
 		const stoneRows = filterSuggestions.filter(row => row[0] === 'stone');
-		let topbuf: SearchRow[] = stoneRows.length ? [['header', DexSearch.getTypeName('stone')], ...stoneRows] : [];
+		let topbuf: SearchRow[] = stoneRows.length ? [['header', TL`Mix and Mega Filters`], ...stoneRows] : [];
 		if (nearMatch) {
 			topbuf = [['html', `<em>No exact match found. The closest matches alphabetically are:</em>`]];
 		}

@@ -75,6 +75,47 @@ describe('Teambuilder filters', () => {
 		assert(ordinary.results.some(row => row[0] === 'html'));
 	});
 
+	it('shares aliases between matching, highlighting, exact matches and selected chips', () => {
+		const search = new DexSearch('pokemon', 'gen9mixandmega');
+		for (const alias of ['weakness', 'weaknesses', 'weak to']) {
+			for (const negated of ['', '!']) {
+				search.find(negated + alias + ' fire');
+				assert.deepEqual(plain(search.results), [['header', 'Types'], ['weak', 'fire']]);
+				assert.equal(search.exactMatch, true);
+				assert.equal(search.getMatchupHighlight('fire'), 4);
+				assert.equal(search.getMatchupPrefixHighlight('weak'), 4);
+			}
+		}
+		for (const alias of ['resist', 'resistance', 'resistances', 'resistant', 'resistant to']) {
+			for (const negated of ['', '!']) {
+				search.find(negated + alias + ' fire');
+				assert.deepEqual(plain(search.results), [['header', 'Types'], ['resists', 'fire']]);
+				assert.equal(search.exactMatch, true);
+				assert.equal(search.getMatchupHighlight('fire'), 4);
+			}
+		}
+		for (const alias of ['mnm', 'm&m', 'mix and mega', 'mix n mega', 'mega', 'mega stone', 'mega stones', 'stone', 'stones']) {
+			search.find(alias + ' fire mem');
+			assert.equal(search.results[0][1], 'Mix and Mega Filters');
+			assert(search.results.some(row => row[0] === 'stone' && row[1] === 'firememory'));
+			assert.equal(search.getStoneMatchEnd('firememory'), 8);
+			search.find(alias + ' aggronite');
+			assert.equal(search.exactMatch, true, alias);
+			assert(!search.results.some(row => row[0] === 'html'), alias);
+		}
+		search.selectResult();
+		assert.deepEqual(plain(search.filters), [['stone', 'aggronite']]);
+		search.removeFilter();
+		for (const [alias, item] of [['salamence', 'salamencite'], ['mence', 'salamencite'], ['sableye', 'sablenite']]) {
+			search.find('mnm ' + alias);
+			assert(search.results.some(row => row[0] === 'stone' && row[1] === item), alias);
+			assert.equal(search.getStoneMatchEnd(item), search.dex.items.get(item).name.length, alias);
+			assert(!search.results.some(row => row[0] === 'html'), alias);
+		}
+
+		assert.equal(search.getFilterName('stone', 'aggronite'), 'Aggronite');
+	});
+
 	it('puts matchup options in the Types section in normal and negated searches', () => {
 		const search = new DexSearch('pokemon', 'gen9ou');
 		for (const query of ['fire', '!fire']) {
