@@ -55,6 +55,26 @@ describe('Teambuilder filters', () => {
 		}
 	});
 
+	it('counts filter matches before considering fuzzy matches and reports complete labels as exact', () => {
+		const search = new DexSearch('pokemon', 'gen9mixandmega');
+		for (const query of ['weak', 'weak to', 'resists', '!resists', 'stone', 'stone aggronite']) {
+			search.find(query);
+			assert(!search.results.some(row => row[0] === 'html'), query);
+			assert(!search.results.some(row => ['reshiram', 'rest'].includes(row[1])), query);
+		}
+		for (const query of ['weak fire', 'weak to fire', '!resists fire', 'aggronite', 'stone aggronite']) {
+			search.find(query);
+			assert.equal(search.exactMatch, true, query);
+		}
+		search.find('wea');
+		assert(search.results.some(row => row[0] === 'ability' && row[1] === 'weakarmor'));
+		search.find('charizrd');
+		assert(search.results.some(row => row[0] === 'html' && row[1].includes('No exact match found')));
+		const ordinary = new DexSearch('item', 'gen9ou');
+		ordinary.find('resists');
+		assert(ordinary.results.some(row => row[0] === 'html'));
+	});
+
 	it('puts matchup options in the Types section in normal and negated searches', () => {
 		const search = new DexSearch('pokemon', 'gen9ou');
 		for (const query of ['fire', '!fire']) {

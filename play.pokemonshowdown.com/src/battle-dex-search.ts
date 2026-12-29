@@ -450,49 +450,11 @@ export class DexSearch {
 		this.negatedQuery = /^\s*!/.test(query);
 		const body = query.trim().replace(/^!\s*/, '');
 		const types = this.dex.types.names();
-		const command = searchType === 'pokemon' && /^(weak(?:\s+to)?|resists)(?:\s+(.*))?$/i.exec(body);
-		const commandMode = command && command[1].toLowerCase().startsWith('weak') ? 'weak' : 'resists';
-		let partial = command ? toID(command[2] || '') : '';
-		if (commandMode === 'weak' && partial === 't') partial = '';
-		let rows: SearchRow[];
-		if (command && (command[2] !== undefined || /\s+to$/i.test(command[1])) &&
-			types.some(type => toID(type).startsWith(partial))) {
-			rows = [['header', DexSearch.getTypeName('type')], ...types
-				.filter(type => toID(type).startsWith(partial)).map(type => [commandMode, toID(type)] as SearchRow)];
-			this.exactMatch = false;
-		} else {
-			rows = body ? this.searchIndex(body) : [];
-			if (!body && this.negatedQuery) {
-				rows = [['header', DexSearch.getTypeName('type')], ...types.map(type => ['type', toID(type)] as SearchRow)];
-				if (searchType === 'move') rows.push(['header', DexSearch.getTypeName('category')],
-					...['physical', 'special', 'status'].map(id => ['category', id as ID] as SearchRow));
-			}
-			if (searchType === 'pokemon') {
-				const matchupRows: SearchRow[] = [];
-				(['weak', 'resists'] as const).forEach(mode => {
-					const matches = types.filter(type => toID(type).startsWith(toID(body)) ||
-						toID(mode + type).startsWith(toID(body)));
-					if (!matches.length) return;
-					matchupRows.push(...matches.map(type => [mode, toID(type)] as SearchRow));
-				});
-				const typesHeader = rows.findIndex(row => row[0] === 'header' && row[1] === DexSearch.getTypeName('type'));
-				let insertAt = 0;
-				if (typesHeader >= 0) {
-					insertAt = typesHeader + 1;
-					while (insertAt < rows.length && rows[insertAt][0] !== 'header') insertAt++;
-				}
-				if (typesHeader < 0 && matchupRows.length) matchupRows.unshift(['header', DexSearch.getTypeName('type')]);
-				rows.splice(insertAt, 0, ...matchupRows);
-			}
-		}
-		if (searchType === 'pokemon' && !this.negatedQuery) {
-			const q = toID(body).replace(/^stones?/, '');
-			const stones = this.typedSearch!.getMnmStones().filter(id => id.startsWith(q));
-			if (stones.length) {
-				const stoneRows: SearchRow[] = [['header', TL`Mix and Mega Items`], ...stones.map(id => ['stone', id] as SearchRow)];
-				const stoneQuery = /^stones?(?:\s|$)/i.test(body) || stones.includes(toID(body));
-				rows = stoneQuery ? stoneRows : [...stoneRows, ...rows];
-			}
+		let rows = body ? this.searchIndex(body) : [];
+		if (!body && this.negatedQuery) {
+			rows = [['header', DexSearch.getTypeName('type')], ...types.map(type => ['type', toID(type)] as SearchRow)];
+			if (searchType === 'move') rows.push(['header', DexSearch.getTypeName('category')],
+				...['physical', 'special', 'status'].map(id => ['category', id as ID] as SearchRow));
 		}
 		if (this.negatedQuery) {
 			const filterTypes = searchType === 'pokemon' ? ['type', 'weak', 'resists', 'move', 'ability', 'tier', 'egggroup'] :
@@ -516,7 +478,37 @@ export class DexSearch {
 		return this.results;
 	}
 
+	/** Format-aware filter candidates participate in matching before fuzzy search is considered. */
+	private getFilterSuggestions(query: string): SearchRow[] {
+		if (this.typedSearch?.searchType !== 'pokemon' || !query) return [];
+		const normalized = toID(query);
+		const types = this.dex.types.names();
+		const command = /^(weak(?:\s+to)?|resists)(?:\s+(.*))?$/i.exec(query);
+		const rows: SearchRow[] = [];
+		if (command) {
+			const mode = command[1].toLowerCase().startsWith('weak') ? 'weak' : 'resists';
+			let partial: string = toID(command[2] || '');
+			if (mode === 'weak' && partial === 't') partial = '';
+			rows.push(...types.filter(type => toID(type).startsWith(partial))
+				.map(type => [mode, toID(type)] as SearchRow));
+		} else {
+			(['weak', 'resists'] as const).forEach(mode => {
+				rows.push(...types.filter(type => toID(type).startsWith(normalized) ||
+					toID(mode + type).startsWith(normalized) ||
+					(mode === 'weak' && toID('weakto' + type).startsWith(normalized)))
+					.map(type => [mode, toID(type)] as SearchRow));
+			});
+		}
+		if (!this.negatedQuery) {
+			const partial = normalized.replace(/^stones?/, '');
+			rows.push(...this.typedSearch.getMnmStones().filter(id => id.startsWith(partial))
+				.map(id => ['stone', id] as SearchRow));
+		}
+		return rows;
+	}
+
 	private searchIndex(query: string): SearchRow[] {
+		const filterSuggestions = this.getFilterSuggestions(query);
 		query = toID(query);
 
 		this.exactMatch = false;
@@ -538,7 +530,9 @@ export class DexSearch {
 
 		// i represents the location of the search index we're looking at
 		let i = DexSearch.getClosest(query);
-		this.exactMatch = (BattleSearchIndex[i][0] === query);
+		this.exactMatch = BattleSearchIndex[i][0] === query || filterSuggestions.some(([type, id]) =>
+			type === 'stone' ? query === id || query === 'stone' + id || query === 'stones' + id :
+			query === type + id || (type === 'weak' && query === 'weakto' + id));
 
 		// Even with output buffer buckets, we make multiple passes through
 		// the search index. searchPasses is a queue of which pass we're on:
@@ -587,7 +581,7 @@ export class DexSearch {
 
 		// If there are no matches starting with query: Do a fuzzy match pass
 		// Fuzzy matches will still be shown after alias matches
-		if (!this.exactMatch && BattleSearchIndex[i][0].substr(0, query.length) !== query) {
+		if (!filterSuggestions.length && !this.exactMatch && BattleSearchIndex[i][0].substr(0, query.length) !== query) {
 			// No results start with this. Do a fuzzy match pass.
 			let matchLength = query.length - 1;
 			if (!i) i++;
@@ -749,7 +743,16 @@ export class DexSearch {
 			count++;
 		}
 
-		let topbuf: SearchRow[] = [];
+		const matchupRows = filterSuggestions.filter(row => row[0] !== 'stone');
+		if (matchupRows.length) {
+			if (!bufs[2].length) {
+				bufs[2] = [['header', DexSearch.getTypeName('type')]];
+				topbufIndex = 2;
+			}
+			bufs[2].push(...matchupRows);
+		}
+		const stoneRows = filterSuggestions.filter(row => row[0] === 'stone');
+		let topbuf: SearchRow[] = stoneRows.length ? [['header', DexSearch.getTypeName('stone')], ...stoneRows] : [];
 		if (nearMatch) {
 			topbuf = [['html', `<em>No exact match found. The closest matches alphabetically are:</em>`]];
 		}
@@ -764,7 +767,7 @@ export class DexSearch {
 			bufs[0] = [];
 		}
 
-		if (instafilter && count < 20) {
+		if (instafilter && count + filterSuggestions.length < 20) {
 			// Result count is less than 20, so we can instafilter
 			bufs.push(this.instafilter(searchType, instafilter[0], instafilter[1]));
 		}
