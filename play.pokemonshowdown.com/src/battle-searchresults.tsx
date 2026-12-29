@@ -37,7 +37,7 @@ function getSearchDisplayName(search: DexSearch, type: string, name: string): st
 	case 'ability': return search.dex.text.get(search.dex.abilities.get(name)).name;
 	case 'type': return TL.type[name] || name;
 	case 'stone': return search.dex.text.get(search.dex.items.get(name)).name;
-	case 'weak': return TL`Weak to` + ' ' + (TL.type[name] || name);
+	case 'weak': return TL`Weak` + ' ' + (TL.type[name] || name);
 	case 'resists': return TL`Resists` + ' ' + (TL.type[name] || name);
 	case 'category': return TL.tag[toID(name)] || name;
 	case 'egggroup': return TL.egggroup[name] || name;

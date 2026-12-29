@@ -241,7 +241,7 @@ export class DexSearch {
 	getFilterName(type: string, value: string): string {
 		if (type.startsWith('!')) return '!' + this.getFilterName(type.slice(1), value);
 		switch (type) {
-		case 'weak': return 'Weak to ' + this.capitalizeFirst(value);
+		case 'weak': return 'Weak ' + this.capitalizeFirst(value);
 		case 'resists': return 'Resists ' + this.capitalizeFirst(value);
 		case 'type': case 'category': return this.capitalizeFirst(value);
 		case 'stone': return this.dex.items.get(value).name;
@@ -254,7 +254,7 @@ export class DexSearch {
 
 	getFilterPrefix(type: string): string {
 		if (!['type', 'weak', 'resists', 'ability', 'move', 'tier', 'egggroup', 'category'].includes(type)) return '';
-		return (this.negatedQuery ? '!' : '') + (type === 'weak' ? 'Weak to ' : type === 'resists' ? 'Resists ' : '');
+		return (this.negatedQuery ? '!' : '') + (type === 'weak' ? 'Weak ' : type === 'resists' ? 'Resists ' : '');
 	}
 
 	getStoneMatchEnd(id: string): number {
@@ -271,7 +271,7 @@ export class DexSearch {
 		if (type !== 'weak' && type !== 'resists') return 0;
 		const query = toID(this.query);
 		if (!query) return 0;
-		const prefix = type === 'weak' ? 'Weak to' : 'Resists';
+		const prefix = type === 'weak' ? 'Weak' : 'Resists';
 		const normalized = toID(prefix);
 		if (normalized.startsWith(query)) {
 			for (let end = 1; end <= prefix.length; end++) {

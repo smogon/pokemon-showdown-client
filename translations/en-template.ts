@@ -692,7 +692,6 @@ export const translations: TranslationCatalog = {
 	"Hidden Power Type": null,
 	"Tera Type": null,
 	"Resists": null,
-	"Weak to": null,
 
 	// #endregion Teambuilder
 

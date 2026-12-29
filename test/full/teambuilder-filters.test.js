@@ -37,7 +37,7 @@ describe('Teambuilder filters', () => {
 		assert.equal(search.results.filter(row => row[0] === 'resists').length, 18);
 	});
 
-	it('offers the displayed Weak to wording and puts its Types section first', () => {
+	it('offers the displayed Weak wording and puts its Types section first', () => {
 		const search = new DexSearch('pokemon', 'gen9ou');
 		for (const negated of ['', '!']) {
 			for (const query of ['wea', 'weak', 'weak ', 'weak t', 'weak to', 'weak to ', 'res', 'resists', 'resists ']) {
@@ -104,12 +104,12 @@ describe('Teambuilder filters', () => {
 		assert(search.results.some(row => row[0] === 'header' && row[1] === 'Types'));
 		assert(!search.results.some(row => row[0] === 'pokemon' || row[0] === 'html'));
 		assert(!search.results.some(row => row[0] === 'header' && row[1].startsWith('Not')));
-		assert.equal(search.getResultName(['weak', 'fire']), '!Weak to Fire');
+		assert.equal(search.getResultName(['weak', 'fire']), '!Weak Fire');
 		assert.equal(search.getResultName(['resists', 'fire']), '!Resists Fire');
 		assert.equal(search.getResultName(['ability', 'flashfire']), '!Flash Fire');
 		assert.equal(search.getResultName(['move', 'fireblast']), '!Fire Blast');
 		search.find('fire');
-		assert.equal(search.getResultName(['weak', 'fire']), 'Weak to Fire');
+		assert.equal(search.getResultName(['weak', 'fire']), 'Weak Fire');
 	});
 
 	it('keeps polarity in the query cache and in each selected chip', () => {
@@ -264,19 +264,19 @@ describe('Teambuilder filters', () => {
 		const modern = Object.create(context.PSSearchResults.prototype);
 		modern.props = {search};
 		for (const [query, type, expected] of [
-			['wea', 'weak', '<b>Wea</b>k to Fire'],
-			['weak ', 'weak', '<b>Weak</b> to Fire'],
-			['weak to ', 'weak', '<b>Weak to</b> Fire'],
-			['weak fire', 'weak', '<b>Weak</b> to <b>Fire</b>'],
-			['weak to fire', 'weak', '<b>Weak to Fire</b>'],
-			['!weak to fire', 'weak', '!<b>Weak to Fire</b>'],
-			['weak to fi', 'weak', '<b>Weak to Fi</b>re'],
+			['wea', 'weak', '<b>Wea</b>k Fire'],
+			['weak ', 'weak', '<b>Weak</b> Fire'],
+			['weak to ', 'weak', '<b>Weak</b> Fire'],
+			['weak fire', 'weak', '<b>Weak Fire</b>'],
+			['weak to fire', 'weak', '<b>Weak Fire</b>'],
+			['!weak to fire', 'weak', '!<b>Weak Fire</b>'],
+			['weak to fi', 'weak', '<b>Weak Fi</b>re'],
 			['res', 'resists', '<b>Res</b>ists Fire'],
 			['resists ', 'resists', '<b>Resists</b> Fire'],
 			['resists fire', 'resists', '<b>Resists Fire</b>'],
-			['!weak ', 'weak', '!<b>Weak</b> to Fire'],
+			['!weak ', 'weak', '!<b>Weak</b> Fire'],
 			['!resists fi', 'resists', '!<b>Resists Fi</b>re'],
-			['fire', 'weak', 'Weak to <b>Fire</b>'],
+			['fire', 'weak', 'Weak <b>Fire</b>'],
 		]) {
 			search.find(query);
 			for (const html of [legacy.renderRow('fire', type, 0, 0), modern.renderRowHTML([type, 'fire'], 0)]) {
@@ -294,7 +294,7 @@ describe('Teambuilder filters', () => {
 		modern.props = {search};
 		modern.URL_ROOT = '//dex.pokemonshowdown.com/';
 		for (const type of ['type', 'weak', 'resists']) {
-			const name = type === 'type' ? '!Fire' : type === 'weak' ? '!Weak to Fire' : '!Resists Fire';
+			const name = type === 'type' ? '!Fire' : type === 'weak' ? '!Weak Fire' : '!Resists Fire';
 			for (const html of [legacy.renderRow('fire', type, 0, 0), modern.renderRowHTML([type, 'fire'], 0)]) {
 				assert(html.includes(`data-entry="${type}|Fire"`));
 				assert(html.includes(`class="col namecol">${name.replace('Fire', type === 'type' ? 'Fire' : '<b>Fire</b>')}</span>`), html);
@@ -303,8 +303,8 @@ describe('Teambuilder filters', () => {
 		}
 		search.addFilter(['weak', 'fire']);
 		legacy.filters = search.filters;
-		assert(legacy.getFilterText().includes('!Weak to Fire'));
-		assert(context.PSSearchResults.renderFiltersHTML(search).includes('!Weak to Fire'));
+		assert(legacy.getFilterText().includes('!Weak Fire'));
+		assert(context.PSSearchResults.renderFiltersHTML(search).includes('!Weak Fire'));
 		assert.equal(Dex.species.get('Charizard').types.join('/'), 'Fire/Flying');
 	});
 });
