@@ -116,6 +116,22 @@ describe('Teambuilder filters', () => {
 		assert.equal(search.getFilterName('stone', 'aggronite'), 'Aggronite');
 	});
 
+	it('accepts type-first matchup aliases with the same highlighting and selected chips', () => {
+		for (const type of Dex.types.names()) {
+			for (const [suffix, mode] of [['weak', 'weak'], ['weakness', 'weak'], ['resist', 'resists'], ['resistance', 'resists']]) {
+				for (const negated of ['', '!']) {
+					const search = new DexSearch('pokemon', 'gen9ou');
+					search.find(negated + type + ' ' + suffix);
+					assert.deepEqual(plain(search.results), [['header', 'Types'], [mode, type.toLowerCase()]]);
+					assert.equal(search.exactMatch, true);
+					assert.equal(search.getMatchupHighlight(type.toLowerCase()), type.length);
+					search.selectResult();
+					assert.deepEqual(plain(search.filters), [[negated + mode, type]]);
+				}
+			}
+		}
+	});
+
 	it('puts matchup options in the Types section in normal and negated searches', () => {
 		const search = new DexSearch('pokemon', 'gen9ou');
 		for (const query of ['fire', '!fire']) {

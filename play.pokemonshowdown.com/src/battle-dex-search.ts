@@ -267,6 +267,15 @@ export class DexSearch {
 			['mixnmega', 'stone'], ['mixmega', 'stone'], ['stones', 'stone'], ['stone', 'stone'],
 			['mega', 'stone'], ['mnm', 'stone'], ['mm', 'stone'],
 		];
+		const leadingType = this.dex.types.names().find(type => id.startsWith(toID(type)) && id.length > toID(type).length);
+		if (leadingType) {
+			const typeid = toID(leadingType);
+			const suffix = id.slice(typeid.length);
+			const match = aliases.find(([alias, canonical]) => (canonical === 'weak' || canonical === 'resists') &&
+				(alias === suffix || (suffix.length >= 2 && alias.startsWith(suffix))));
+			if (match) return match[1] + typeid;
+			if (suffix === 'weak') return 'weak' + typeid;
+		}
 		for (const [alias, canonical] of aliases) {
 			if (id.startsWith(alias)) return canonical + id.slice(alias.length);
 			if (id.length >= 3 && alias.startsWith(id) && !canonical.startsWith(id)) return canonical;
