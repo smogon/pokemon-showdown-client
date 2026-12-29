@@ -123,6 +123,7 @@ export const Replays = new class {
 	isSafeInputlog(formatid: string) {
 		return (
 			formatid.endsWith('randombattle') ||
+			formatid.endsWith('randombattleblitz') ||
 			formatid.endsWith('randomdoublesbattle') ||
 			formatid.endsWith('challengecup') ||
 			formatid.endsWith('challengecup1v1') ||
