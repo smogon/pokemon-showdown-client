@@ -224,7 +224,7 @@ export class TeamEditorState extends PSModel {
 		if (set.name === set.species.split('-')[0]) delete set.name;
 		set.species = species.name;
 		set.ability = this.getDefaultAbility(set);
-		set.item = this.getDefaultItem(species.name) ?? set.item;
+		set.item = this.search.getPokemonFilterItem() ?? this.getDefaultItem(species.name) ?? set.item;
 
 		if (toID(speciesName) === 'Cathy') {
 			set.name = "Cathy";

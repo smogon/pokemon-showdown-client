@@ -339,6 +339,14 @@ export class DexSearch {
 	getAbilities(species: Dex.Species) {
 		return this.typedSearch?.getPreviewSpecies(species, this.filters).abilities || species.abilities;
 	}
+	getPokemonFilterItem(): string | undefined {
+		if (this.typedSearch?.searchType !== 'pokemon' || !this.typedSearch.isMixAndMega()) return;
+		const id = this.filters?.find(filter => filter[0] === 'stone')?.[1];
+		if (!id) return;
+		const item = this.dex.items.get(id);
+		return Dex.getMixAndMegaForme(this.dex, item) ? item.name : undefined;
+	}
+
 	getStonePreview(itemid: string) {
 		const search = this.typedSearch;
 		if (!search?.isMixAndMega() || !search.set?.species) return null;

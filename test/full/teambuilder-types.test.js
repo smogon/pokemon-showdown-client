@@ -125,6 +125,30 @@ describe('OM teambuilder types', () => {
 		assert(!ordinary.results.some(row => row[0] === 'stone'));
 	});
 
+	it('applies the active MnM item when selecting a species', () => {
+		for (const format of ['gen9mixandmega', 'gen9championsmixandmega']) {
+			const search = new DexSearch('pokemon', format);
+			search.find('mnm salamencite');
+			search.selectResult();
+			assert.equal(search.getPokemonFilterItem(), 'Salamencite');
+			const set = {species: 'Dragonite', item: 'Leftovers', moves: []};
+			const editor = Object.create(context.TeamEditorState.prototype);
+			editor.dex = Dex.forFormat(format);
+			editor.search = search;
+			editor.getDefaultItem = () => undefined;
+			editor.getDefaultAbility = () => 'Pressure';
+			editor.changeSpecies(set, 'Corviknight');
+			assert.equal(set.item, 'Salamencite');
+			assert.equal(set.species, 'Corviknight');
+			search.removeFilter();
+			assert.equal(search.getPokemonFilterItem(), undefined);
+			assert.equal(set.item, 'Salamencite');
+			search.setType('pokemon', 'gen9ou');
+			search.filters = [['stone', 'salamencite']];
+			assert.equal(search.getPokemonFilterItem(), undefined);
+		}
+	});
+
 	it('uses resolved server item bans for each MnM item section', () => {
 		for (const format of ['gen9mixandmega', 'gen9championsmixandmega', 'gen9nationaldexmixandmega']) {
 			const serverFormat = ServerDex.formats.get(format);

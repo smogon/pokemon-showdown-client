@@ -3604,7 +3604,12 @@
 		setPokemon: function (val, selectNext) {
 			var set = this.curSet;
 			var species = this.curTeam.dex.species.get(val);
+			var filteredItem = this.search.engine.getPokemonFilterItem();
 			if (!species.exists || set.species === species.name) {
+				if (species.exists && filteredItem) {
+					set.item = filteredItem;
+					this.updateSetTop();
+				}
 				if (selectNext) this.$('input[name=item]').select();
 				return;
 			}
@@ -3645,6 +3650,7 @@
 			} else {
 				set.item = '';
 			}
+			if (filteredItem) set.item = filteredItem;
 			set.ability = species.abilities['0'];
 
 			set.moves = [];
