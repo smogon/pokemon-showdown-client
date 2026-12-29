@@ -267,6 +267,21 @@ export class DexSearch {
 		return 0;
 	}
 
+	getMatchupPrefixHighlight(type: string): number {
+		if (type !== 'weak' && type !== 'resists') return 0;
+		const query = toID(this.query);
+		if (!query) return 0;
+		const prefix = type === 'weak' ? 'Weak to' : 'Resists';
+		const normalized = toID(prefix);
+		if (normalized.startsWith(query)) {
+			for (let end = 1; end <= prefix.length; end++) {
+				if (toID(prefix.slice(0, end)) === query) return end;
+			}
+		}
+		if (query.startsWith(normalized)) return prefix.length;
+		return type === 'weak' && query.startsWith('weak') ? 4 : 0;
+	}
+
 	getMatchupHighlight(id: string): number {
 		const query = toID(this.query).replace(/^(?:weak(?:to)?|resists)/, '');
 		return query && id.startsWith(query) ? query.length : 0;

@@ -205,7 +205,14 @@
 		var html = this.renderRowInner(id, rowType, matchStart, matchLength, errorMessage, attrs);
 		if (rowType !== type) html = html.replace('data-entry="type|', 'data-entry="' + type + '|');
 		var prefix = this.engine && this.engine.getFilterPrefix(type);
-		if (prefix) html = html.replace(/(<span class="col (?:namecol|movenamecol)">)/, '$1' + BattleLog.escapeHTML(prefix));
+		if (prefix) {
+			var start = this.engine.negatedQuery ? 1 : 0;
+			var length = this.engine.getMatchupPrefixHighlight(type);
+			var name = length ? BattleLog.escapeHTML(prefix.slice(0, start)) + '<b>' +
+				BattleLog.escapeHTML(prefix.slice(start, start + length)) + '</b>' +
+				BattleLog.escapeHTML(prefix.slice(start + length)) : BattleLog.escapeHTML(prefix);
+			html = html.replace(/(<span class="col (?:namecol|movenamecol)">)/, '$1' + name);
+		}
 		return html;
 	};
 	Search.prototype.renderRowInner = function (id, type, matchStart, matchLength, errorMessage, attrs) {

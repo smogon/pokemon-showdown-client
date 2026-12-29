@@ -219,6 +219,32 @@ describe('Teambuilder filters', () => {
 		}
 	});
 
+	it('highlights typed matchup words as well as type names in both clients', () => {
+		const search = new DexSearch('pokemon', 'gen9ou');
+		const legacy = Object.create(context.BattleSearch.prototype);
+		legacy.engine = search;
+		const modern = Object.create(context.PSSearchResults.prototype);
+		modern.props = {search};
+		for (const [query, type, expected] of [
+			['wea', 'weak', '<b>Wea</b>k to Fire'],
+			['weak ', 'weak', '<b>Weak</b> to Fire'],
+			['weak to ', 'weak', '<b>Weak to</b> Fire'],
+			['weak fire', 'weak', '<b>Weak</b> to <b>Fire</b>'],
+			['weak to fi', 'weak', '<b>Weak to</b> <b>Fi</b>re'],
+			['res', 'resists', '<b>Res</b>ists Fire'],
+			['resists ', 'resists', '<b>Resists</b> Fire'],
+			['resists fire', 'resists', '<b>Resists</b> <b>Fire</b>'],
+			['!weak ', 'weak', '!<b>Weak</b> to Fire'],
+			['!resists fi', 'resists', '!<b>Resists</b> <b>Fi</b>re'],
+			['fire', 'weak', 'Weak to <b>Fire</b>'],
+		]) {
+			search.find(query);
+			for (const html of [legacy.renderRow('fire', type, 0, 0), modern.renderRowHTML([type, 'fire'], 0)]) {
+				assert(html.includes(`class="col namecol">${expected}</span>`), query);
+			}
+		}
+	});
+
 	it('uses native rows and identical chip names in both builders', () => {
 		const search = new DexSearch('pokemon', 'gen9ou');
 		search.find('!fire');

@@ -404,7 +404,12 @@ export class PSSearchResults extends preact.Component<{
 		let html = this.renderRowHTMLInner(renderedRow, index);
 		if (isMatchup) html = html.replace('data-entry="type|', `data-entry="${type}|`);
 		const prefix = this.props.search.getFilterPrefix(type);
-		if (prefix) html = html.replace(/(<span class="col (?:namecol|movenamecol)">)/, `$1${escapeHTML(prefix)}`);
+		if (prefix) {
+			const start = this.props.search.negatedQuery ? 1 : 0;
+			const length = this.props.search.getMatchupPrefixHighlight(type);
+			const name = length ? this.renderNameHTML(prefix, start, start + length) : escapeHTML(prefix);
+			html = html.replace(/(<span class="col (?:namecol|movenamecol)">)/, `$1${name}`);
+		}
 		return html;
 	}
 
