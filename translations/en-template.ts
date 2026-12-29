@@ -93,6 +93,12 @@ export const translations: TranslationCatalog = {
 	" ({PARENTHETICAL})": null,
 	"Weaknesses": null,
 	"Resistances": null,
+	"MnM Stones": null, // NOT USED
+	"Banned MnM Items": null, // NOT USED
+	"Mix and Mega Items": null,
+	"Filters": null, // NOT USED
+	"Banned Mix and Mega Items": null,
+	"Banned Moves": null,
 
 	// #endregion Generic UI
 
@@ -686,6 +692,7 @@ export const translations: TranslationCatalog = {
 	"Hidden Power Type": null,
 	"Tera Type": null,
 	"Resists": null,
+	"Weak to": null,
 
 	// #endregion Teambuilder
 

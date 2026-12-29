@@ -15,7 +15,7 @@ import { Dex, type ModdedDex, TL, toID, type ID } from "./battle-dex.ts";
 import type { PSSearchResults } from "./battle-searchresults.tsx";
 
 export type SearchType = (
-	'pokemon' | 'type' | 'tier' | 'move' | 'item' | 'ability' | 'egggroup' | 'category' | 'article' | 'weak' | 'resists'
+	'pokemon' | 'type' | 'tier' | 'move' | 'item' | 'ability' | 'egggroup' | 'category' | 'article' | 'weak' | 'resists' | 'stone'
 );
 
 export type SearchRow = (
@@ -65,6 +65,7 @@ export class DexSearch {
 		article: 9,
 		weak: 10,
 		resists: 11,
+		stone: 12,
 	};
 	static typeName = {
 		pokemon: 'Pok\u00e9mon',
@@ -78,6 +79,7 @@ export class DexSearch {
 		article: 'Article',
 		weak: 'Weaknesses',
 		resists: 'Resistances',
+		stone: 'Mix and Mega Items',
 	};
 	static getTypeName(type: SearchType) {
 		switch (type) {
@@ -92,6 +94,7 @@ export class DexSearch {
 		case 'article': return TL`Article`;
 		case 'weak': return TL`Weaknesses`;
 		case 'resists': return TL`Resistances`;
+		case 'stone': return TL`Mix and Mega Items`;
 		default: return DexSearch.typeName[type];
 		}
 	}
@@ -132,6 +135,8 @@ export class DexSearch {
 
 	find(query: string) {
 		const rawQuery = query;
+		if (this.typedSearch?.searchType === 'move' && !this.typedSearch.illegalReasons) this.typedSearch.getResults();
+		if (this.typedSearch) this.typedSearch.activeFilters = this.filters;
 		this.negatedQuery = /^\s*!/.test(query) &&
 			['pokemon', 'move'].includes(this.typedSearch?.searchType || '');
 		query = (this.negatedQuery ? '!' : '') + toID(query);
@@ -147,8 +152,29 @@ export class DexSearch {
 		} else {
 			this.results = this.textSearch(rawQuery);
 		}
+		if (this.typedSearch?.searchType === 'move') this.results = this.groupBannedMoves(this.results || []);
 		this.selection = this.getFirstResultIndex();
 		return true;
+	}
+
+	private groupBannedMoves(rows: SearchRow[]): SearchRow[] {
+		const search = this.typedSearch!;
+		const banned: ID[] = window.BattleTeambuilderTable?.bannedMoves?.[search.formatid] || [];
+		if (!banned.length) return rows;
+		const learned = (search.baseResults || search.getBaseResults())
+			.filter(row => row[0] === 'move').map(row => row[1]);
+		const bannedRows: SearchRow[] = [];
+		const rest = rows.filter(row => {
+			if (row[0] !== 'move' || !learned.includes(row[1]) || !banned.includes(row[1])) return true;
+			bannedRows.push(row);
+			search.illegalReasons![row[1]] = 'Banned';
+			return false;
+		});
+		if (!bannedRows.length) return rows;
+		const clean = rest.filter((row, i) => row[0] !== 'header' || (rest[i + 1] && rest[i + 1][0] !== 'header'));
+		const illegal = clean.findIndex(row => row[0] === 'header' && row[1] === TL`Illegal results`);
+		clean.splice(illegal < 0 ? clean.length : illegal, 0, ['header', TL`Banned Moves`], ...bannedRows);
+		return clean;
 	}
 
 	getFirstResultIndex() {
@@ -194,7 +220,7 @@ export class DexSearch {
 		switch (result[0]) {
 		case 'pokemon':
 			return this.dex.species.get(result[1]).name;
-		case 'item':
+		case 'item': case 'stone':
 			return this.dex.items.get(result[1]).name;
 		case 'ability':
 			return this.dex.abilities.get(result[1]).name;
@@ -215,9 +241,10 @@ export class DexSearch {
 	getFilterName(type: string, value: string): string {
 		if (type.startsWith('!')) return '!' + this.getFilterName(type.slice(1), value);
 		switch (type) {
-		case 'weak': return 'Weak ' + this.capitalizeFirst(value);
+		case 'weak': return 'Weak to ' + this.capitalizeFirst(value);
 		case 'resists': return 'Resists ' + this.capitalizeFirst(value);
 		case 'type': case 'category': return this.capitalizeFirst(value);
+		case 'stone': return this.dex.items.get(value).name;
 		case 'move': return this.dex.moves.get(value).name;
 		case 'ability': return this.dex.abilities.get(value).name;
 		case 'pokemon': return this.dex.species.get(value).name;
@@ -227,7 +254,22 @@ export class DexSearch {
 
 	getFilterPrefix(type: string): string {
 		if (!['type', 'weak', 'resists', 'ability', 'move', 'tier', 'egggroup', 'category'].includes(type)) return '';
-		return (this.negatedQuery ? '!' : '') + (type === 'weak' ? 'Weak ' : type === 'resists' ? 'Resists ' : '');
+		return (this.negatedQuery ? '!' : '') + (type === 'weak' ? 'Weak to ' : type === 'resists' ? 'Resists ' : '');
+	}
+
+	getStoneMatchEnd(id: string): number {
+		const query = toID(this.query).replace(/^stones?/, '');
+		if (!query) return 0;
+		const name = this.dex.items.get(id).name;
+		for (let end = 1; end <= name.length; end++) {
+			if (toID(name.slice(0, end)) === query) return end;
+		}
+		return 0;
+	}
+
+	getMatchupHighlight(id: string): number {
+		const query = toID(this.query).replace(/^(?:weak(?:to)?|resists)/, '');
+		return query && id.startsWith(query) ? query.length : 0;
 	}
 
 	setType(searchType: SearchType | '', format = '' as ID, speciesOrSet: ID | Dex.PokemonSet = '' as ID) {
@@ -248,8 +290,25 @@ export class DexSearch {
 			}
 		}
 	}
+	getDisplayTypes(species: Dex.Species) {
+		return this.typedSearch?.isMixAndMega() ? this.getTypes(species) : species.types;
+	}
+
+	getTypes(species: Dex.Species) {
+		return this.typedSearch?.getTypes(species, this.filters) || species.types;
+	}
+	getAbilities(species: Dex.Species) {
+		return this.typedSearch?.getPreviewSpecies(species, this.filters).abilities || species.abilities;
+	}
+	getStonePreview(itemid: string) {
+		const search = this.typedSearch;
+		if (!search?.isMixAndMega() || !search.set?.species) return null;
+		const item = search.dex.items.get(itemid);
+		if (!Dex.getMixAndMegaForme(search.dex, item)) return null;
+		return Dex.getMixAndMegaSpecies(search.dex.species.get(search.set.species), search.formatid, itemid);
+	}
 	getBaseStats(species: Dex.Species) {
-		return this.typedSearch?.getBaseStats(species) || species.baseStats;
+		return this.typedSearch?.getBaseStats(species, this.filters) || species.baseStats;
 	}
 
 	capitalizeFirst(str: string) {
@@ -262,6 +321,13 @@ export class DexSearch {
 		const negated = type.startsWith('!') || this.negatedQuery;
 		if (type.startsWith('!')) type = type.slice(1) as SearchType;
 		if (this.typedSearch.searchType === 'pokemon') {
+			if (type === 'stone') {
+				if (negated || !this.typedSearch.getMnmStones().includes(toID(entry[1]))) return false;
+				this.filters = (this.filters || []).filter(filter => filter[0] !== 'stone');
+				this.filters.push(['stone', toID(entry[1])]);
+				this.results = null;
+				return true;
+			}
 			if (type === this.sortCol) this.sortCol = null;
 			if (!['type', 'weak', 'resists', 'move', 'ability', 'egggroup', 'tier'].includes(type)) return false;
 			if (['type', 'weak', 'resists'].includes(type)) entry[1] = this.capitalizeFirst(entry[1]);
@@ -346,6 +412,7 @@ export class DexSearch {
 		return null;
 	}
 	illegalLabel(id: ID) {
+		if (this.typedSearch?.searchType === 'item' && this.typedSearch.getMnmBannedItems().includes(id)) return 'Banned';
 		return this.typedSearch?.illegalReasons?.[id] || null;
 	}
 
@@ -355,16 +422,25 @@ export class DexSearch {
 
 	textSearch(query: string): SearchRow[] {
 		const searchType = this.typedSearch?.searchType;
+		if (searchType === 'item' && this.typedSearch?.isMixAndMega()) {
+			const rows = this.searchIndex(query);
+			const stones = this.typedSearch.getMnmStones();
+			const stoneRows = rows.filter(row => row[0] === 'item' && stones.includes(row[1]));
+			const rest = rows.filter(row => row[0] !== 'item' || !stones.includes(row[1]));
+			if (!stoneRows.length) return rows;
+			return [...this.typedSearch.groupMnmItems(stoneRows),
+				...rest.filter((row, i) => row[0] !== 'header' || (rest[i + 1] && rest[i + 1][0] !== 'header'))];
+		}
 		if (searchType !== 'pokemon' && searchType !== 'move') return this.searchIndex(query);
 		this.negatedQuery = /^\s*!/.test(query);
 		const body = query.trim().replace(/^!\s*/, '');
 		const types = this.dex.types.names();
-		const command = searchType === 'pokemon' && /^(weak|resists)(?:\s+(.*))?$/i.exec(body);
+		const command = searchType === 'pokemon' && /^(weak|resists)(?:\s+(?:to\s+)?(.*))?$/i.exec(body);
 		let rows: SearchRow[];
 		if (command && command[2] !== undefined && types.some(type => toID(type).startsWith(toID(command[2])))) {
 			const mode = command[1].toLowerCase() as 'weak' | 'resists';
 			const partial = toID(command[2] || '');
-			rows = [['header', DexSearch.getTypeName(mode)], ...types
+			rows = [['header', DexSearch.getTypeName('type')], ...types
 				.filter(type => toID(type).startsWith(partial)).map(type => [mode, toID(type)] as SearchRow)];
 			this.exactMatch = false;
 		} else {
@@ -375,13 +451,30 @@ export class DexSearch {
 					...['physical', 'special', 'status'].map(id => ['category', id as ID] as SearchRow));
 			}
 			if (searchType === 'pokemon') {
+				const matchupRows: SearchRow[] = [];
 				(['weak', 'resists'] as const).forEach(mode => {
 					const matches = types.filter(type => toID(type).startsWith(toID(body)) ||
 						toID(mode + type).startsWith(toID(body)));
 					if (!matches.length) return;
-					rows.push(['header', DexSearch.getTypeName(mode)],
-						...matches.map(type => [mode, toID(type)] as SearchRow));
+					matchupRows.push(...matches.map(type => [mode, toID(type)] as SearchRow));
 				});
+				const typesHeader = rows.findIndex(row => row[0] === 'header' && row[1] === DexSearch.getTypeName('type'));
+				let insertAt = rows.length;
+				if (typesHeader >= 0) {
+					insertAt = typesHeader + 1;
+					while (insertAt < rows.length && rows[insertAt][0] !== 'header') insertAt++;
+				}
+				if (typesHeader < 0 && matchupRows.length) matchupRows.unshift(['header', DexSearch.getTypeName('type')]);
+				rows.splice(insertAt, 0, ...matchupRows);
+			}
+		}
+		if (searchType === 'pokemon' && !this.negatedQuery) {
+			const q = toID(body).replace(/^stones?/, '');
+			const stones = this.typedSearch!.getMnmStones().filter(id => id.startsWith(q));
+			if (stones.length) {
+				const stoneRows: SearchRow[] = [['header', TL`Mix and Mega Items`], ...stones.map(id => ['stone', id] as SearchRow)];
+				const stoneQuery = /^stones?(?:\s|$)/i.test(body) || stones.includes(toID(body));
+				rows = stoneQuery ? stoneRows : [...stoneRows, ...rows];
 			}
 		}
 		if (this.negatedQuery) {
@@ -390,6 +483,18 @@ export class DexSearch {
 			rows = rows.filter(([type]) => type === 'header' || filterTypes.includes(type));
 		}
 		if (this.filters) rows = rows.filter(row => this.typedSearch!.filter(row, this.filters!));
+		if (searchType === 'pokemon' && this.typedSearch?.illegalReasons) {
+			const illegal: SearchRow[] = [];
+			rows = rows.filter(row => {
+				if (row[0] === 'pokemon' && this.illegalLabel(row[1])) {
+					illegal.push(row);
+					return false;
+				}
+				return row[0] !== 'header' || (row[1] !== TL`Illegal Pokémon` && row[1] !== TL`Illegal results`);
+			});
+			rows = rows.filter((row, i) => row[0] !== 'header' || (rows[i + 1] && rows[i + 1][0] !== 'header'));
+			if (illegal.length) rows.push(['header', TL`Illegal Pokémon`], ...illegal);
+		}
 		this.results = rows.filter((row, i) => row[0] !== 'header' || (rows[i + 1] && rows[i + 1][0] !== 'header'));
 		return this.results;
 	}
@@ -489,7 +594,7 @@ export class DexSearch {
 
 		// Notes:
 		// - if we have a searchType, that searchType's buffer will be on top
-		let bufs: SearchRow[][] = [[], [], [], [], [], [], [], [], [], [], [], []];
+		let bufs: SearchRow[][] = [[], [], [], [], [], [], [], [], [], [], [], [], []];
 		let seenInBuf: Record<string, boolean>[] = bufs.map(() => Object.create(null));
 		let topbufIndex = -1;
 
@@ -662,7 +767,7 @@ export class DexSearch {
 				buf.push(['header', TL`${typeName}-type Pokémon`]);
 				for (let id in BattlePokedex) {
 					if (!BattlePokedex[id].types) continue;
-					if (this.dex.species.get(id).types.includes(type)) {
+					if (this.getTypes(this.dex.species.get(id)).includes(type)) {
 						(illegal && id in illegal ? illegalBuf : buf).push(['pokemon', id as ID]);
 					}
 				}
@@ -673,7 +778,7 @@ export class DexSearch {
 				buf.push(['header', TL`${abilityName} Pokémon`]);
 				for (let id in BattlePokedex) {
 					if (!BattlePokedex[id].abilities) continue;
-					if (Dex.hasAbility(this.dex.species.get(id), ability)) {
+					if (Object.values(this.getAbilities(this.dex.species.get(id))).includes(ability)) {
 						(illegal && id in illegal ? illegalBuf : buf).push(['pokemon', id as ID]);
 					}
 				}
@@ -729,16 +834,58 @@ export class DexSearch {
 }
 
 abstract class BattleTypedSearch<T extends SearchType> {
-	private readonly formatid: ID;
+	readonly formatid: ID;
+	activeFilters: SearchFilter[] | null = null;
 	private readonly baseStatsCache: { [id: string]: Readonly<Dex.StatsTable> } = Object.create(null);
-	getBaseStats(species: Dex.Species) {
+	private previewItem = '';
+	private previewCache: { [id: string]: Dex.Species } = Object.create(null);
+	private mnmStones: ID[] | null = null;
+	isMixAndMega() { return Dex.isMixAndMega(this.formatid); }
+	getMnmBannedItems(): ID[] {
+		if (!this.isMixAndMega()) return [];
+		const banned: ID[] = window.BattleTeambuilderTable?.mnmBannedItems?.[this.formatid] || [];
+		return banned.filter(id => !!Dex.getMixAndMegaForme(this.dex, this.dex.items.get(id)));
+	}
+	groupMnmItems(rows: SearchRow[]): SearchRow[] {
+		const banned = this.getMnmBannedItems();
+		const legalRows = rows.filter(row => !banned.includes(row[1] as ID));
+		const bannedRows = rows.filter(row => banned.includes(row[1] as ID));
+		return [...(legalRows.length ? [['header', DexSearch.getTypeName('stone')] as SearchRow, ...legalRows] : []),
+			...(bannedRows.length ? [['header', TL`Banned Mix and Mega Items`] as SearchRow, ...bannedRows] : [])];
+	}
+	getMnmStones(): ID[] {
+		if (!this.isMixAndMega()) return [];
+		if (this.mnmStones) return this.mnmStones;
+		this.mnmStones = Object.keys(window.BattleItems || {}).map(id => this.dex.items.get(id))
+			.filter(item => item.exists && item.num >= 0 && item.gen <= this.dex.gen &&
+				!!Dex.getMixAndMegaForme(this.dex, item))
+			.sort((a, b) => a.name.localeCompare(b.name)).map(item => item.id);
+		return this.mnmStones;
+	}
+	getPreviewSpecies(species: Dex.Species, filters?: SearchFilter[] | null) {
+		if (!this.isMixAndMega()) return species;
+		const item = filters?.find(filter => filter[0] === 'stone')?.[1] || this.set?.item || '';
+		if (this.previewItem !== item) {
+			this.previewCache = Object.create(null);
+			this.previewItem = item;
+		}
+		this.previewCache[species.id] ||= Dex.getMixAndMegaSpecies(species, this.formatid, item);
+		return this.previewCache[species.id];
+	}
+	getTypes(species: Dex.Species, filters?: SearchFilter[] | null) {
+		return this.isMixAndMega() ? this.getPreviewSpecies(species, filters).types :
+			Dex.getTeambuilderTypes(species, this.formatid, this.set);
+	}
+	getBaseStats(species: Dex.Species, filters = this.activeFilters) {
+		if (this.isMixAndMega()) return this.getPreviewSpecies(species, filters).baseStats;
 		let stats = this.baseStatsCache[species.id];
 		if (!stats) {
-			stats = Dex.getTeambuilderStats(species, this.formatid);
+			stats = Dex.getTeambuilderStats(species, this.formatid, this.set || undefined);
 			this.baseStatsCache[species.id] = stats;
 		}
 		return stats;
 	}
+
 	searchType: T;
 	/**
 	 * Dex for the mod/generation to search.
@@ -921,6 +1068,7 @@ abstract class BattleTypedSearch<T extends SearchType> {
 		// if (!searchType || !this.set) return;
 	}
 	getResults(filters?: SearchFilter[] | null, sortCol?: string | null, reverseSort?: boolean): SearchRow[] {
+		this.activeFilters = filters || null;
 		if (sortCol === 'type') {
 			return [this.sortRow!, ...BattleTypeSearch.prototype.getDefaultResults.call(this, reverseSort)];
 		} else if (sortCol === 'category') {
@@ -1397,15 +1545,19 @@ class BattlePokemonSearch extends BattleTypedSearch<'pokemon'> {
 			const type = negated ? rawType.slice(1) : rawType;
 			let matches: boolean;
 			switch (type) {
-			case 'type': matches = species.types.includes(value as Dex.TypeName); break;
+			case 'type': matches = this.getTypes(species, filters as SearchFilter[]).includes(value as Dex.TypeName); break;
 			case 'egggroup': matches = species.eggGroups.includes(value); break;
 			case 'tier': matches = this.getTier(species) === value; break;
-			case 'ability': matches = Dex.hasAbility(species, value); break;
+			case 'ability':
+				matches = Object.values(this.getPreviewSpecies(species, filters as SearchFilter[]).abilities).includes(value);
+				break;
 			case 'move': matches = this.canLearn(species.id, value as ID); break;
 			case 'weak': case 'resists': {
 				// Type-chart matchups only: abilities, items, and battle state are not assumed.
 				let effectiveness = 1;
-				for (const defenderType of species.types) {
+				const types = this.getTypes(species, filters as SearchFilter[]);
+				if (!types.length) return false;
+				for (const defenderType of types) {
 					const matchup = this.dex.types.get(defenderType).damageTaken?.[value as Dex.TypeName];
 					effectiveness *= matchup === 3 ? 0 : matchup === 1 ? 2 : matchup === 2 ? 0.5 : 1;
 				}
@@ -1571,6 +1723,13 @@ class BattleItemSearch extends BattleTypedSearch<'item'> {
 		if (!this.species) return this.getDefaultResults();
 		const speciesName = this.dex.species.get(this.species).name;
 		const results = this.getDefaultResults();
+		if (this.isMixAndMega()) {
+			const stones = this.getMnmStones();
+			const banned = this.getMnmBannedItems();
+			const previews = [...stones, ...banned.filter(id => !stones.includes(id))];
+			return [...this.groupMnmItems(previews.map(id => ['item', id] as SearchRow)),
+				...results.filter(row => row[0] !== 'item' || !previews.includes(row[1]))];
+		}
 		const speciesSpecific: SearchRow[] = [];
 		const abilitySpecific: SearchRow[] = [];
 		const abilityItem = {
@@ -2139,6 +2298,10 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 				if (accuracy2 === true) accuracy2 = 101;
 				return (accuracy2 - accuracy1) * sortOrder;
 			});
+		case 'priority':
+			return results.sort((a, b) =>
+				(this.dex.moves.get(b[1]).priority - this.dex.moves.get(a[1]).priority) * sortOrder ||
+				a[1].localeCompare(b[1]));
 		case 'pp':
 			return results.sort(([rowType1, id1], [rowType2, id2]) => {
 				let pp1 = this.dex.moves.get(id1).pp || 0;

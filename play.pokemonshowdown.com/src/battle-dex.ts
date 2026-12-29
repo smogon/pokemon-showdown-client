@@ -415,11 +415,81 @@ export const Dex = new class implements ModdedDex {
 	forFormat(format: string) {
 		return this.mod(this.formats.get(format).mod);
 	}
+	/** Typing of the planned set, without changing the shared Pokédex entry. */
+	getTeambuilderTypes(species: Species, formatid: string, set?: Partial<Dex.PokemonSet> | null): readonly Dex.TypeName[] {
+		const format = this.formats.get(formatid);
+		if (!species.exists || format.gen !== 9) return species.types;
+		const id = format.id.replace(/^gen9(?:champions)?(?:nationaldex|natdex)?/, '');
+		const dex = this.forFormat(formatid);
+		if (id === 'camomons') {
+			const types: Dex.TypeName[] = [];
+			for (const name of (set?.moves || []).slice(0, 2)) {
+				const move = dex.moves.get(name);
+				if (move.exists && !types.includes(move.type)) types.push(move.type);
+			}
+			return types;
+		}
+		return this.getMixAndMegaSpecies(species, formatid, set?.item).types;
+	}
+
+	/** The donor lookup used by the userscript's Mix and Mega item previews. */
+	getMixAndMegaForme(dex: ModdedDex, item: Item) {
+		if (!item.exists || item.zMove || item.zMoveType) return null;
+		const name = Object.values(item.megaStone || {})[0] ||
+			(item.id === 'redorb' ? 'Groudon-Primal' : item.id === 'blueorb' ? 'Kyogre-Primal' :
+			item.onPlate ? `Arceus-${item.onPlate}` : item.itemUser?.[0] || '');
+		const forme = dex.species.get(name);
+		if (!forme.exists) return null;
+		const base = dex.species.get(forme.name === 'Zygarde-Mega' ? 'Zygarde-Complete' :
+			(Array.isArray(forme.battleOnly) ? forme.battleOnly[0] : forme.battleOnly) || forme.baseSpecies);
+		if (!base.exists || (!item.megaStone && forme.name === base.name)) return null;
+		return { forme, base };
+	}
+
+	getMixAndMegaSpecies(species: Species, formatid: string, itemName?: string): Species {
+		const format = this.formats.get(formatid);
+		if (!this.isMixAndMega(formatid) || !itemName || species.isMega || species.isPrimal) return species;
+		const dex = this.forFormat(formatid);
+		const donor = this.getMixAndMegaForme(dex, dex.items.get(itemName));
+		if (!donor || donor.forme.name === species.name) return species;
+		const { forme: mega, base } = donor;
+		if (format.isNatDex && species.baseSpecies === mega.baseSpecies) {
+			return { ...species, baseStats: mega.baseStats, types: mega.types, abilities: mega.abilities, bst: mega.bst };
+		}
+		let changedType: Dex.TypeName | undefined;
+		let primary = false;
+		if (['Arceus', 'Silvally'].includes(base.name)) {
+			changedType = mega.types[0];
+			primary = true;
+		} else if (mega.types.length > base.types.length) changedType = mega.types[1];
+		else if (mega.types.length < base.types.length) changedType = base.types[0];
+		else if (mega.types[1] !== base.types[1]) changedType = mega.types[1];
+		else if (mega.types[0] !== base.types[0]) {
+			changedType = mega.types[0];
+			primary = true;
+		}
+		const types = !changedType ? species.types :
+			primary ? [changedType, species.types[1]] : [species.types[0], changedType];
+		const baseStats = { ...species.baseStats };
+		for (const stat of this.statNames) {
+			baseStats[stat] = Math.max(1, Math.min(255, species.baseStats[stat] + mega.baseStats[stat] - base.baseStats[stat]));
+		}
+		return { ...species, baseStats, bst: Object.values(baseStats).reduce((sum, n) => sum + n, 0),
+			types: types.filter((type, i): type is Dex.TypeName => !!type && types.indexOf(type) === i),
+			abilities: { 0: mega.abilities['0'] } };
+	}
+
+	isMixAndMega(formatid: string): boolean {
+		const format = this.formats.get(formatid);
+		return format.gen === 9 && /^gen9(?:champions)?(?:nationaldex|natdex)?mixandmega$/.test(format.id);
+	}
+
 	/** Base stats displayed by the teambuilder, without changing shared species data. */
 	getTeambuilderStats(species: Species, formatid: string, set?: Partial<Dex.PokemonSet>): Readonly<Dex.StatsTable> {
 		const format = this.formats.get(formatid);
 		if (!species.exists || format.gen !== 9) return species.baseStats;
 		const id = format.id.replace(/^gen9(?:champions)?(?:nationaldex|natdex)?/, '');
+		if (id === 'mixandmega') return this.getMixAndMegaSpecies(species, formatid, set?.item).baseStats;
 		if (!['badnboosted', '350cup', 'flipped', 'scalemons', 'tiershift', 'reevolution'].includes(id)) {
 			return species.baseStats;
 		}

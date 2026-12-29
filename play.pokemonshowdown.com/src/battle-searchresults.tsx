@@ -10,6 +10,7 @@
 import preact from "../js/lib/preact";
 import { Dex, TL, toID, type ID } from "./battle-dex.ts";
 import type { DexSearch, SearchRow, SearchType } from "./battle-dex-search.ts";
+import { BattleStatNames } from "./battle-dex-data.ts";
 import { Config } from "./client-main.ts";
 
 const RESULT_ROW_HEIGHT = 33;
@@ -35,7 +36,8 @@ function getSearchDisplayName(search: DexSearch, type: string, name: string): st
 	case 'item': return search.dex.text.get(search.dex.items.get(name)).name;
 	case 'ability': return search.dex.text.get(search.dex.abilities.get(name)).name;
 	case 'type': return TL.type[name] || name;
-	case 'weak': return TL`Weak` + ' ' + (TL.type[name] || name);
+	case 'stone': return search.dex.text.get(search.dex.items.get(name)).name;
+	case 'weak': return TL`Weak to` + ' ' + (TL.type[name] || name);
 	case 'resists': return TL`Resists` + ' ' + (TL.type[name] || name);
 	case 'category': return TL.tag[toID(name)] || name;
 	case 'egggroup': return TL.egggroup[name] || name;
@@ -100,6 +102,7 @@ export class PSSearchResults extends preact.Component<{
 			`<button class="sortcol powersortcol${sortCol === 'power' ? ' cur' : ''}" data-sort="power">Pow</button>` +
 			`<button class="sortcol accuracysortcol${sortCol === 'accuracy' ? ' cur' : ''}" data-sort="accuracy">Acc</button>` +
 			`<button class="sortcol ppsortcol${sortCol === 'pp' ? ' cur' : ''}" data-sort="pp">PP</button>` +
+			`<button class="sortcol prioritysortcol${sortCol === 'priority' ? ' cur' : ''}" data-sort="priority">Prio</button>` +
 			`</div></li>`;
 	}
 
@@ -115,6 +118,7 @@ export class PSSearchResults extends preact.Component<{
 		const baseStart = Math.max(0, baseIndex);
 		const baseEnd = baseIndex < 0 ? 0 : baseIndex + pokemonText.baseSpecies.length;
 		const stats = search.getBaseStats(pokemon);
+		const abilities = search.getAbilities(pokemon);
 		let bst = 0;
 		for (const stat of Object.values(stats)) bst += stat;
 		if (search.dex.gen < 2) bst -= stats['spd'];
@@ -129,27 +133,27 @@ export class PSSearchResults extends preact.Component<{
 			)}</span>`;
 		if (errorMessage) return `${buf}${errorMessage}</a></li>`;
 
-		buf += `<span class="col typecol">${pokemon.types.map(type =>
+		buf += `<span class="col typecol">${search.getDisplayTypes(pokemon).map(type =>
 			`<img src="${Dex.resourcePrefix}sprites/types/${type}.png" alt="${escapeHTML(TL.type[type] || type)}" height="14" width="32" class="pixelated" />`
 		).join('')}</span>`;
 
 		if (search.numAbilityCols) {
-			const ability0 = search.dex.text.get(search.dex.abilities.get(pokemon.abilities['0'])).name;
-			const ability1 = pokemon.abilities['1'] &&
-				search.dex.text.get(search.dex.abilities.get(pokemon.abilities['1'])).name;
-			buf += pokemon.abilities['1'] ?
+			const ability0 = search.dex.text.get(search.dex.abilities.get(abilities['0'])).name;
+			const ability1 = abilities['1'] &&
+				search.dex.text.get(search.dex.abilities.get(abilities['1'])).name;
+			buf += abilities['1'] ?
 				`<span class="col twoabilitycol">${escapeHTML(ability0)}<br />${escapeHTML(ability1)}</span>` :
 				`<span class="col abilitycol">${escapeHTML(ability0)}</span>`;
 
 			if (search.numAbilityCols >= 2) {
-				const hiddenAbility = pokemon.abilities['H'] &&
-					search.dex.text.get(search.dex.abilities.get(pokemon.abilities['H'])).name;
-				const specialAbility = pokemon.abilities['S'] &&
-					search.dex.text.get(search.dex.abilities.get(pokemon.abilities['S'])).name;
-				if (pokemon.abilities['S']) {
+				const hiddenAbility = abilities['H'] &&
+					search.dex.text.get(search.dex.abilities.get(abilities['H'])).name;
+				const specialAbility = abilities['S'] &&
+					search.dex.text.get(search.dex.abilities.get(abilities['S'])).name;
+				if (abilities['S']) {
 					buf += `<span class="col twoabilitycol${pokemon.unreleasedHidden ? ' unreleasedhacol' : ''}">` +
 						`${escapeHTML(hiddenAbility || '')}<br />${escapeHTML(specialAbility)}</span>`;
-				} else if (pokemon.abilities['H']) {
+				} else if (abilities['H']) {
 					buf += `<span class="col abilitycol${pokemon.unreleasedHidden ? ' unreleasedhacol' : ''}">` +
 						`${escapeHTML(hiddenAbility)}</span>`;
 				} else {
@@ -204,7 +208,36 @@ export class PSSearchResults extends preact.Component<{
 		return output;
 	}
 
+	renderStoneRowHTML(index: number, id: ID, matchStart: number, matchEnd: number, filter = false, errorMessage = '') {
+		const search = this.props.search;
+		const preview = search.getStonePreview(id);
+		const item = search.dex.items.get(id);
+		if (filter) {
+			matchStart = 0;
+			matchEnd = search.getStoneMatchEnd(id);
+			return `<li class="result" value="${index}"><a data-entry="stone|${escapeHTML(item.name)}">` +
+				`<span class="col namecol">${this.renderNameHTML(item.name, matchStart, matchEnd)}</span>` +
+				`<span class="col filtercol"><em>Filter</em></span></a></li>`;
+		}
+		if (!preview) return '';
+		const ability = search.dex.abilities.get(preview.abilities['0']);
+		let html = `<li class="result" value="${index}"><a class="mnm-stone-row${!filter && id === this.itemId ? ' cur' : ''}" ` +
+			`data-entry="${filter ? 'stone' : 'item'}|${escapeHTML(item.name)}">` +
+			`<span class="col itemiconcol"><span style="${escapeHTML(Dex.getItemIcon(item))}"></span></span>` +
+			`<span class="col namecol">${this.renderNameHTML(item.name, matchStart, matchEnd)}</span>` +
+			`<span class="col typecol">${preview.types.map(type => Dex.getTypeIcon(type)).join('')}</span>` +
+			`<span class="col abilitycol">${escapeHTML(search.dex.text.get(ability).name)}</span>`;
+		for (const stat of Dex.statNames) {
+			html += `<span class="col statcol"><em>${BattleStatNames[stat]}</em><br />${preview.baseStats[stat]}</span>`;
+		}
+		return html + `<span class="col bstcol"><em>BST<br />${preview.bst}</em></span>` +
+			(errorMessage || (filter ? `<span class="col filtercol"><em>Filter</em></span>` : '')) + `</a></li>`;
+	}
+
 	renderItemRowHTML(index: number, id: ID, matchStart: number, matchEnd: number, errorMessage?: string) {
+		if (this.props.search.getStonePreview(id)) {
+			return this.renderStoneRowHTML(index, id, matchStart, matchEnd, false);
+		}
 		const search = this.props.search;
 		const item = search.dex.items.get(id);
 		if (!item) return `<li class="result" value="${index}">Unrecognized item</li>`;
@@ -367,7 +400,7 @@ export class PSSearchResults extends preact.Component<{
 	renderRowHTML(row: SearchRow, index: number): string {
 		const type = row[0];
 		const isMatchup = type === 'weak' || type === 'resists';
-		const renderedRow: SearchRow = isMatchup ? ['type', row[1], row[2], row[3]] : row;
+		const renderedRow: SearchRow = isMatchup ? ['type', row[1], 0, this.props.search.getMatchupHighlight(row[1])] : row;
 		let html = this.renderRowHTMLInner(renderedRow, index);
 		if (isMatchup) html = html.replace('data-entry="type|', `data-entry="${type}|`);
 		const prefix = this.props.search.getFilterPrefix(type);
@@ -408,11 +441,14 @@ export class PSSearchResults extends preact.Component<{
 		case 'pokemon':
 			return this.renderPokemonRowHTML(index, id, matchStart, matchEnd, errorMessage);
 		case 'move':
-			return this.renderMoveRowHTML(index, id, matchStart, matchEnd, errorMessage);
+			return this.renderMoveRowHTML(index, id, matchStart, matchEnd,
+				search.illegalLabel(id) === 'Banned' ? '' : errorMessage);
 		case 'item':
 			return this.renderItemRowHTML(index, id, matchStart, matchEnd, errorMessage);
 		case 'ability':
 			return this.renderAbilityRowHTML(index, id, matchStart, matchEnd, errorMessage);
+		case 'stone':
+			return this.renderStoneRowHTML(index, id, matchStart, matchEnd, true);
 		case 'type':
 			return this.renderTypeRowHTML(index, id, matchStart, matchEnd, errorMessage);
 		case 'egggroup':
@@ -626,7 +662,8 @@ export class PSSearchResults extends preact.Component<{
 		if (!list) return;
 		const search = this.props.search;
 		const results = search.results || [];
-		const scrollTop = this.base?.scrollTop || 0;
+		const filterHeight = list.querySelector<HTMLElement>('.dexlist-filters')?.offsetHeight || 0;
+		const scrollTop = Math.max(0, (this.base?.scrollTop || 0) - filterHeight);
 		const viewHeight = this.base?.clientHeight || window.innerHeight;
 		const visibleStart = Math.max(0, Math.floor(scrollTop / RESULT_ROW_HEIGHT));
 		const visibleEnd = Math.min(results.length, Math.ceil((scrollTop + viewHeight) / RESULT_ROW_HEIGHT));

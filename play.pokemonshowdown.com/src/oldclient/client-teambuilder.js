@@ -1372,7 +1372,7 @@
 			buf += itemicon;
 			buf += '</div>';
 			buf += '<div class="setcell setcell-typeicons">';
-			var types = species.types;
+			var types = Dex.getTeambuilderTypes(species, this.curTeam.format, set);
 			if (types) {
 				for (var i = 0; i < types.length; i++) buf += Dex.getTypeIcon(types[i]);
 			}
@@ -2046,6 +2046,14 @@
 			}
 			return buf;
 		},
+		updateTypePreview: function () {
+			if (!this.curSet) return;
+			var species = this.curTeam.dex.species.get(this.curSet.species);
+			var types = Dex.getTeambuilderTypes(species, this.curTeam.format, this.curSet);
+			var html = types.map(function (type) { return Dex.getTypeIcon(type); }).join('');
+			var cell = this.$('.setcell-typeicons');
+			if (cell.html() !== html) cell.html(html);
+		},
 		updatePokemonSprite: function () {
 			var set = this.curSet;
 			if (!set) return;
@@ -2063,6 +2071,7 @@
 				this.$('.setcol-details .itemicon').css('background', 'none');
 			}
 
+			this.updateTypePreview();
 			this.updateStatGraph();
 		},
 		updateStatGraph: function () {
@@ -3452,6 +3461,7 @@
 				}
 				break;
 			}
+			this.updateTypePreview();
 			this.save();
 		},
 		unChooseMove: function (moveName) {

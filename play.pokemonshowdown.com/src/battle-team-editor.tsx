@@ -709,7 +709,7 @@ export class TeamEditorState extends PSModel {
 		const species = this.dex.species.get(set.species);
 		const abilityid = toID(set.ability);
 		for (const type of this.dex.types.names()) {
-			coverage[type] = this.getWeakness(species.types, abilityid, type);
+			coverage[type] = this.getWeakness(Dex.getTeambuilderTypes(species, this.format.id, set), abilityid, type);
 		}
 		return coverage as Record<Dex.TypeName, number>;
 	}
@@ -1868,6 +1868,7 @@ class TeamTextbox extends preact.Component<{
 		const dex = this.props.editor.dex;
 		const species = dex.species.get(set.species);
 		const spriteData = Dex.getTeambuilderSpriteData(set, dex);
+		const types = Dex.getTeambuilderTypes(species, this.props.editor.format.id, set);
 		return <div
 			aria-hidden={this.props.twoColumns || undefined} class={spriteData.pixelated ? 'pixelated' : ''}
 			style={`top:${top}px;left:0;position:absolute;text-align:right;` +
@@ -1875,7 +1876,7 @@ class TeamTextbox extends preact.Component<{
 				Dex.getTeambuilderSprite(set, dex)}
 		>
 			<div>
-				{species.types.map(type => <PSIcon type={type} hideAlt={this.props.editor.readonly} />)}
+				{types.map(type => <PSIcon type={type} hideAlt={this.props.editor.readonly} />)}
 				<PSIcon item={set.item || null} />
 			</div>
 		</div>;
@@ -2024,13 +2025,14 @@ class TeamTextbox extends preact.Component<{
 						if (!set) return null;
 						const prevOffset = i === 0 ? 8 : this.setInfo[i - 1].bottomY;
 						const species = editor.dex.species.get(info.species);
+						const types = Dex.getTeambuilderTypes(species, editor.format.id, set);
 						const num = Dex.getPokemonIconNum(species.id);
 						if (!num) return null;
 
 						if (editor.narrow) {
 							return <div style={`top:${prevOffset + 1}px;left:5px;position:absolute;text-align:center;pointer-events:none`}>
 								<div><PSIcon pokemon={species.id} /></div>
-								{species.types.map(type => <div><PSIcon type={type} hideAlt={editor.readonly} /></div>)}
+								{types.map(type => <div><PSIcon type={type} hideAlt={editor.readonly} /></div>)}
 								<div><PSIcon item={set.item || null} /></div>
 							</div>;
 						}
@@ -2369,7 +2371,6 @@ class TeamEditorForm extends preact.Component<{
 						type="search" name="value" class="textbox" placeholder={SEARCH_PLACEHOLDERS[type] || ''}
 						onInput={this.updateSearch} onKeyDown={this.keyDownSearch} autocomplete="off"
 					/>
-					{PSSearchResults.renderFilters(editor.search)}
 				</div>}
 			</div>
 			{type === 'stats' ? (
@@ -2384,7 +2385,7 @@ class TeamEditorForm extends preact.Component<{
 			) : (
 				<PSSearchResults
 					class="set-searchresults"
-					search={editor.search} hideFilters
+					search={editor.search}
 					onSelect={this.selectResult}
 				>
 					{type === 'ability' && <SetSourceButtons
@@ -3082,7 +3083,8 @@ class TeamEditorForm extends preact.Component<{
 		while (set.moves.length < 4) set.moves.push('');
 
 		const species = editor.dex.species.get(set.species);
-		const tintClass = ` tint-${species.types[0]}`;
+		const types = Dex.getTeambuilderTypes(species, editor.format.id, set);
+		const tintClass = types.length ? ` tint-${types[0]}` : '';
 		const isCur = TeamEditorState.clipboard?.teams?.[editor.team.key]?.sets[i] ? ' cur' : '';
 		const overfull = set.moves.length > 5 ? ' overfull' : set.moves.length > 4 ? ' overfull overfull5' : '';
 		return <div class={`set-form${isCur}`} data-set-index={i}>
@@ -3150,7 +3152,7 @@ class TeamEditorForm extends preact.Component<{
 							</button>
 						</label>
 						<div>
-							{species.types.map(type => <><PSIcon type={type} new={!editor.narrow} /> </>)}
+							{types.map(type => <><PSIcon type={type} new={!editor.narrow} /> </>)}
 						</div>
 					</div></td>
 					<td rowSpan={2} class={`set-moves${overfull}`}><div class="border-collapse">

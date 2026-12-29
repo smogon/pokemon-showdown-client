@@ -1370,6 +1370,24 @@ process.stdout.write("Building `data/teambuilder-tables.js`... ");
 		}
 	}
 
+	BattleTeambuilderTable.bannedMoves = {};
+	for (const format of Dex.formats.all()) {
+		if (!format.exists || !format.mod) continue;
+		const ruleTable = Dex.formats.getRuleTable(format);
+		const bans = Dex.mod(format.mod).moves.all().filter(move => ruleTable.isBanned(`move:${move.id}`)).map(move => move.id);
+		if (bans.length) BattleTeambuilderTable.bannedMoves[format.id] = bans;
+	}
+
+	// Keep MnM item sections in sync with inherited server bans.
+	BattleTeambuilderTable.mnmBannedItems = {};
+	for (const format of Dex.formats.all()) {
+		if (!/^gen9(?:champions)?(?:nationaldex|natdex)?mixandmega$/.test(format.id)) continue;
+		const ruleTable = Dex.formats.getRuleTable(format);
+		const dex = Dex.mod(format.mod);
+		BattleTeambuilderTable.mnmBannedItems[format.id] = dex.items.all()
+			.filter(item => ruleTable.isBanned(`item:${item.id}`)).map(item => item.id);
+	}
+
 	buf += `exports.BattleTeambuilderTable = JSON.parse('${JSON.stringify(BattleTeambuilderTable).replace(/['\\]/g, "\\$&")}');\n\n`;
 
 	fs.writeFileSync('play.pokemonshowdown.com/data/teambuilder-tables.js', buf);

@@ -8,7 +8,7 @@ const {Dex: ServerDex} = require('../../caches/pokemon-showdown/dist/sim/dex');
 
 const {context} = createClientContext(['battle-dex-search', 'battle-searchresults']);
 for (const [file, key] of [
-	['pokedex', 'BattlePokedex'], ['aliases', 'BattleAliases'], ['moves', 'BattleMovedex'], ['abilities', 'BattleAbilities'],
+	['pokedex', 'BattlePokedex'], ['items', 'BattleItems'], ['aliases', 'BattleAliases'], ['moves', 'BattleMovedex'], ['abilities', 'BattleAbilities'],
 	['typechart', 'BattleTypeChart'], ['teambuilder-tables', 'BattleTeambuilderTable'],
 ]) {
 	context[key] = require(`../../play.pokemonshowdown.com/data/${file}`)[key];
@@ -32,9 +32,32 @@ describe('Teambuilder filters', () => {
 		assert(search.results.some(row => row[0] === 'ability' && row[1] === 'weakarmor'));
 		assert.equal(search.results.filter(row => row[0] === 'weak').length, 18);
 		search.find('weak fire');
-		assert.deepEqual(plain(search.results), [['header', 'Weaknesses'], ['weak', 'fire']]);
+		assert.deepEqual(plain(search.results), [['header', 'Types'], ['weak', 'fire']]);
 		search.find('resists');
 		assert.equal(search.results.filter(row => row[0] === 'resists').length, 18);
+	});
+
+	it('puts matchup options in the Types section in normal and negated searches', () => {
+		const search = new DexSearch('pokemon', 'gen9ou');
+		for (const query of ['fire', '!fire']) {
+			search.find(query);
+			const start = search.results.findIndex(row => row[0] === 'header' && row[1] === 'Types');
+			assert(start >= 0);
+			assert.deepEqual(plain(search.results.slice(start + 1, start + 4).map(row => row[0])), ['type', 'weak', 'resists']);
+			assert(!search.results.some(row => row[0] === 'header' && ['Weaknesses', 'Resistances'].includes(row[1])));
+		}
+	});
+
+	it('places weakness and resistance options before illegal Pokémon', () => {
+		const search = new DexSearch('pokemon', 'gen9ou');
+		search.find('');
+		search.find('fire');
+		const illegal = search.results.findIndex(row => row[0] === 'header' && row[1] === 'Illegal Pokémon');
+		assert(illegal >= 0);
+		for (const mode of ['weak', 'resists']) {
+			const index = search.results.findIndex(row => row[0] === mode);
+			assert(index >= 0 && index < illegal);
+		}
 	});
 
 	it('preserves normal groups and prefixes every negated suggestion', () => {
@@ -43,12 +66,12 @@ describe('Teambuilder filters', () => {
 		assert(search.results.some(row => row[0] === 'header' && row[1] === 'Types'));
 		assert(!search.results.some(row => row[0] === 'pokemon' || row[0] === 'html'));
 		assert(!search.results.some(row => row[0] === 'header' && row[1].startsWith('Not')));
-		assert.equal(search.getResultName(['weak', 'fire']), '!Weak Fire');
+		assert.equal(search.getResultName(['weak', 'fire']), '!Weak to Fire');
 		assert.equal(search.getResultName(['resists', 'fire']), '!Resists Fire');
 		assert.equal(search.getResultName(['ability', 'flashfire']), '!Flash Fire');
 		assert.equal(search.getResultName(['move', 'fireblast']), '!Fire Blast');
 		search.find('fire');
-		assert.equal(search.getResultName(['weak', 'fire']), 'Weak Fire');
+		assert.equal(search.getResultName(['weak', 'fire']), 'Weak to Fire');
 	});
 
 	it('keeps polarity in the query cache and in each selected chip', () => {
@@ -109,6 +132,93 @@ describe('Teambuilder filters', () => {
 		assert.equal(moves.results.filter(result => result[0] === 'category').length, 3);
 	});
 
+	it('separates learned banned moves across searches, filters and sorting', () => {
+		for (const format of ['gen9ou', 'gen9championsalmostanyability']) {
+			const search = new DexSearch('move', format, 'gengar');
+			for (const query of ['hypnosis', '']) {
+				search.find(query);
+				const banned = search.results.findIndex(row => row[0] === 'header' && row[1] === 'Banned Moves');
+				const spore = search.results.findIndex(row => row[0] === 'move' && row[1] === 'hypnosis');
+				assert(banned >= 0 && spore > banned, `${format}: ${query}`);
+				assert.equal(search.illegalLabel('hypnosis'), 'Banned');
+				const legacy = Object.create(context.BattleSearch.prototype);
+				legacy.engine = search;
+				const modern = Object.create(context.PSSearchResults.prototype);
+				modern.props = {search};
+				modern.moveIds = [];
+				modern.URL_ROOT = '//dex.pokemonshowdown.com/';
+				for (const html of [
+					legacy.renderRow('hypnosis', 'move', 0, 0, '<em>Banned</em>'),
+					modern.renderRowHTML(['move', 'hypnosis'], 0),
+				]) {
+					assert(!html.includes('Banned'));
+					assert(html.includes('Accuracy'));
+				}
+
+			}
+			search.filters = [['type', 'Psychic']];
+			search.toggleSort('priority');
+			search.find('');
+			assert(search.results.some(row => row[0] === 'header' && row[1] === 'Banned Moves'));
+			const unlearnable = new DexSearch('move', format, 'dragonite');
+			unlearnable.find('hypnosis');
+			assert(!unlearnable.results.some(row => row[0] === 'header' && row[1] === 'Banned Moves'));
+			assert.equal(unlearnable.illegalLabel('hypnosis'), 'Illegal');
+		}
+	});
+
+	it('sorts move priority descending, ascending, then restores the default order', () => {
+		for (const format of ['gen6ou', 'gen9ou', 'gen9championsalmostanyability']) {
+			const search = new DexSearch('move', format, 'dragonite');
+			const ids = ['tackle', 'trickroom', 'extremespeed', 'quickattack', 'protect', 'roar'];
+			const rows = () => ids.map(id => ['move', id]);
+			search.toggleSort('priority');
+			assert.equal(search.sortCol, 'priority');
+			assert.equal(search.reverseSort, false);
+			const desc = search.typedSearch.sort(rows(), search.sortCol, search.reverseSort);
+			assert.deepEqual(plain(desc.map(row => row[1])), ['protect', 'extremespeed', 'quickattack', 'tackle', 'roar', 'trickroom']);
+			search.toggleSort('priority');
+			assert.equal(search.reverseSort, true);
+			const asc = search.typedSearch.sort(rows(), search.sortCol, search.reverseSort);
+			assert.deepEqual(plain(asc.map(row => row[1])), ['trickroom', 'roar', 'tackle', 'quickattack', 'extremespeed', 'protect']);
+			const legacy = Object.create(context.BattleSearch.prototype);
+			legacy.engine = search;
+			legacy.sortCol = 'priority';
+			const modern = Object.create(context.PSSearchResults.prototype);
+			modern.props = {search};
+			for (const html of [legacy.renderMoveSortRow(), modern.renderMoveSortRowHTML(0)]) {
+				assert(html.indexOf('data-sort="priority"') > html.indexOf('data-sort="pp"'));
+				assert(html.includes('prioritysortcol cur'));
+			}
+			search.toggleSort('priority');
+			assert.equal(search.sortCol, null);
+		}
+	});
+
+	it('highlights MnM item names in both item and filter rows', () => {
+		const search = new DexSearch('pokemon', 'gen9mixandmega');
+		const legacy = Object.create(context.BattleSearch.prototype);
+		legacy.engine = search;
+		const modern = Object.create(context.PSSearchResults.prototype);
+		modern.props = {search};
+		for (const [query, id, highlighted] of [
+			['altaria', 'altarianite', 'Altaria'], ['stone fire mem', 'firememory', 'Fire Mem'],
+			['stone Charizardite X', 'charizarditex', 'Charizardite X'],
+		]) {
+			search.find(query);
+			for (const html of [legacy.renderRow(id, 'stone', 0, 0), modern.renderRowHTML(['stone', id], 0)]) {
+				assert(html.includes(`<b>${highlighted}</b>`));
+				assert(html.includes(`data-entry="stone|${search.dex.items.get(id).name}"`));
+			}
+		}
+		search.setType('item', 'gen9mixandmega', {species: 'Dragonite', item: 'Leftovers', moves: []});
+		search.find('altaria');
+		const row = search.results.find(row => row[0] === 'item' && row[1] === 'altarianite');
+		for (const html of [legacy.renderRow(row[1], 'item', row[2], row[3]), modern.renderRowHTML(row, 0)]) {
+			assert(html.includes('<b>Altaria</b>nite'));
+		}
+	});
+
 	it('uses native rows and identical chip names in both builders', () => {
 		const search = new DexSearch('pokemon', 'gen9ou');
 		search.find('!fire');
@@ -118,17 +228,17 @@ describe('Teambuilder filters', () => {
 		modern.props = {search};
 		modern.URL_ROOT = '//dex.pokemonshowdown.com/';
 		for (const type of ['type', 'weak', 'resists']) {
-			const name = type === 'type' ? '!Fire' : type === 'weak' ? '!Weak Fire' : '!Resists Fire';
+			const name = type === 'type' ? '!Fire' : type === 'weak' ? '!Weak to Fire' : '!Resists Fire';
 			for (const html of [legacy.renderRow('fire', type, 0, 0), modern.renderRowHTML([type, 'fire'], 0)]) {
 				assert(html.includes(`data-entry="${type}|Fire"`));
-				assert(html.includes(`class="col namecol">${name}</span>`));
+				assert(html.includes(`class="col namecol">${name.replace('Fire', type === 'type' ? 'Fire' : '<b>Fire</b>')}</span>`));
 				assert(html.includes('sprites/types/Fire.png'));
 			}
 		}
 		search.addFilter(['weak', 'fire']);
 		legacy.filters = search.filters;
-		assert(legacy.getFilterText().includes('!Weak Fire'));
-		assert(context.PSSearchResults.renderFiltersHTML(search).includes('!Weak Fire'));
+		assert(legacy.getFilterText().includes('!Weak to Fire'));
+		assert(context.PSSearchResults.renderFiltersHTML(search).includes('!Weak to Fire'));
 		assert.equal(Dex.species.get('Charizard').types.join('/'), 'Fire/Flying');
 	});
 });
