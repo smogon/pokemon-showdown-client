@@ -407,8 +407,14 @@ export class PSSearchResults extends preact.Component<{
 		if (prefix) {
 			const start = this.props.search.negatedQuery ? 1 : 0;
 			const length = this.props.search.getMatchupPrefixHighlight(type);
-			const name = length ? this.renderNameHTML(prefix, start, start + length) : escapeHTML(prefix);
-			html = html.replace(/(<span class="col (?:namecol|movenamecol)">)/, `$1${name}`);
+			if (length > 0 && length === prefix.trim().length - start && this.props.search.getMatchupHighlight(row[1]) > 0) {
+				// Continue the same match across the space between the prefix and type.
+				html = html.replace(/(<span class="col namecol">)<b>/,
+					`$1${escapeHTML(prefix.slice(0, start))}<b>${escapeHTML(prefix.slice(start))}`);
+			} else {
+				const name = length ? this.renderNameHTML(prefix, start, start + length) : escapeHTML(prefix);
+				html = html.replace(/(<span class="col (?:namecol|movenamecol)">)/, `$1${name}`);
+			}
 		}
 		return html;
 	}

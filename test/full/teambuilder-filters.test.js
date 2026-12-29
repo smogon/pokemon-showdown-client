@@ -268,12 +268,14 @@ describe('Teambuilder filters', () => {
 			['weak ', 'weak', '<b>Weak</b> to Fire'],
 			['weak to ', 'weak', '<b>Weak to</b> Fire'],
 			['weak fire', 'weak', '<b>Weak</b> to <b>Fire</b>'],
-			['weak to fi', 'weak', '<b>Weak to</b> <b>Fi</b>re'],
+			['weak to fire', 'weak', '<b>Weak to Fire</b>'],
+			['!weak to fire', 'weak', '!<b>Weak to Fire</b>'],
+			['weak to fi', 'weak', '<b>Weak to Fi</b>re'],
 			['res', 'resists', '<b>Res</b>ists Fire'],
 			['resists ', 'resists', '<b>Resists</b> Fire'],
-			['resists fire', 'resists', '<b>Resists</b> <b>Fire</b>'],
+			['resists fire', 'resists', '<b>Resists Fire</b>'],
 			['!weak ', 'weak', '!<b>Weak</b> to Fire'],
-			['!resists fi', 'resists', '!<b>Resists</b> <b>Fi</b>re'],
+			['!resists fi', 'resists', '!<b>Resists Fi</b>re'],
 			['fire', 'weak', 'Weak to <b>Fire</b>'],
 		]) {
 			search.find(query);
@@ -295,7 +297,7 @@ describe('Teambuilder filters', () => {
 			const name = type === 'type' ? '!Fire' : type === 'weak' ? '!Weak to Fire' : '!Resists Fire';
 			for (const html of [legacy.renderRow('fire', type, 0, 0), modern.renderRowHTML([type, 'fire'], 0)]) {
 				assert(html.includes(`data-entry="${type}|Fire"`));
-				assert(html.includes(`class="col namecol">${name.replace('Fire', type === 'type' ? 'Fire' : '<b>Fire</b>')}</span>`));
+				assert(html.includes(`class="col namecol">${name.replace('Fire', type === 'type' ? 'Fire' : '<b>Fire</b>')}</span>`), html);
 				assert(html.includes('sprites/types/Fire.png'));
 			}
 		}

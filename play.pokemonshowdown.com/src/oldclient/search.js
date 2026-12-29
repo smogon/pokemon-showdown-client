@@ -208,10 +208,15 @@
 		if (prefix) {
 			var start = this.engine.negatedQuery ? 1 : 0;
 			var length = this.engine.getMatchupPrefixHighlight(type);
-			var name = length ? BattleLog.escapeHTML(prefix.slice(0, start)) + '<b>' +
-				BattleLog.escapeHTML(prefix.slice(start, start + length)) + '</b>' +
-				BattleLog.escapeHTML(prefix.slice(start + length)) : BattleLog.escapeHTML(prefix);
-			html = html.replace(/(<span class="col (?:namecol|movenamecol)">)/, '$1' + name);
+			if (length > 0 && length === prefix.trim().length - start && this.engine.getMatchupHighlight(id) > 0) {
+				html = html.replace(/(<span class="col namecol">)<b>/,
+					'$1' + BattleLog.escapeHTML(prefix.slice(0, start)) + '<b>' + BattleLog.escapeHTML(prefix.slice(start)));
+			} else {
+				var name = length ? BattleLog.escapeHTML(prefix.slice(0, start)) + '<b>' +
+					BattleLog.escapeHTML(prefix.slice(start, start + length)) + '</b>' +
+					BattleLog.escapeHTML(prefix.slice(start + length)) : BattleLog.escapeHTML(prefix);
+				html = html.replace(/(<span class="col (?:namecol|movenamecol)">)/, '$1' + name);
+			}
 		}
 		return html;
 	};
