@@ -374,6 +374,9 @@ export class DexSearch {
 			this.results = this.groupBannedItems(this.results || []);
 			if (Dex.getTeambuilderMods(this.typedSearch.formatid).includes('fortemons')) {
 				this.results = this.groupBannedMoves(this.results);
+				const moves = this.cleanSections(this.results.filter(row => row[0] === 'header' || row[0] === 'move'));
+				const items = this.cleanSections(this.results.filter(row => row[0] !== 'move'));
+				this.results = [...moves, ...items];
 			}
 		}
 		if (this.typedSearch?.searchType === 'ability') this.results = this.groupBannedAbilities(this.results || []);
@@ -495,7 +498,7 @@ export class DexSearch {
 		const illegal = clean.findIndex(row => row[0] === 'header' && row[1] === TL`Illegal results`);
 		const grouped: SearchRow[] = [];
 		if (restrictedRows.length) grouped.push(['header', TL`Restricted Moves`], ...restrictedRows);
-		if (bannedRows.length) grouped.push(['header', TL`Banned Moves`], ...bannedRows);
+		if (bannedRows.length) grouped.push(['header', fortes ? TL`Banned Fortemons Moves` : TL`Banned Moves`], ...bannedRows);
 		clean.splice(illegal < 0 ? clean.length : illegal, 0, ...grouped);
 		return clean;
 	}

@@ -173,6 +173,7 @@ export const translations: TranslationCatalog = {
 	"Stage 2": null,
 	"Stage 3": null,
 	"Real Bulk": null,
+	"Banned Fortemons Moves": null,
 
 	// #endregion Generic UI
 

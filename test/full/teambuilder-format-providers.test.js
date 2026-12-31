@@ -112,7 +112,7 @@ describe('Native OM move and ability providers', () => {
 		search.find('');
 		assert(search.results.some(row => row[0] === 'move' && row[1] === 'bravebird'));
 		assert(!search.results.some(row => row[0] === 'move' && row[1] === 'roost'));
-		const banned = search.results.findIndex(row => row[0] === 'header' && row[1] === 'Banned Moves');
+		const banned = search.results.findIndex(row => row[0] === 'header' && row[1] === 'Banned Fortemons Moves');
 		assert(banned >= 0);
 		assert(search.results.findIndex(row => row[0] === 'move' && row[1] === 'uturn') > banned);
 		assert.equal(search.getDisplayIllegalLabel('uturn'), null);
@@ -121,11 +121,15 @@ describe('Native OM move and ability providers', () => {
 		// The new editor updates the held-item field while the user types.
 		search.typedSearch.set.item = 'uturn';
 		search.find('uturn');
-		assert(search.results.some(row => row[0] === 'header' && row[1] === 'Banned Moves'));
+		assert(search.results.some(row => row[0] === 'header' && row[1] === 'Banned Fortemons Moves'));
 		search.find('bravebird');
 		assert(search.results.some(row => row[0] === 'move' && row[1] === 'bravebird'));
 		assert.equal(search.illegalLabel('bravebird'), null);
 		assert.equal(search.filterLabel('move'), null);
+		search.find('air');
+		const lastMove = search.results.findLastIndex(row => row[0] === 'move');
+		const firstItem = search.results.findIndex(row => row[0] === 'item');
+		assert(lastMove >= 0 && firstItem > lastMove);
 		const moves = make('move', 'gen9fortemons', 'Corviknight');
 		moves.find('');
 		assert(!moves.results.some(row => row[0] === 'header' && /useless/i.test(row[1])));

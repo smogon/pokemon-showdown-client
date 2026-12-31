@@ -1398,7 +1398,8 @@ process.stdout.write("Building `data/teambuilder-tables.js`... ");
 		const ruleTable = Dex.formats.getRuleTable(format);
 		const bans = Dex.mod(format.mod).moves.all().filter(move => ruleTable.isBanned(`move:${move.id}`)).map(move => move.id);
 		const restricted = Dex.mod(format.mod).species.all()
-			.filter(species => ruleTable.isRestrictedSpecies(species)).map(species => species.id);
+			.filter(species => ruleTable.isRestrictedSpecies(species) ||
+				format.id.includes('vgc') && species.tags.includes('Restricted Legendary')).map(species => species.id);
 		if (restricted.length) BattleTeambuilderTable.restrictedPokemon[format.id] = restricted;
 		if (bans.length) BattleTeambuilderTable.bannedMoves[format.id] = bans;
 	}

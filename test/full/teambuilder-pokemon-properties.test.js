@@ -26,6 +26,17 @@ function renders(search, row) {
 }
 
 describe('Native Pokémon property filters', () => {
+	it('recognizes VGC restricted legends even in regulations which ban them', () => {
+		for (const format of ['gen9vgc2025regi', 'gen9vgc2023regd', 'gen8vgc2022', 'gen9championsvgc2026regmd']) {
+			const search = new DexSearch('pokemon', format);
+			for (const id of ['kyogre', 'groudon', 'mewtwo']) {
+				assert(search.typedSearch.filter(['pokemon', id], [['pokefilter', 'restricted']]), `${format}/${id}`);
+			}
+			for (const id of ['incineroar', 'urshifu', 'mew']) {
+				assert(!search.typedSearch.filter(['pokemon', id], [['pokefilter', 'restricted']]), `${format}/${id}`);
+			}
+		}
+	});
 	it('offers Real Bulk as a non-negatable sorting control in both clients', () => {
 		const search = new DexSearch('pokemon', 'gen9ou');
 		for (const query of ['real bulk', 'bulk', 'totalbulk']) {
