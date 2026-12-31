@@ -761,11 +761,14 @@ export class BattleTooltips {
 				} else {
 					called = this.battle.dex.moves.get('Tri Attack');
 				}
-			} else if (this.battle.gen > 3) {
-				// In gens 4 and 5 it calls Earthquake.
+			} else if (this.battle.gen === 5) {
+				// In gen 5 it calls Earthquake.
 				called = this.battle.dex.moves.get('Earthquake');
+			} else if (this.battle.gen === 4) {
+				// In gen 4 it calls Tri Attack.
+				called = this.battle.dex.moves.get('Tri Attack');
 			} else {
-				// In gen 3 it calls Swift, so it retains its normal typing.
+				// In gen 3 it calls Swift.
 				called = this.battle.dex.moves.get('Swift');
 			}
 			const calledMove = `${Dex.getTypeIcon(this.getMoveType(called, value)[0])} ${TL(called)}`;
