@@ -346,6 +346,8 @@ export class DexSearch {
 		this.typedSearch?.prepareFilters(this.filters);
 		if (this.typedSearch && !this.typedSearch.illegalReasons &&
 			(['move', 'ability'].includes(this.typedSearch.searchType) ||
+				this.typedSearch.searchType === 'item' &&
+				Dex.getTeambuilderMods(this.typedSearch.formatid).includes('fortemons') ||
 				this.typedSearch.searchType === 'pokemon' && this.typedSearch.isMixAndMega() &&
 				this.filters?.some(([type]) => type === 'stone'))) {
 			this.typedSearch.getResults(this.filters, this.sortCol, this.reverseSort);
@@ -368,7 +370,12 @@ export class DexSearch {
 			this.results = this.textSearch(rawQuery);
 		}
 		if (this.typedSearch?.searchType === 'move') this.results = this.groupBannedMoves(this.results || []);
-		if (this.typedSearch?.searchType === 'item') this.results = this.groupBannedItems(this.results || []);
+		if (this.typedSearch?.searchType === 'item') {
+			this.results = this.groupBannedItems(this.results || []);
+			if (Dex.getTeambuilderMods(this.typedSearch.formatid).includes('fortemons')) {
+				this.results = this.groupBannedMoves(this.results);
+			}
+		}
 		if (this.typedSearch?.searchType === 'ability') this.results = this.groupBannedAbilities(this.results || []);
 		if (this.typedSearch?.searchType === 'pokemon') this.results = this.groupGods(this.results || []);
 		this.selection = this.getFirstResultIndex();
@@ -463,12 +470,15 @@ export class DexSearch {
 	private groupBannedMoves(rows: SearchRow[]): SearchRow[] {
 		const search = this.typedSearch!;
 		if (this.filters?.some(([type, id]) => type === 'moveflag' && ['hackmons', 'customgame'].includes(id))) return rows;
-		const banned: ID[] = Dex.getTeambuilderBannedMoves(search.formatid);
+		const banned: ID[] = [...Dex.getTeambuilderBannedMoves(search.formatid)];
+		const fortes = search.searchType === 'item' ? search.getForteMoves(true) : null;
+		if (fortes) banned.push(...(Dex.getTeambuilderFormatData(search.formatid)?.restrictedMoves || [])
+			.filter((id: ID) => !banned.includes(id)));
 		const restricted = Dex.getTeambuilderMods(search.formatid).includes('revelationmons') &&
 			this.moveSlot >= 0 && this.moveSlot < search.getTypes(this.dex.species.get(search.species)).length ?
 			Dex.getTeambuilderFormatData(search.formatid)?.restrictedMoves || [] : [];
 		if (!banned.length && !restricted.length) return rows;
-		const learned = (search.baseResults || search.getBaseResults())
+		const learned = fortes || (search.baseResults || search.getBaseResults())
 			.filter(row => row[0] === 'move').map(row => row[1]);
 		const bannedRows: SearchRow[] = [];
 		const restrictedRows: SearchRow[] = [];
@@ -1167,7 +1177,7 @@ export class DexSearch {
 		if (search?.searchType === 'item' && data?.bannedItems.includes(id)) return 'Banned';
 		if (search?.searchType === 'item' && Dex.getTeambuilderMods(search.formatid).includes('fortemons') &&
 			this.dex.moves.get(id).exists && !this.dex.items.get(id).exists) {
-			return search.getForteMoves().includes(id) ? null : 'Illegal';
+			return search.getForteMoves().includes(id) ? null : search.getForteMoves(true).includes(id) ? 'Banned' : 'Illegal';
 		}
 		if (search?.searchType === 'item' && search.getMnmBannedItems().includes(id)) return 'Banned';
 		return this.typedSearch?.illegalReasons?.[id] || null;
@@ -1658,13 +1668,13 @@ abstract class BattleTypedSearch<T extends SearchType> {
 	moveSlot = -1;
 	omEnabled = true;
 	isMixAndMega() { return Dex.isMixAndMega(this.formatid); }
-	getForteMoves(): ID[] {
+	getForteMoves(includeBanned = false): ID[] {
 		if (!this.species || !Dex.getTeambuilderMods(this.formatid).includes('fortemons')) return [];
 		const native = BattleMoveSearch.getNativePool(this.formatid, this.species);
 		const restricted: string[] = Dex.getTeambuilderFormatData(this.formatid)?.restrictedMoves || [];
 		const banned: string[] = Dex.getTeambuilderBannedMoves(this.formatid);
 		return native.filter(id =>
-			this.dex.moves.get(id).category !== 'Status' && !restricted.includes(id) && !banned.includes(id) &&
+			this.dex.moves.get(id).category !== 'Status' && (includeBanned || !restricted.includes(id) && !banned.includes(id)) &&
 			!this.set?.moves.some(name => toID(name) === id) && !this.dex.items.get(id).exists);
 	}
 
@@ -2788,7 +2798,7 @@ class BattleItemSearch extends BattleTypedSearch<'item'> {
 		if (!this.species) return this.getDefaultResults();
 		const speciesName = this.dex.species.get(this.species).name;
 		const results = this.getDefaultResults();
-		const fortes = this.getForteMoves();
+		const fortes = this.getForteMoves(true);
 		if (fortes.length) return [['header', TL`Fortemons Moves`], ...fortes.map(id => ['move', id] as SearchRow), ...results];
 		if (this.isMixAndMega()) {
 			const stones = this.getMnmStones();
@@ -3514,8 +3524,9 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 
 		let usableMoves: SearchRow[] = [];
 		let uselessMoves: SearchRow[] = [];
+		const fortemons = Dex.getTeambuilderMods(this.formatid).includes('fortemons');
 		for (const id of moves) {
-			const isUsable = this.moveIsNotUseless(id as ID, species, moves, this.set);
+			const isUsable = fortemons || this.moveIsNotUseless(id as ID, species, moves, this.set);
 			if (isUsable) {
 				if (!usableMoves.length) usableMoves.push(['header', TL`Moves`]);
 				usableMoves.push(['move', id as ID]);

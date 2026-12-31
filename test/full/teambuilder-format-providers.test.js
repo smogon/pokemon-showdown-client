@@ -107,15 +107,29 @@ describe('Native OM move and ability providers', () => {
 		assert.equal(search.illegalLabel('thunderbolt'), null);
 	});
 
-	it('offers only legal native damaging Fortes in the item search', () => {
+	it('groups banned Fortes separately from allowed native damaging moves', () => {
 		const search = make('item', 'gen9fortemons', 'Corviknight');
 		search.find('');
 		assert(search.results.some(row => row[0] === 'move' && row[1] === 'bravebird'));
-		assert(!search.results.some(row => row[0] === 'move' && ['uturn', 'roost'].includes(row[1])));
+		assert(!search.results.some(row => row[0] === 'move' && row[1] === 'roost'));
+		const banned = search.results.findIndex(row => row[0] === 'header' && row[1] === 'Banned Moves');
+		assert(banned >= 0);
+		assert(search.results.findIndex(row => row[0] === 'move' && row[1] === 'uturn') > banned);
+		assert.equal(search.getDisplayIllegalLabel('uturn'), null);
+		assert.equal(search.illegalLabel('uturn'), 'Banned');
+		assert(!search.typedSearch.getForteMoves().includes('uturn'));
+		// The new editor updates the held-item field while the user types.
+		search.typedSearch.set.item = 'uturn';
+		search.find('uturn');
+		assert(search.results.some(row => row[0] === 'header' && row[1] === 'Banned Moves'));
 		search.find('bravebird');
 		assert(search.results.some(row => row[0] === 'move' && row[1] === 'bravebird'));
 		assert.equal(search.illegalLabel('bravebird'), null);
 		assert.equal(search.filterLabel('move'), null);
+		const moves = make('move', 'gen9fortemons', 'Corviknight');
+		moves.find('');
+		assert(!moves.results.some(row => row[0] === 'header' && /useless/i.test(row[1])));
+		assert(moves.results.some(row => row[0] === 'move' && row[1] === 'peck'));
 	});
 });
 
