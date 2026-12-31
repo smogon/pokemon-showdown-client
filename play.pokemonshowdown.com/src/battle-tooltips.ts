@@ -3645,11 +3645,11 @@ export class BattleStatGuesser {
 			val = ~~(~~(2 * baseStat + iv) * level / 100 + 5);
 		}
 		if (natureOverride) {
-			val *= natureOverride;
+			val *= Dex.getTeambuilderNatureMultiplier(natureOverride, this.formatid);
 		} else if (BattleNatures[set.nature!]?.plus === stat) {
 			val *= 1.1;
 		} else if (BattleNatures[set.nature!]?.minus === stat) {
-			val *= 0.9;
+			val *= Dex.getTeambuilderNatureMultiplier(0.9, this.formatid);
 		}
 		if (this.supportsAVs) {
 			let friendshipValue = ~~((70 / 255 / 10 + 1) * 100);
@@ -3674,16 +3674,17 @@ export function BattleStatOptimizer(set: Dex.PokemonSet, formatid: ID) {
 
 	const species = dex.species.get(set.species);
 	const baseStats = Dex.getTeambuilderStats(species, formatid, set);
+	const natureSwap = Dex.getTeambuilderMods(formatid).includes('natureswap');
 	const level = set.level || (useStatPoints ? Dex.formats.get(formatid).defaultLevel : 100);
 	const getStat = (stat: Dex.StatNameExceptHP, ev: number, nature: Dex.Nature, statPoints: boolean) => {
-		const baseStat = baseStats[stat];
-		const iv = set.ivs?.[stat] || 31;
+		const baseStat = (natureSwap ? Dex.getNatureSwapStats(species.baseStats, nature) : baseStats)[stat];
+		const iv = set.ivs?.[stat] ?? 31;
 		let val = ~~(~~(2 * baseStat + iv + ~~(ev / 4)) * level / 100 + 5);
 		if (statPoints) val = Dex.getChampionsStat(stat, baseStat, ev, level);
 		if (nature.plus === stat) {
 			val *= 1.1;
 		} else if (nature.minus === stat) {
-			val *= 0.9;
+			val *= Dex.getTeambuilderNatureMultiplier(0.9, formatid);
 		}
 		return ~~(val);
 	};
@@ -3713,6 +3714,26 @@ export function BattleStatOptimizer(set: Dex.PokemonSet, formatid: ID) {
 	}
 	// Only check for optimizations if EVs are completed
 	if (origLeftoverEVs > (useStatPoints ? 2 : 4)) return null;
+	if (natureSwap) {
+		// A different nature changes the bases, so compare complete spreads.
+		let best: {
+			evs: Dex.StatsTable, plus?: Dex.StatNameExceptHP, minus?: Dex.StatNameExceptHP, savedEVs: number,
+		} | null = null;
+		const originalTotal = Object.values(set.evs).reduce((sum, ev) => sum + ev, 0);
+		const evaluate = (nature: Dex.Nature) => {
+			const evs = { hp: set.evs!.hp || 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+			const limit = useStatPoints ? 32 : 252;
+			const step = useStatPoints ? 1 : 4;
+			for (const stat of ['atk', 'def', 'spa', 'spd', 'spe'] as const) {
+				while (evs[stat] <= limit && getStat(stat, evs[stat], nature, useStatPoints) < origStats[stat]) evs[stat] += step;
+				if (evs[stat] > limit) return;
+			}
+			const savedEVs = originalTotal - Object.values(evs).reduce((sum, ev) => sum + ev, 0);
+			if (savedEVs > (best?.savedEVs || 0)) best = { evs, plus: nature.plus, minus: nature.minus, savedEVs };
+		};
+		for (const nature of Object.values(BattleNatures)) evaluate(nature);
+		return best;
+	}
 
 	// Can't move the plus if it boosts its stat past normal EV limit
 	const plusTooHigh = origNature.plus &&

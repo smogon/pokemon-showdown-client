@@ -408,3 +408,39 @@
 	height: auto;
 	white-space: normal;
 }
+
+.utilichart .move-property-row .namecol {
+	width: max-content;
+	min-width: 170px;
+	max-width: calc(100% - 125px);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.utilichart .move-property-row .typecol {
+	width: 70px;
+	white-space: nowrap;
+}
+
+.utilichart li > a { position: relative; }
+.utilichart .donor-icon {
+	position: absolute;
+	right: 4px;
+	top: 0;
+	width: 40px;
+	height: 30px;
+	transform: scale(.8);
+	transform-origin: right center;
+}
+.utilichart .iconcol .donor-icon { position: static; display: block; }
+
+.utilichart .typecol.multiple-types {
+	padding-top: 1px;
+	height: 28px;
+	line-height: 14px;
+	font-size: 0;
+}
+.utilichart .typecol.multiple-types img {
+	vertical-align: top;
+}

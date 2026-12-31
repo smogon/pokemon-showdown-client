@@ -37,6 +37,9 @@ function getSearchDisplayName(search: DexSearch, type: string, name: string): st
 	case 'ability': return search.dex.text.get(search.dex.abilities.get(name)).name;
 	case 'type': return TL.type[name] || name;
 	case 'stone': return search.dex.text.get(search.dex.items.get(name)).name;
+	case 'moveflag': return search.getMovePropertyName(name);
+	case 'pokefilter': return search.getPokemonFilterName(name);
+	case 'into': case 'from': case 'movecoverage': case 'or': return search.getFilterName(type, name);
 	case 'weak': return TL`Weak` + ' ' + (TL.type[name] || name);
 	case 'resists': return TL`Resists` + ' ' + (TL.type[name] || name);
 	case 'category': return TL.tag[toID(name)] || name;
@@ -80,9 +83,9 @@ export class PSSearchResults extends preact.Component<{
 			!search.numAbilityCols ? '' :
 			`<button class="sortcol ${abilityWidthClass}${sortCol === 'ability' ? ' cur' : ''}" data-sort="ability">${escapeHTML(TL`Abilities`)}</button>`,
 			`<button class="sortcol statsortcol${sortCol === 'hp' ? ' cur' : ''}" data-sort="hp">${TL.statShort.hp}</button>`,
-			`<button class="sortcol statsortcol${sortCol === 'atk' ? ' cur' : ''}" data-sort="atk">${TL.statShort.atk}</button>`,
-			`<button class="sortcol statsortcol${sortCol === 'def' ? ' cur' : ''}" data-sort="def">${TL.statShort.def}</button>`,
-			search.dex.gen === 1 ?
+			`<button class="sortcol statsortcol${sortCol === 'atk' ? ' cur' : ''}" data-sort="atk">${search.isNoHoldsBarred() ? TL`Off` : TL.statShort.atk}</button>`,
+			`<button class="sortcol statsortcol${sortCol === 'def' ? ' cur' : ''}" data-sort="def">${search.isNoHoldsBarred() ? TL`Res` : TL.statShort.def}</button>`,
+			search.isNoHoldsBarred() ? '' : search.dex.gen === 1 ?
 				`<button class="sortcol statsortcol${sortCol === 'spa' ? ' cur' : ''}" data-sort="spa">${TL.statShort.spc}</button>` :
 				`<button class="sortcol statsortcol${sortCol === 'spa' ? ' cur' : ''}" data-sort="spa">${TL.statShort.spa}</button>` +
 				`<button class="sortcol statsortcol${sortCol === 'spd' ? ' cur' : ''}" data-sort="spd">${TL.statShort.spd}</button>`,
@@ -133,7 +136,8 @@ export class PSSearchResults extends preact.Component<{
 			)}</span>`;
 		if (errorMessage) return `${buf}${errorMessage}</a></li>`;
 
-		buf += `<span class="col typecol">${search.getDisplayTypes(pokemon).map(type =>
+		const types = search.getDisplayTypes(pokemon);
+		buf += `<span class="col typecol${types.length > 2 ? ' multiple-types' : ''}">${types.map(type =>
 			`<img src="${Dex.resourcePrefix}sprites/types/${type}.png" alt="${escapeHTML(TL.type[type] || type)}" height="14" width="32" class="pixelated" />`
 		).join('')}</span>`;
 
@@ -162,14 +166,15 @@ export class PSSearchResults extends preact.Component<{
 			}
 		}
 
-		buf += `<span class="col statcol"><em>HP</em><br />${stats.hp}</span>` +
+		buf += (search.isNoHoldsBarred() ? search.getCombinedStatsHTML(stats) :
+			`<span class="col statcol"><em>HP</em><br />${stats.hp}</span>` +
 			`<span class="col statcol"><em>Atk</em><br />${stats.atk}</span>` +
 			`<span class="col statcol"><em>Def</em><br />${stats.def}</span>` +
 			(search.dex.gen >= 2 ?
 				`<span class="col statcol"><em>SpA</em><br />${stats.spa}</span>` +
 				`<span class="col statcol"><em>SpD</em><br />${stats.spd}</span>` :
 				`<span class="col statcol"><em>Spc</em><br />${stats.spa}</span>`) +
-				`<span class="col statcol"><em>Spe</em><br />${stats.spe}</span>` +
+				`<span class="col statcol"><em>Spe</em><br />${stats.spe}</span>`) +
 				`<span class="col bstcol"><em>BST<br />${bst}</em></span></a></li>`;
 		return buf;
 	}
@@ -206,6 +211,32 @@ export class PSSearchResults extends preact.Component<{
 		}
 
 		return output;
+	}
+
+	renderPokemonFilterRowHTML(index: number, id: ID) {
+		const search = this.props.search;
+		const name = search.getPokemonFilterName(id);
+		return `<li class="result" value="${index}"><a class="move-property-row" data-entry="pokefilter|${id}">` +
+			`<span class="col namecol">${this.renderNameHTML(name, 0, search.getFormatFilterMatchEnd('pokefilter', id))}</span>` +
+			`<span class="col filtercol"><em>${escapeHTML(TL`Filter`)}</em></span></a></li>`;
+	}
+
+	renderMovePropertyRowHTML(index: number, id: ID, coverage = false, or = false) {
+		const search = this.props.search;
+		const name = or ? search.getFilterName('or', id) : coverage ?
+			search.getFilterName('movecoverage', id) : search.getMovePropertyName(id);
+		return `<li class="result" value="${index}"><a class="move-property-row" title="${escapeHTML(name)}" data-entry="${or ? 'or' : coverage ? 'movecoverage' : 'moveflag'}|${escapeHTML(id)}">` +
+			`<span class="col namecol">${this.renderNameHTML(name, 0, coverage || or ? name.length : search.getMovePropertyMatchEnd(id))}</span>` +
+			(coverage ? `<span class="col typecol">${id.split('/').map(type => Dex.getTypeIcon(type)).join('')}</span>` : '') +
+			`<span class="col filtercol"><em>${escapeHTML(TL`Filter`)}</em></span></a></li>`;
+	}
+
+	renderCrossEvolutionFilterHTML(index: number, type: 'into' | 'from', id: ID) {
+		const name = this.props.search.getFilterName(type, id);
+		return `<li class="result" value="${index}"><a class="move-property-row" data-entry="${type}|${escapeHTML(id)}">` +
+			`<span class="col iconcol">${this.props.search.getDonorIconHTML(type, id)}</span>` +
+			`<span class="col namecol">${this.renderNameHTML(name, 0, this.props.search.getFormatFilterMatchEnd(type, id))}</span>` +
+			`<span class="col filtercol"><em>${escapeHTML(TL`Filter`)}</em></span></a></li>`;
 	}
 
 	renderStoneRowHTML(index: number, id: ID, matchStart: number, matchEnd: number, filter = false, errorMessage = '') {
@@ -285,7 +316,7 @@ export class PSSearchResults extends preact.Component<{
 		}
 
 		const search = this.props.search;
-		const move = search.dex.moves.get(id);
+		const move = search.getMove(id, slot ? Number(slot) - 1 : search.moveSlot);
 		if (!move) return `<li class="result" value="${index}">Unrecognized move</li>`;
 		const moveText = search.dex.text.get(move);
 		const entry = slot ? `move|${move.name}|${slot}` : `move|${move.name}`;
@@ -398,6 +429,16 @@ export class PSSearchResults extends preact.Component<{
 	}
 
 	renderRowHTML(row: SearchRow, index: number): string {
+		const suggestion = row[0] === 'or' && this.props.search.getOrSuggestion(row[1]);
+		if (suggestion) return this.renderRowHTML(suggestion, index)
+			.replace(/data-entry="[^"]*"/, `data-entry="or|${escapeHTML(row[1])}"`);
+		const html = this.renderRowContentHTML(row, index);
+		if (!['move', 'ability'].includes(row[0])) return html;
+		const icon = this.props.search.getDonorIconHTML(row[0], row[1]);
+		return icon ? html.replace('</a>', icon + '</a>') : html;
+	}
+
+	renderRowContentHTML(row: SearchRow, index: number): string {
 		const type = row[0];
 		const isMatchup = type === 'weak' || type === 'resists';
 		const renderedRow: SearchRow = isMatchup ? ['type', row[1], 0, this.props.search.getMatchupHighlight(row[1])] : row;
@@ -433,7 +474,7 @@ export class PSSearchResults extends preact.Component<{
 		let label;
 		if ((label = search.filterLabel(type))) {
 			errorMessage = `<span class="col filtercol"><em>${escapeHTML(label)}</em></span>`;
-		} else if ((label = search.illegalLabel(id as ID))) {
+		} else if ((label = search.getDisplayIllegalLabel(id as ID))) {
 			errorMessage = `<span class="col illegalcol"><em>${escapeHTML(label)}</em></span>`;
 		}
 
@@ -457,7 +498,18 @@ export class PSSearchResults extends preact.Component<{
 		case 'item':
 			return this.renderItemRowHTML(index, id, matchStart, matchEnd, errorMessage);
 		case 'ability':
-			return this.renderAbilityRowHTML(index, id, matchStart, matchEnd, errorMessage);
+			return this.renderAbilityRowHTML(index, id, matchStart, matchEnd,
+				search.illegalLabel(id) === 'Banned' ? '' : errorMessage);
+		case 'pokefilter':
+			return this.renderPokemonFilterRowHTML(index, id);
+		case 'moveflag':
+			return this.renderMovePropertyRowHTML(index, id);
+		case 'movecoverage':
+			return this.renderMovePropertyRowHTML(index, id, true);
+		case 'or':
+			return this.renderMovePropertyRowHTML(index, id, false, true);
+		case 'into': case 'from':
+			return this.renderCrossEvolutionFilterHTML(index, type, id);
 		case 'stone':
 			return this.renderStoneRowHTML(index, id, matchStart, matchEnd, true);
 		case 'type':
@@ -571,7 +623,10 @@ export class PSSearchResults extends preact.Component<{
 				ev.preventDefault();
 				return;
 			}
-			if (target.tagName === 'BUTTON' && (target.hasAttribute('data-filter') || target.hasAttribute('data-sort'))) {
+			if (
+				target.tagName === 'BUTTON' &&
+				(target.hasAttribute('data-filter') || target.hasAttribute('data-sort') || target.hasAttribute('data-page'))
+			) {
 				ev.preventDefault();
 				return;
 			}

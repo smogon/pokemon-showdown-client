@@ -96,10 +96,83 @@ export const translations: TranslationCatalog = {
 	"MnM Stones": null, // NOT USED
 	"Banned MnM Items": null, // NOT USED
 	"Mix and Mega Items": null,
-	"Filters": null, // NOT USED
+	"Filters": null,
 	"Banned Mix and Mega Items": null,
 	"Banned Moves": null,
 	"Mix and Mega Filters": null,
+	"Move Properties": null,
+	"Contact": null,
+	"Punch": null,
+	"Bite": null,
+	"Sound": null,
+	"Pulse": null,
+	"Slicing": null,
+	"Wind": null,
+	"Recovery": null,
+	"Multihit": null,
+	"Technician": null,
+	"New": null,
+	"Sheer Force": null,
+	"Recoil": null,
+	"STAB": null,
+	"Crit": null,
+	"Dance": null,
+	"Priority": null,
+	"Phaze": null,
+	"Boosts Stats": null,
+	"Lowers Stats": null,
+	"Lowers Target Stats": null,
+	"Bullet": null,
+	"Powder": null,
+	"Assist Skips": null, // NOT USED
+	"Removal": null,
+	"Hazards": null,
+	"Pivot": null,
+	"Trapping": null,
+	"Redirection": null, // NOT USED
+	"Self KO": null,
+	"Burns": null,
+	"Paralyzes": null,
+	"Sleeps": null,
+	"Poisons": null,
+	"Freezes": null,
+	"Cures Status": null, // NOT USED
+	"National Dex": null,
+	"Custom Game": null,
+	"Hackmons": null,
+	"Bypasses Substitute": null,
+	"Bypasses Protect": null, // NOT USED
+	"Spread": null,
+	"Thaws": null, // NOT USED
+	"Coverage (defending typing)": null,
+	"Coverage": null,
+	"Unknown defending type.": null,
+	"OR filter": null,
+	"Cross Evolution Filters": null,
+	"Into": null,
+	"Complete each filter on either side of |": null,
+	"Use two to eight different filters with |": null, // NOT USED
+	"Banned Abilities": null,
+	"Fortemons Moves": null,
+	"Inheritance Filters": null,
+	"Frantic Fusions Filters": null,
+	"Illegal Items": null,
+	"Banned Items": null,
+	"Gods": null,
+	"Restricted Moves": null,
+	"Mega": null,
+	"Fully Evolved": null,
+	"Legendary": null,
+	"Box Legends": null,
+	"Mythical": null,
+	"Paradox": null, // NOT USED
+	"Eeveelution": null, // NOT USED
+	"Restricted": null,
+	"Banned": null,
+	"Stage 1": null,
+	"Stage 2": null,
+	"Stage 3": null,
+	"Real Bulk": null,
 
 	// #endregion Generic UI
 
@@ -693,6 +766,8 @@ export const translations: TranslationCatalog = {
 	"Hidden Power Type": null,
 	"Tera Type": null,
 	"Resists": null,
+	"Filter": null,
+	"Res": null,
 
 	// #endregion Teambuilder
 

@@ -44,6 +44,40 @@ describe('OM teambuilder types', () => {
 		}
 	});
 
+
+	it('finds every server MnM transformation item by name and prefix in both pickers', () => {
+		for (const prefix of ['gen9', 'gen9champions', 'gen9nationaldex', 'gen9championsnationaldex']) {
+			const format = `${prefix}mixandmega`;
+			const server = ServerDex.mod(prefix.includes('champions') ? 'championsmixandmega' : 'gen9mixandmega');
+			// Derive the expected inventory from server transformation data, not
+			// the client resolver being tested. Ordinary species-specific items do not transform.
+			const items = server.items.all().filter(item => item.num >= 0 && item.gen <= 9 && !item.zMove && !item.zMoveType &&
+				(item.megaStone || item.onDrive || item.onPlate || item.onMemory || item.forcedForme ||
+					['redorb', 'blueorb'].includes(item.id) || item.itemUser?.some(name => {
+						const species = server.species.get(name);
+						return species.exists && species.baseSpecies !== species.name &&
+							(species.battleOnly || species.requiredItem === item.name || species.requiredItems?.includes(item.name));
+					})));
+			const search = new DexSearch('pokemon', format, {species: 'Dragonite', moves: []});
+			assert.deepEqual([...search.typedSearch.getMnmStones()].sort(), items.map(item => item.id).sort());
+			const itemSearch = new DexSearch('item', format, {species: 'Dragonite', moves: []});
+			for (const item of items) {
+				for (let length = 3; length <= item.id.length; length++) {
+					const query = item.id.slice(0, length);
+					search.find(query);
+					assert(search.results.some(row => row[0] === 'stone' && row[1] === item.id), `${format}/${query}/${item.id}`);
+				}
+				for (const query of [item.name, 'stone ' + item.name, 'stones' + item.id, 'mega ' + item.name, 'mnm ' + item.name]) {
+					search.find(query);
+					assert(search.results.some(row => row[0] === 'stone' && row[1] === item.id), `${format}/${query}`);
+					assert(search.exactMatch, `${format}/${query}: exact match`);
+				}
+				itemSearch.find(item.name);
+				assert(itemSearch.results.some(row => row[0] === 'item' && row[1] === item.id), `${format}/item/${item.name}`);
+			}
+		}
+	});
+
 	it('uses only the first two Camomons moves and updates when they change', () => {
 		for (const format of ['gen9camomons', 'gen9championscamomons', 'gen9nationaldexcamomons']) {
 			const species = Dex.forFormat(format).species.get('Dragonite');
@@ -64,7 +98,7 @@ describe('OM teambuilder types', () => {
 		for (const format of ['gen9mixandmega', 'gen9championsmixandmega', 'gen9camomons']) {
 			const search = new DexSearch('pokemon', format, set);
 			const row = ['pokemon', 'dragonite'];
-			const type = format.endsWith('camomons') ? 'Normal' : 'Fairy';
+			const type = format.endsWith('camomons') ? 'Dragon' : 'Fairy';
 			if (format.endsWith('camomons')) assert.deepEqual(plain(search.getDisplayTypes(Dex.species.get('Dragonite'))), ['Dragon', 'Flying']);
 			assert(search.typedSearch.filter(row, [['type', type]]));
 			assert(!search.typedSearch.filter(row, [['!type', type]]));
@@ -123,6 +157,79 @@ describe('OM teambuilder types', () => {
 		const ordinary = new DexSearch('pokemon', 'gen9ou');
 		ordinary.find('stone');
 		assert(!ordinary.results.some(row => row[0] === 'stone'));
+	});
+
+
+	it('moves all restricted Pokémon to Illegal while a MnM item filter is active, then restores them', () => {
+		for (const [format, name] of [['gen9mixandmega', 'Slaking'], ['gen9championsmixandmega', 'Ceruledge']]) {
+			const search = new DexSearch('pokemon', format, {species: 'Corviknight', item: 'Salamencite', moves: []});
+			const restricted = Dex.getTeambuilderFormatData(format).restrictedSpecies;
+			search.find('');
+			const original = restricted.map(id => search.illegalLabel(id));
+			const fresh = new DexSearch('pokemon', format);
+			fresh.filters = [['stone', 'salamencite']];
+			fresh.find(name);
+			assert.equal(fresh.illegalLabel(context.toID(name)), 'Illegal', `${format}: first text search`);
+			assert.equal(search.illegalLabel(context.toID(name)), null, `${format}: no filter`);
+			search.find('mnm salamencite');
+			search.selectResult();
+			search.find('');
+			const illegalIndex = search.results.findIndex(row => row[0] === 'header' && row[1] === 'Illegal results');
+			assert(illegalIndex >= 0);
+			for (const id of restricted) {
+				assert.equal(search.illegalLabel(id), 'Illegal', `${format}/${id}`);
+				const rowIndex = search.results.findIndex(row => row[0] === 'pokemon' && row[1] === id);
+				assert(rowIndex > illegalIndex, `${format}/${id}: illegal section`);
+			}
+			assert.equal(search.illegalLabel('corviknight'), null);
+			search.find(name);
+			assert(search.results.some(row => row[0] === 'header' && row[1] === 'Illegal Pokémon'));
+			search.toggleSort('spe');
+			search.find('');
+			assert(restricted.every(id => search.illegalLabel(id) === 'Illegal'));
+			search.removeFilter();
+			search.find('');
+			assert.deepEqual(restricted.map(id => search.illegalLabel(id)), original);
+		}
+	});
+
+
+	it('keeps item-locked and temporary formes out of legal MnM stone recipients', () => {
+		const impossible = ['Zamazenta-Crowned', 'Zacian-Crowned', 'Terapagos-Terastal', 'Terapagos-Stellar',
+			'Palafin-Hero', 'Wishiwashi-School', 'Zygarde-Complete', 'Aegislash-Blade', 'Meloetta-Pirouette',
+			'Greninja-Ash', 'Giratina-Origin', 'Dialga-Origin', 'Palkia-Origin', 'Ogerpon-Hearthflame',
+			'Silvally-Fire', 'Arceus-Fire', 'Necrozma-Ultra', 'Charizard-Mega-X', 'Groudon-Primal'];
+		for (const format of ['gen9mixandmega', 'gen9championsmixandmega',
+			'gen9nationaldexmixandmega', 'gen9championsnationaldexmixandmega']) {
+			const search = new DexSearch('pokemon', format, {species: 'Corviknight', moves: []});
+			search.find('');
+			const original = impossible.map(name => search.illegalLabel(context.toID(name)));
+			search.find('salamencite');
+			search.selectResult();
+			search.toggleSort('bst');
+			search.find('');
+			const illegal = search.results.findIndex(row => row[0] === 'header' && row[1] === 'Illegal results');
+			assert(illegal >= 0);
+			for (const name of impossible) {
+				const id = context.toID(name);
+				assert.equal(search.illegalLabel(id), 'Illegal', `${format}/${name}`);
+				assert(search.results.findIndex(row => row[0] === 'pokemon' && row[1] === id) > illegal, `${format}/${name}: section`);
+			}
+			assert.equal(search.illegalLabel('corviknight'), null);
+			for (const name of ['Zamazenta-Crowned', 'Terapagos-Stellar', 'Palafin-Hero']) {
+				search.find(name);
+				assert(search.results.some(row => row[0] === 'header' && row[1] === 'Illegal Pokémon'));
+			}
+			search.removeFilter();
+			search.find('');
+			assert.deepEqual(impossible.map(name => search.illegalLabel(context.toID(name))), original);
+		}
+		const ordinary = new DexSearch('pokemon', 'gen9mixandmega');
+		ordinary.filters = [['stone', 'salamencite']];
+		ordinary.find('');
+		for (const id of ['hoopaunbound', 'landorustherian', 'garchomp', 'dragapult', 'palafin', 'terapagos']) {
+			assert.equal(ordinary.illegalLabel(id), null, `${id}: usable starting species`);
+		}
 	});
 
 	it('applies the active MnM item when selecting a species', () => {

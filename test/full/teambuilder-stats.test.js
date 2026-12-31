@@ -105,3 +105,36 @@ describe('OM teambuilder stats', () => {
 		assert.equal(Dex.species.get('Slowbro').baseStats.spe, 30);
 	});
 });
+
+
+describe('Nature Swap final stats', () => {
+	it('uses the swapped bases and only the positive nature multiplier in both clients', () => {
+		const set = {species: 'Blissey', nature: 'Lax', level: 100, evs: {}, ivs: {}, moves: []};
+		const format = Dex.formats.get('gen9natureswap');
+		const editor = {dex: Dex, format, sets: [set], gen: 9};
+		const legacy = {curTeam: {dex: Dex, format: format.id, gen: 9}, curSetList: [set]};
+		for (const [stat, expected] of [['def', 336], ['spd', 56]]) {
+			assert.equal(context.TeamEditorState.prototype.getStat.call(editor, stat, set, 31), expected);
+			assert.equal(context.TeambuilderRoom.prototype.getStat.call(legacy, stat, set), expected);
+			assert.equal(new context.BattleStatGuesser(format.id).getStat(stat, set), expected);
+		}
+		assert.equal(context.TeamEditorState.prototype.getStat.call(editor, 'spd', set, 31, 0, 0.9), 56);
+	});
+});
+
+
+describe('Nature Swap spread optimization', () => {
+	it('preserves final stats when comparing different base-stat swaps', () => {
+		const set = {species: 'Blissey', nature: 'Lax', level: 100, evs: {hp: 8, def: 251, spd: 251}, ivs: {}, moves: []};
+		const format = Dex.formats.get('gen9natureswap');
+		const editor = {dex: Dex, format, sets: [set], gen: 9};
+		const optimized = context.BattleStatOptimizer(set, format.id);
+		assert(optimized && optimized.savedEVs >= 6);
+		const nature = Object.values(context.BattleNatures).find(n => n.plus === optimized.plus && n.minus === optimized.minus).name;
+		const candidate = {...set, nature, evs: optimized.evs};
+		for (const stat of ['hp', 'atk', 'def', 'spa', 'spd', 'spe']) {
+			assert(context.TeamEditorState.prototype.getStat.call(editor, stat, candidate, 31) >=
+				context.TeamEditorState.prototype.getStat.call(editor, stat, set, 31), stat);
+		}
+	});
+});

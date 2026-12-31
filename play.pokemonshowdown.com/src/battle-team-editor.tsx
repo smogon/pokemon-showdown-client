@@ -139,7 +139,9 @@ export class TeamEditorState extends PSModel {
 		case 'item': {
 			if (toID(value) === 'noitem') return '';
 			const item = this.dex.items.get(value);
-			return item.exists ? item.name : null;
+			if (item.exists) return item.name;
+			const move = this.dex.moves.get(value);
+			return Dex.getTeambuilderMods(this.format.id).includes('fortemons') && move.exists ? move.name : null;
 		}
 		case 'ability': {
 			if (toID(value) === 'noability' && (this.gen < 3 || this.format.isLetsGo)) return '';
@@ -156,6 +158,9 @@ export class TeamEditorState extends PSModel {
 	}
 	setSearchType(type: SearchType, i: number, value?: string, typeIndex = -1) {
 		const set = this.sets[i];
+		this.search.team = this.sets;
+		this.search.teamIndex = i;
+		this.search.moveSlot = typeIndex;
 		this.search.setType(type, this.format.id, set);
 		this.originalSpecies = null;
 		this.search.prependResults = null;
@@ -219,10 +224,13 @@ export class TeamEditorState extends PSModel {
 		this.search.find(value);
 	}
 	changeSpecies(set: Dex.PokemonSet, speciesName: string) {
+		const selection = this.search.getPokemonSelection(speciesName);
+		speciesName = selection.species;
 		const species = this.dex.species.get(speciesName);
 		if (set.item === this.getDefaultItem(set.species)) set.item = undefined;
 		if (set.name === set.species.split('-')[0]) delete set.name;
 		set.species = species.name;
+		if (selection.nickname) set.name = selection.nickname;
 		set.ability = this.getDefaultAbility(set);
 		set.item = this.search.getPokemonFilterItem() ?? this.getDefaultItem(species.name) ?? set.item;
 
@@ -643,7 +651,7 @@ export class TeamEditorState extends PSModel {
 
 		const level = set.level || this.format.defaultLevel;
 
-		const baseStat = Dex.getTeambuilderStats(species, this.format.id, set)[stat];
+		const baseStat = Dex.getTeambuilderStats(species, this.format.id, set, this.sets)[stat];
 		const iv = ivOverride;
 		const ev = evOverride ?? set.evs?.[stat] ?? (this.gen > 2 ? 0 : 252);
 
@@ -660,11 +668,11 @@ export class TeamEditorState extends PSModel {
 			val = Math.trunc(Math.trunc(2 * baseStat + iv) * level / 100 + 5);
 		}
 		if (natureOverride) {
-			val *= natureOverride;
+			val *= Dex.getTeambuilderNatureMultiplier(natureOverride, this.format.id);
 		} else if (BattleNatures[set.nature!]?.plus === stat) {
 			val *= 1.1;
 		} else if (BattleNatures[set.nature!]?.minus === stat) {
-			val *= 0.9;
+			val *= Dex.getTeambuilderNatureMultiplier(0.9, this.format.id);
 		}
 		if (this.format.isLetsGo) {
 			const friendshipValue = Math.trunc((70 / 255 / 10 + 1) * 100);
@@ -740,7 +748,7 @@ export class TeamEditorState extends PSModel {
 	}
 	getDefaultAbility(set: Dex.PokemonSet) {
 		if (this.gen < 3 || this.format.isLetsGo || this.format.formeLegality === 'custom') return set.ability;
-		const species = this.dex.species.get(set.species);
+		const species = Dex.getTeambuilderSpecies(this.dex.species.get(set.species), this.format.id, set);
 		if (this.format.formeLegality === 'hackmons') {
 			// TODO: support gen 9 hackmons forme legality more completely than this
 			if (this.gen < 9 || species.baseSpecies !== 'Xerneas') return set.ability;
@@ -2569,10 +2577,16 @@ class TeamEditorForm extends preact.Component<{
 			const set = editor.sets[focus.setIndex];
 			if (!set) return true;
 			const name = target.value.trim();
+			const changed = name !== (set.name || '');
 			if (name) {
 				set.name = name;
 			} else {
 				delete set.name;
+			}
+			if (changed && Dex.isNicknameFormat(editor.format.id)) {
+				editor.search.find('');
+				const searchBox = this.base?.querySelector<HTMLInputElement>('input[name=value]');
+				if (searchBox) searchBox.value = '';
 			}
 			editor.save();
 			this.props.onChange?.();
@@ -2961,7 +2975,8 @@ class TeamEditorForm extends preact.Component<{
 			this.props.editor.setSearchValue('');
 			this.resetScroll();
 			this.forceUpdate();
-		} else if (type === 'move' && this.props.editor.innerFocus?.typeIndex === -1) {
+		} else if (type === 'move' && this.props.editor.innerFocus?.type === 'move' &&
+			this.props.editor.innerFocus.typeIndex === -1) {
 			this.setMoveResult(name, slot, reverse);
 		} else {
 			this.setFocusedValue(name);
@@ -3895,7 +3910,7 @@ class StatForm extends preact.Component<{
 		const narrow = editor.narrowStats;
 		const species = editor.dex.species.get(set.species);
 
-		const baseStats = Dex.getTeambuilderStats(species, editor.format.id, set);
+		const baseStats = Dex.getTeambuilderStats(species, editor.format.id, set, editor.sets);
 
 		const useEVs = !editor.format.isLetsGo && !editor.format.isChampions;
 		// const useAVs = editor.format.isLetsGo && team.format.endsWith('norestrictions');

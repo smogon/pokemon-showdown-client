@@ -36,6 +36,10 @@
 		window.search = this;
 
 		var self = this;
+		// Keep search controls from committing the cleared query as an empty move on blur.
+		this.$el.on('mousedown', 'a, .filter, .sortcol, .more button', function (e) {
+			e.preventDefault();
+		});
 		this.$el.on('click', '.more button', function (e) {
 			e.preventDefault();
 			self.updateScroll(true);
@@ -69,7 +73,9 @@
 		this.exactMatch = this.engine.exactMatch;
 		this.q = this.engine.query;
 		this.resultSet = this.engine.results;
-		if (firstElem && !(this.engine.typedSearch.searchType === 'item' && this.engine.getStonePreview(firstElem))) {
+		if (firstElem && !(this.engine.typedSearch.searchType === 'item' && this.engine.getStonePreview(firstElem)) &&
+			!(this.engine.typedSearch.searchType === 'pokemon' &&
+				Dex.getTeambuilderMods(this.engine.typedSearch.formatid).includes('godlygift'))) {
 			this.resultSet = [[this.engine.typedSearch.searchType, firstElem]].concat(this.resultSet);
 			if (this.resultSet.length > 1 && ['sortpokemon', 'sortmove'].includes(this.resultSet[1][0])) {
 				var sortRow = this.resultSet[1];
@@ -140,7 +146,7 @@
 			var label;
 			if ((label = this.engine.filterLabel(row[0]))) {
 				errorMessage = '<span class="col filtercol"><em>' + label + '</em></span>';
-			} else if ((label = this.engine.illegalLabel(row[1]))) {
+			} else if ((label = this.engine.getDisplayIllegalLabel(row[1]))) {
 				errorMessage = '<span class="col illegalcol"><em>' + label + '</em></span>';
 			}
 
@@ -197,11 +203,15 @@
 	};
 
 	Search.prototype.renderRow = function (id, type, matchStart, matchLength, errorMessage, attrs) {
+		var suggestion = type === 'or' && this.engine.getOrSuggestion(id);
+		if (suggestion) return this.renderRow(suggestion[1], suggestion[0], suggestion[2] || 0, suggestion[3] || 0, errorMessage, attrs)
+			.replace(/data-entry="[^"]*"/, 'data-entry="or|' + BattleLog.escapeHTML(id) + '"');
 		var rowType = type === 'weak' || type === 'resists' ? 'type' : type;
 		if (rowType !== type && this.engine) {
 			matchStart = 0;
 			matchLength = this.engine.getMatchupHighlight(id);
 		}
+		if (this.engine && !this.engine.getDisplayIllegalLabel(toID(id)) && this.engine.illegalLabel(toID(id))) errorMessage = '';
 		var html = this.renderRowInner(id, rowType, matchStart, matchLength, errorMessage, attrs);
 		if (rowType !== type) html = html.replace('data-entry="type|', 'data-entry="' + type + '|');
 		var prefix = this.engine && this.engine.getFilterPrefix(type);
@@ -217,6 +227,10 @@
 					BattleLog.escapeHTML(prefix.slice(start + length)) : BattleLog.escapeHTML(prefix);
 				html = html.replace(/(<span class="col (?:namecol|movenamecol)">)/, '$1' + name);
 			}
+		}
+		if (type === 'move' || type === 'ability') {
+			var icon = this.engine.getDonorIconHTML(type, id);
+			if (icon) html = html.replace('</a>', icon + '</a>');
 		}
 		return html;
 	};
@@ -235,9 +249,22 @@
 			var pokemon = this.engine.dex.species.get(id);
 			return this.renderPokemonRow(pokemon, matchStart, matchLength, errorMessage, attrs);
 		case 'move':
-			var move = this.engine.dex.moves.get(id);
+			var move = this.engine.getMove(id);
 			return this.renderMoveRow(move, matchStart, matchLength,
 				this.engine.illegalLabel(id) === 'Banned' ? '' : errorMessage, attrs);
+		case 'into': case 'from': case 'or': case 'movecoverage': case 'moveflag': case 'pokefilter':
+			var label = ['into', 'from', 'or', 'movecoverage', 'pokefilter'].includes(type) ? this.engine.getFilterName(type, id) : this.engine.getMovePropertyName(id);
+			var end = type === 'into' || type === 'from' || type === 'pokefilter' ? this.engine.getFormatFilterMatchEnd(type, id) :
+				['or', 'movecoverage'].includes(type) ? label.length : this.engine.getMovePropertyMatchEnd(id);
+			var labelHtml = end ? '<b>' + BattleLog.escapeHTML(label.slice(0, end)) + '</b>' +
+				BattleLog.escapeHTML(label.slice(end)) : BattleLog.escapeHTML(label);
+			return '<li class="result"><a class="move-property-row" data-entry="' + type + '|' + BattleLog.escapeHTML(id) + '">' +
+				((type === 'into' || type === 'from') ? '<span class="col iconcol">' + this.engine.getDonorIconHTML(type, id) + '</span>' : '') +
+				'<span class="col namecol">' + labelHtml + '</span>' +
+				(type === 'movecoverage' ? '<span class="col typecol">' + id.split('/').map(function (t) {
+					return Dex.getTypeIcon(t);
+				}).join('') + '</span>' : '') +
+				'<span class="col filtercol"><em>Filter</em></span></a></li>';
 		case 'stone':
 			return this.renderStoneRow(this.engine.dex.items.get(id), matchStart, matchLength, true);
 		case 'item':
@@ -245,7 +272,8 @@
 			return this.renderItemRow(item, matchStart, matchLength, errorMessage, attrs);
 		case 'ability':
 			var ability = this.engine.dex.abilities.get(id);
-			return this.renderAbilityRow(ability, matchStart, matchLength, errorMessage, attrs);
+			return this.renderAbilityRow(ability, matchStart, matchLength,
+				this.engine.illegalLabel(id) === 'Banned' ? '' : errorMessage, attrs);
 		case 'type':
 			var type = { name: id[0].toUpperCase() + id.substr(1) };
 			return this.renderTypeRow(type, matchStart, matchLength, errorMessage);
@@ -303,9 +331,11 @@
 		buf += '<button class="sortcol typesortcol' + (this.sortCol === 'type' ? ' cur' : '') + '" data-sort="type">Types</button>';
 		buf += '<button class="sortcol abilitysortcol' + (this.sortCol === 'ability' ? ' cur' : '') + '" data-sort="ability">Abilities</button>';
 		buf += '<button class="sortcol statsortcol' + (this.sortCol === 'hp' ? ' cur' : '') + '" data-sort="hp">HP</button>';
-		buf += '<button class="sortcol statsortcol' + (this.sortCol === 'atk' ? ' cur' : '') + '" data-sort="atk">Atk</button>';
-		buf += '<button class="sortcol statsortcol' + (this.sortCol === 'def' ? ' cur' : '') + '" data-sort="def">Def</button>';
-		if (this.engine.dex.gen >= 2) {
+		buf += '<button class="sortcol statsortcol' + (this.sortCol === 'atk' ? ' cur' : '') + '" data-sort="atk">' + (this.engine.isNoHoldsBarred() ? 'Off' : 'Atk') + '</button>';
+		buf += '<button class="sortcol statsortcol' + (this.sortCol === 'def' ? ' cur' : '') + '" data-sort="def">' + (this.engine.isNoHoldsBarred() ? 'Res' : 'Def') + '</button>';
+		if (this.engine.isNoHoldsBarred()) {
+			// Offense and Resilience replace the four attacking and defensive columns.
+		} else if (this.engine.dex.gen >= 2) {
 			buf += '<button class="sortcol statsortcol' + (this.sortCol === 'spa' ? ' cur' : '') + '" data-sort="spa">SpA</button>';
 			buf += '<button class="sortcol statsortcol' + (this.sortCol === 'spd' ? ' cur' : '') + '" data-sort="spd">SpD</button>';
 		} else {
@@ -374,8 +404,8 @@
 		var gen = this.engine ? this.engine.dex.gen : 9;
 
 		// type
-		buf += '<span class="col typecol">';
 		var types = this.engine ? this.engine.getDisplayTypes(pokemon) : pokemon.types;
+		buf += '<span class="col typecol' + (types.length > 2 ? ' multiple-types' : '') + '">';
 		for (var i = 0; i < types.length; i++) {
 			buf += Dex.getTypeIcon(types[i]);
 		}
@@ -415,16 +445,20 @@
 
 		// base stats
 		var stats = this.engine ? this.engine.getBaseStats(pokemon) : pokemon.baseStats;
-		buf += '<span class="col statcol"><em>HP</em><br />' + stats.hp + '</span> ';
-		buf += '<span class="col statcol"><em>Atk</em><br />' + stats.atk + '</span> ';
-		buf += '<span class="col statcol"><em>Def</em><br />' + stats.def + '</span> ';
-		if (gen >= 2) {
-			buf += '<span class="col statcol"><em>SpA</em><br />' + stats.spa + '</span> ';
-			buf += '<span class="col statcol"><em>SpD</em><br />' + stats.spd + '</span> ';
+		if (this.engine && this.engine.isNoHoldsBarred()) {
+			buf += this.engine.getCombinedStatsHTML(stats);
 		} else {
-			buf += '<span class="col statcol"><em>Spc</em><br />' + stats.spa + '</span> ';
+			buf += '<span class="col statcol"><em>HP</em><br />' + stats.hp + '</span> ';
+			buf += '<span class="col statcol"><em>Atk</em><br />' + stats.atk + '</span> ';
+			buf += '<span class="col statcol"><em>Def</em><br />' + stats.def + '</span> ';
+			if (gen >= 2) {
+				buf += '<span class="col statcol"><em>SpA</em><br />' + stats.spa + '</span> ';
+				buf += '<span class="col statcol"><em>SpD</em><br />' + stats.spd + '</span> ';
+			} else {
+				buf += '<span class="col statcol"><em>Spc</em><br />' + stats.spa + '</span> ';
+			}
+			buf += '<span class="col statcol"><em>Spe</em><br />' + stats.spe + '</span> ';
 		}
-		buf += '<span class="col statcol"><em>Spe</em><br />' + stats.spe + '</span> ';
 		var bst = 0;
 		for (i in stats) {
 			if (i === 'spd' && gen === 1) continue;

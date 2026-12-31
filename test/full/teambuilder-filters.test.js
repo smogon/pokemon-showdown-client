@@ -22,15 +22,15 @@ const {DexSearch, Dex} = context;
 const plain = value => JSON.parse(JSON.stringify(value));
 
 describe('Teambuilder filters', () => {
-	it('groups matchup suggestions alongside ordinary results', () => {
+	it('keeps ordinary type searches separate from explicit matchup searches', () => {
 		const search = new DexSearch('pokemon', 'gen9ou');
 		search.find('fire');
 		for (const mode of ['weak', 'resists']) {
-			assert(search.results.some(row => row[0] === mode && row[1] === 'fire'));
+			assert(!search.results.some(row => row[0] === mode));
 		}
 		search.find('wea');
 		assert(search.results.some(row => row[0] === 'ability' && row[1] === 'weakarmor'));
-		assert.equal(search.results.filter(row => row[0] === 'weak').length, 18);
+		assert.equal(search.results.filter(row => row[0] === 'weak').length, 0);
 		search.find('weak fire');
 		assert.deepEqual(plain(search.results), [['header', 'Types'], ['weak', 'fire']]);
 		search.find('resists');
@@ -40,7 +40,7 @@ describe('Teambuilder filters', () => {
 	it('offers the displayed Weak wording and puts its Types section first', () => {
 		const search = new DexSearch('pokemon', 'gen9ou');
 		for (const negated of ['', '!']) {
-			for (const query of ['wea', 'weak', 'weak ', 'weak t', 'weak to', 'weak to ', 'res', 'resists', 'resists ']) {
+			for (const query of ['weak', 'weak ', 'weak t', 'weak to', 'weak to ', 'resists', 'resists ']) {
 				search.find(negated + query);
 				assert.deepEqual(plain(search.results[0]), ['header', 'Types'], negated + query);
 				const mode = query.startsWith('res') ? 'resists' : 'weak';
@@ -132,27 +132,28 @@ describe('Teambuilder filters', () => {
 		}
 	});
 
-	it('puts matchup options in the Types section in normal and negated searches', () => {
+	it('puts explicitly requested matchup options in Types, while plain types stay uncluttered', () => {
 		const search = new DexSearch('pokemon', 'gen9ou');
 		for (const query of ['fire', '!fire']) {
 			search.find(query);
-			const start = search.results.findIndex(row => row[0] === 'header' && row[1] === 'Types');
-			assert(start >= 0);
-			assert.deepEqual(plain(search.results.slice(start + 1, start + 4).map(row => row[0])), ['type', 'weak', 'resists']);
+			assert(search.results.some(row => row[0] === 'type' && row[1] === 'fire'));
+			assert(!search.results.some(row => row[0] === 'weak' || row[0] === 'resists'));
+		}
+		for (const query of ['weak fire', '!weak fire', 'resists fire', '!resists fire']) {
+			search.find(query);
+			assert.equal(search.results[0][1], 'Types');
 			assert(!search.results.some(row => row[0] === 'header' && ['Weaknesses', 'Resistances'].includes(row[1])));
 		}
 	});
 
-	it('places weakness and resistance options before illegal Pokémon', () => {
+	it('keeps the native illegal Pokémon section after ordinary type results', () => {
 		const search = new DexSearch('pokemon', 'gen9ou');
 		search.find('');
 		search.find('fire');
 		const illegal = search.results.findIndex(row => row[0] === 'header' && row[1] === 'Illegal Pokémon');
-		assert(illegal >= 0);
-		for (const mode of ['weak', 'resists']) {
-			const index = search.results.findIndex(row => row[0] === mode);
-			assert(index >= 0 && index < illegal);
-		}
+		const types = search.results.findIndex(row => row[0] === 'header' && row[1] === 'Types');
+		assert(types >= 0 && illegal > types);
+		assert(!search.results.some(row => ['weak', 'resists'].includes(row[0])));
 	});
 
 	it('preserves normal groups and prefixes every negated suggestion', () => {
@@ -171,9 +172,9 @@ describe('Teambuilder filters', () => {
 
 	it('keeps polarity in the query cache and in each selected chip', () => {
 		const search = new DexSearch('pokemon', 'gen9ou');
-		search.find('fire');
+		search.find('weak fire');
 		search.selectResult(search.results.findIndex(row => row[0] === 'weak'));
-		search.find('!fire');
+		search.find('!weak fire');
 		search.selectResult(search.results.findIndex(row => row[0] === 'weak'));
 		search.find('!resists fire');
 		search.selectResult();
