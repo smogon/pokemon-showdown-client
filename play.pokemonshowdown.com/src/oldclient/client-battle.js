@@ -31,6 +31,7 @@
 			BattleSound.setMute(Dex.prefs('mute'));
 			this.battle = new Battle({
 				id: this.id,
+				isReplay: this.id === 'battle-uploadedreplay',
 				$frame: this.$battle,
 				$logFrame: this.$chatFrame
 			});
@@ -266,6 +267,7 @@
 
 		updateControls: function () {
 			if (this.battle.scene.customControls) return;
+			this.$chatFrame.toggleClass('battle-seekable', !this.side || this.battleEnded);
 			var controlsShown = this.controlsShown;
 			var switchViewpointButton = '<p><button class="button" name="switchViewpoint"><i class="fa fa-random"></i> Switch viewpoint</button></p>';
 			this.controlsShown = false;

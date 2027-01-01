@@ -8,11 +8,11 @@
  */
 
 import preact from "../js/lib/preact";
-import { PS, PSRoom, type RoomOptions } from "./client-main";
-import { PSPanelWrapper, PSRoomPanel } from "./panels";
-import { BattleLog } from "./battle-log";
-import { TL } from "./battle-dex";
-import type { Args } from "./battle-text-parser";
+import { PS, PSRoom, type RoomOptions } from "./client-main.ts";
+import { PSPanelWrapper, PSRoomPanel } from "./panels.tsx";
+import { BattleLog } from "./battle-log.ts";
+import { TL } from "./battle-dex.ts";
+import type { Args } from "./battle-text-parser.ts";
 
 export class SanitizedHTML extends preact.Component<{ children: string }> {
 	override componentDidMount() {
@@ -32,8 +32,7 @@ export class SanitizedHTML extends preact.Component<{ children: string }> {
 
 class PageRoom extends PSRoom {
 	override readonly classType: string = 'html';
-	readonly page?: string = this.id.split("-")[1];
-	override connectMode: PSRoom['connectMode'] = 'normal';
+	readonly page?: string = this.id.split('-')[1];
 
 	loading = true;
 	htmlData?: string;
@@ -46,20 +45,13 @@ class PageRoom extends PSRoom {
 
 	constructor(options: RoomOptions) {
 		super(options);
-		if (options.connectMode !== undefined) this.connectMode = options.connectMode;
-		this.connect();
-		this.title = this.id.split('-')[1];
-	}
-	override connect() {
-		if (PagePanel.clientRooms.hasOwnProperty(this.id.split('-')[1])) {
+		if (this.page) this.title = this.page;
+		if (this.page && PagePanel.clientRooms.hasOwnProperty(this.page)) {
 			this.connectMode = null;
-		} else if (!this.connected && (
-			this.connectMode === 'normal' || this.connectMode === 'pending-reconnect' ||
-			this.connectMode === 'pending-login'
-		)) {
-			PS.send(`/join ${this.id}`);
-			this.connected = 'pending';
+		} else if (options.connectMode === undefined) {
+			this.connectMode = 'pending-init';
 		}
+		this.connect();
 	}
 }
 
@@ -139,9 +131,7 @@ class PagePanel extends PSRoomPanel<PageRoom> {
 			room.subtleNotify();
 			return true;
 		case 'noinit':
-			if (args[1] === 'namerequired') {
-				room.setHTMLData(args[2]);
-			}
+			room.setHTMLData(BattleLog.escapeHTML(args[2]));
 			return true;
 		case 'pagehtml':
 			room.setHTMLData(args[1]);

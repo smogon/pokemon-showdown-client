@@ -1,0 +1,34 @@
+---
+import routes from '../config/routes.json';
+import { CustomCSS } from '../lib/custom-css.ts';
+import { Servers } from '../lib/servers.ts';
+
+export const prerender = false;
+
+const params = Astro.url.searchParams;
+const form = Astro.request.method === 'POST' ? await Astro.request.formData().catch(() => null) : null;
+const id = form?.get('server') ?? params.get('server');
+if (!id || typeof id !== 'string') return new Response('server not found', { status: 400 });
+
+const headers = { 'Content-Type': 'text/css; charset=utf-8', 'X-Content-Type-Options': 'nosniff' };
+if (id === 'showdown' || id === 'smogtours') return new Response(null, { headers });
+
+const servers = await Servers.load();
+const server = servers.byId[id];
+if (!server) return new Response('server not found', { status: 404 });
+
+const invalidate = params.has('invalidate') || !!form?.has('invalidate');
+const source = CustomCSS.url(server);
+const result = await CustomCSS.load(id, source, invalidate);
+if (!result) return new Response('Error: custom CSS file not found', { status: 502 });
+if (!invalidate) {
+	return new Response(result.css, { headers: { ...headers, Expires: result.expires.toUTCString() } });
+}
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+<p>
+	Done: {source} was reloaded.
+</p>
+<p>
+	<a href={`https://${routes.root}/servers/${id}`}>Back to server management</a>
+</p>

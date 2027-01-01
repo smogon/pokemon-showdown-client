@@ -44,66 +44,29 @@
 	.linklist li {
 		padding: 2px 0;
 	}
-	.sidebar {
-		float: left;
-		width: 320px;
+	.sticky-panes {
+		display: flex;
+		align-items: flex-start;
+		justify-content: center;
 	}
-	.bar-wrapper {
-		max-width: 1100px;
-		margin: 0 auto;
-	}
-	.bar-wrapper.has-sidebar {
-		max-width: 1430px;
-	}
-	.mainbar {
-		margin: 0;
-		padding-right: 1px;
-	}
-	.mainbar.has-sidebar {
-		margin-left: 330px;
-	}
-	.bar-wrapper.has-sidebar:not(.short-viewport) .mainbar {
-		position: sticky;
-		top: 0;
-	}
-	.bar-wrapper.has-sidebar.short-viewport {
-		max-width: none;
-	}
-	.bar-wrapper.has-sidebar.short-viewport .sidebar {
+	.sticky-panes > * {
 		box-sizing: border-box;
+		min-width: 0;
+		flex: 1;
+	}
+	.sticky-panes.split > * {
 		position: sticky;
-		top: 0;
-		max-height: 100vh;
-		overflow-y: auto;
 	}
-	@media (min-width: 1431px) and (max-width: 1510px) {
-		.bar-wrapper.has-sidebar.short-viewport .sidebar {
-			width: calc(50% - 395px);
-			padding-left: calc(50% - 715px);
-		}
-		.bar-wrapper.has-sidebar.short-viewport .mainbar {
-			margin-right: calc(50% - 715px);
-			margin-left: calc(50% - 385px);
-		}
+	.sticky-panes.split > .left-pane {
+		flex-basis: var(--left-split-min);
+		max-width: 400px;
 	}
-	@media (min-width: 1511px) {
-		.sidebar {
-			width: 400px;
-		}
-		.bar-wrapper.has-sidebar {
-			max-width: 1510px;
-		}
-		.mainbar.has-sidebar {
-			margin-left: 410px;
-		}
-		.bar-wrapper.has-sidebar.short-viewport .sidebar {
-			width: calc(50% - 355px);
-			padding-left: calc(50% - 755px);
-		}
-		.bar-wrapper.has-sidebar.short-viewport .mainbar {
-			margin-right: calc(50% - 755px);
-			margin-left: calc(50% - 345px);
-		}
+	.sticky-panes.split > .right-pane {
+		flex-basis: var(--right-split-min);
+	}
+	.right-pane {
+		max-width: 1100px;
+		padding-right: 1px;
 	}
 	.section.first-section {
 		margin-top: 9px;
@@ -145,7 +108,7 @@
 		<div class="nav-wrapper"><ul class="nav">
 			<li><a class="button nav-first" href="https://pokemonshowdown.com/"><img src="https://pokemonshowdown.com/images/pokemonshowdownbeta.png" srcset="https://pokemonshowdown.com/images/pokemonshowdownbeta.png 1x, https://pokemonshowdown.com/images/pokemonshowdownbeta@2x.png 2x" alt="Pok&eacute;mon Showdown" width="146" height="44" /> Home</a></li>
 			<li><a class="button" href="https://pokemonshowdown.com/dex/">Pok&eacute;dex</a></li>
-			<li><a class="button cur" href="#">Replay</a></li>
+			<li><a class="button" aria-current="true" href="#">Replay</a></li>
 			<li><a class="button purplebutton" href="https://smogon.com/dex/" target="_blank">Strategy</a></li>
 			<li><a class="button nav-last purplebutton" href="https://smogon.com/forums/" target="_blank">Forum</a></li>
 			<li><a class="button greenbutton nav-first nav-last" href="https://play.pokemonshowdown.com/">Play</a></li>
@@ -175,7 +138,13 @@
 <script src="../play.pokemonshowdown.com/js/lib/jquery-1.11.0.min.js"></script>
 <script src="../play.pokemonshowdown.com/js/lib/html-sanitizer-minified.js"></script>
 <script src="../play.pokemonshowdown.com/js/battle-sound.js"></script>
-<script src="../play.pokemonshowdown.com/js/battledata.js" onerror="loadRemoteData(this.src)"></script>
+<script src="../play.pokemonshowdown.com/js/battle-dex.js"></script>
+<script src="../play.pokemonshowdown.com/js/battle-teams.js"></script>
+<script src="../play.pokemonshowdown.com/js/battle-text-parser.js"></script>
+<script src="../play.pokemonshowdown.com/src/battle-log-misc.js"></script>
+<script src="../play.pokemonshowdown.com/js/server/chat-formatter.js" onerror="loadRemoteData(this.src)"></script>
+<script src="../play.pokemonshowdown.com/js/battle-log.js"></script>
+<script src="../play.pokemonshowdown.com/data/text/en.js" onerror="loadRemoteData(this.src)"></script>
 <script src="../play.pokemonshowdown.com/data/pokedex-mini.js" onerror="loadRemoteData(this.src)"></script>
 <script src="../play.pokemonshowdown.com/data/pokedex-mini-bw.js" onerror="loadRemoteData(this.src)"></script>
 <script src="../play.pokemonshowdown.com/data/graphics.js" onerror="loadRemoteData(this.src)"></script>
@@ -187,9 +156,9 @@
 <script src="../play.pokemonshowdown.com/js/battle-tooltips.js"></script>
 <script src="../play.pokemonshowdown.com/js/battle.js"></script>
 
-<script src="js/utils.js"></script>
 <script> Net.defaultRoute = 'https://replay.pokemonshowdown.com'; </script>
 <script src="js/replays-battle.js"></script>
 <script src="js/replays-index.js"></script>
 
+<script src="../play.pokemonshowdown.com/js/sticky-panes.js"></script>
 <script src="js/replays.js"></script>

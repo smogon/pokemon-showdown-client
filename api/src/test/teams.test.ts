@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { once } from 'node:events';
-import { after, before, beforeEach, suite, test } from 'node:test';
+import { after, before, beforeEach, suite, test } from './test-utils.ts';
 
 import * as bcrypt from 'bcrypt';
 
@@ -75,6 +75,24 @@ void suite('team changes', () => {
 		return (await tables.teams.selectAll()`ORDER BY teamid`).map(team => ({ ...team }));
 	}
 
+	void test('searchteams filters public teams by generation', async () => {
+		for (const format of ['gen1ou', 'gen9ou']) {
+			await tables.teams.insert({ ownerid: 'teamtester', team: 'Pikachu', title: format, format });
+		}
+		const { result } = await server.request('searchteams', { gen: '9' });
+		assert.equal(result.result.length, 1);
+		assert.equal(result.result[0].title, 'gen9ou');
+	});
+
+	void test('searchteams filters by uploader', async () => {
+		for (const ownerid of ['teamtester', 'anotheruser']) {
+			await tables.teams.insert({ ownerid, team: 'Pikachu', title: 'Sample', format: 'gen9ou' });
+		}
+		const { result } = await server.request('searchteams', { uploader: 'Another User' });
+		assert.equal(result.result.length, 1);
+		assert.equal(result.result[0].ownerid, 'anotheruser');
+	});
+
 	for (const action of ['editteam', 'deleteteam', 'copyteam']) {
 		async function assertMutation(options: Parameters<typeof request>[1]) {
 			const [original] = await snapshot();
@@ -97,7 +115,7 @@ void suite('team changes', () => {
 				assert.equal(copy.format, original.format);
 				assert.equal(copy.title, `Copy of '${original.title}' by ${original.ownerid}`);
 				assert.equal(copy.views, 0);
-				assert.equal(copy.private.length, 20);
+				assert.equal(copy.private?.length, 20);
 				assert.notEqual(copy.private, original.private);
 				assert.equal(result.teamid, `${copy.teamid}-${copy.private}`);
 			}

@@ -78,6 +78,7 @@ export const translations: TranslationCatalog = {
 	"Error unknown. Try again later.": null,
 	"Failed to load team: {ERROR}": null,
 	"Error logging in.": null,
+	"Usernames can't contain a comma (,), vertical bar (|), or semicolon (;).": null,
 	"Something is interfering with our connection to the login server. Most likely, your internet provider needs you to re-log-in, or your internet provider is blocking Pokémon Showdown.": null,
 	"Something is interfering with our connection to the login server.": null,
 	"You have been logged out and disconnected.\n\nIf you wanted to change your name while staying connected, use the 'Change Name' button or the '/nick' command.": null,
@@ -150,6 +151,7 @@ export const translations: TranslationCatalog = {
 	"Ignore opponent": null,
 	"Ignore nicknames": null,
 	"All battles": null,
+	"Graphics": null,
 	"Layout": null,
 	"Automatic ({SETTING})": null,
 	"Automatic": null,
@@ -183,10 +185,19 @@ export const translations: TranslationCatalog = {
 	"Two panels (if wide enough)": null,
 	"Single panel": null,
 	"Vertical tabs": null,
+	"Vertical tabs, two panels": null,
 	"Background": null,
-	"Disable animations": null,
-	"Use 2D sprites instead of 3D models": null,
-	"Use modern sprites for past generations": null,
+	"Battle graphics": null,
+	// TRANSLATORS: This is for the dropdown to choose what kind of sprite graphics to use
+	"Sprites": null,
+	"Match battle generation": null,
+	"Match generation (pixel art only)": null,
+	"Always 3D models": null,
+	"Always Gen 5 pixel art": null,
+	"Battle animations": null,
+	"Normal": null,
+	"Ultrafast": null,
+	"Disable idle animations": null,
 	"Block DMs": null,
 	"Block challenges": null,
 	"Show DMs in chatrooms": null,
@@ -202,6 +213,7 @@ export const translations: TranslationCatalog = {
 	"Chat preferences": null,
 	"[Change background]": null,
 	"[Text formatting...]": null,
+	"Show formatting in text boxes (Might be buggy on phones)": null,
 	"[Set as background]": null,
 	"[Random]": null,
 	"Volume": null,
@@ -392,6 +404,8 @@ export const translations: TranslationCatalog = {
 	"{PLAYER1} vs. {PLAYER2}": null,
 	"(All formats)": null,
 	"Username prefix": null,
+	"No battles match your filters.": null,
+	"[Clear filters]": null,
 	"No battles are going on": null,
 	"{NUMBER} battle": null,
 	"{NUMBER} battles": null,
@@ -423,6 +437,7 @@ export const translations: TranslationCatalog = {
 	"Unrevealed Illusion user": null,
 	"Not revealed": null,
 	"Battle controls": null,
+	"Include bot battles": null,
 
 	// #endregion Battle
 
@@ -576,6 +591,7 @@ export const translations: TranslationCatalog = {
 	"Not in a folder": null,
 	"Teams not in any folders": null,
 	"All teams": null,
+	"{MATCHES} of {TOTAL}": null,
 	"Folders": null,
 
 	// TRANSLATORS: for Clipboard actions
@@ -617,6 +633,8 @@ export const translations: TranslationCatalog = {
 	"Not found": null,
 
 	// TRANSLATORS: for the team editor
+	"Name too long! Limit 220 characters.": null,
+	"You have another team with a similar name: ": null,
 	"[Add Pokémon]": null,
 	"(choose ability)": null,
 	"Details": null,

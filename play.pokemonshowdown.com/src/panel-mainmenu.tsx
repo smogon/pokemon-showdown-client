@@ -6,20 +6,20 @@
  */
 
 import preact from "../js/lib/preact";
-import { PSLoginServer } from "./client-connection";
-import { PSBackground } from "./client-core";
+import { PSLoginServer } from "./client-connection.ts";
+import { PSBackground } from "./client-core.ts";
 import {
 	Config, PS, PSRoom, type PSRoomFocusOptions, type RoomID, type Team,
-} from "./client-main";
-import { PSIcon, PSPanelErrorBoundary, PSPanelWrapper, PSRoomPanel, PSView, ReconnectTimer } from "./panels";
-import type { BattlesRoom } from "./panel-battle";
-import type { ChatRoom } from "./panel-chat";
-import type { LadderFormatRoom } from "./panel-ladder";
-import type { RoomsRoom } from "./panel-rooms";
-import { TeamBox, type SelectType } from "./panel-teamdropdown";
-import { Dex, TL, toID, type ID } from "./battle-dex";
-import type { Args } from "./battle-text-parser";
-import { BattleLog } from "./battle-log"; // optional
+} from "./client-main.ts";
+import { PSIcon, PSPanelErrorBoundary, PSPanelWrapper, PSRoomPanel, PSView, ReconnectTimer } from "./panels.tsx";
+import type { BattlesRoom } from "./panel-battle.tsx";
+import type { ChatRoom } from "./panel-chat.tsx";
+import type { LadderFormatRoom } from "./panel-ladder.tsx";
+import type { RoomsRoom } from "./panel-rooms.tsx";
+import { TeamBox, type SelectType } from "./panel-teamdropdown.tsx";
+import { Dex, TL, toID, type ID } from "./battle-dex.ts";
+import type { Args } from "./battle-text-parser.ts";
+import { BattleLog } from "./battle-log.ts"; // optional
 
 export type RoomInfo = {
 	title: string, id?: RoomID, desc?: string, userCount?: number, section?: string, privacy?: 'hidden',
@@ -47,7 +47,7 @@ export class MainMenuRoom extends PSRoom {
 		sectionTitles?: string[],
 	} = {};
 	searchCountdown: {
-		format: string, packedTeam: string, countdown: number, timer: ReturnType<typeof setInterval>,
+		format: string, packedTeam: string, countdown: number, timer: Timeout,
 	} | null = null;
 	/** used to track the moment between "search sent" and "server acknowledged search sent" */
 	teamSent: string | null = null;
@@ -478,7 +478,7 @@ export class MainMenuRoom extends PSRoom {
 					notLoaded: false,
 					private: response.privacy,
 				};
-				PS.rooms[`team-${team.key}`]?.update(null);
+				PS.rooms[`team-${team.urlKey}`]?.update(null);
 				PS.rooms.teambuilder?.update(null);
 				PS.teams.uploading = null;
 			}
@@ -491,7 +491,7 @@ export class MainMenuRoom extends PSRoom {
 						notLoaded: false,
 						private: response.privacy,
 					};
-					PS.rooms[`team-${team.key}`]?.update(null);
+					PS.rooms[`team-${team.urlKey}`]?.update(null);
 					PS.rooms.teambuilder?.update(null);
 					PS.teams.uploading = null;
 					break;
@@ -752,8 +752,15 @@ class MainMenuPanel extends PSRoomPanel<MainMenuRoom> {
 	override render() {
 		const onlineButton = ' button' + (PS.isOffline ? ' disabled' : '');
 		const tinyLayout = this.props.room.width < 620 ? ' tiny-layout' : '';
+		const logoPrefix = Config.testclient ? '' : Dex.resourcePrefix;
+		const logo = PSView.narrowMode && <img
+			class="mainmenu-logo" src={`${logoPrefix}pokemonshowdownbeta.png`}
+			srcSet={`${logoPrefix}pokemonshowdownbeta@2x.png 2x`}
+			width="146" height="44" alt="Pokémon Showdown! (beta)"
+		/>;
 		return <PSPanelWrapper room={this.props.room} onDragEnter={this.handleDragEnter}>
 			<div class={`mainmenu-mini-windows${tinyLayout}`}>
+				{tinyLayout && logo}
 				{!PS.leftPanelWidth && Config.includes?.mainmenuHTML && (
 					<div dangerouslySetInnerHTML={{ __html: Config.includes.mainmenuHTML }} />
 				)}
@@ -761,6 +768,8 @@ class MainMenuPanel extends PSRoomPanel<MainMenuRoom> {
 			</div>
 			<div class={`mainmenu${tinyLayout}`}>
 				<div class="mainmenu-left">
+					{!tinyLayout && logo}
+
 					{this.renderGames()}
 
 					{this.renderSearchButton()}
@@ -831,41 +840,22 @@ export class CCPAIntercept extends preact.Component {
 	}
 }
 
-export class FormatDropdown extends preact.Component<{
-	selectType?: SelectType, format?: string, defaultFormat?: string, placeholder?: string,
+export function FormatDropdown(props: {
+	selectType?: SelectType, format: string, placeholder?: string,
 	onChange?: JSX.EventHandler<Event>,
-}> {
-	declare base?: HTMLButtonElement;
-	format = '';
-	change = (e: Event) => {
-		if (!this.base) return;
-		this.format = this.base.value;
-		this.forceUpdate();
-		if (this.props.onChange) this.props.onChange(e);
-	};
-	render() {
-		this.format = this.props.format || this.format || this.props.defaultFormat || '';
-		let [formatName, customRules] = this.format.split('@@@');
-		customRules = customRules?.replace(/,/g, ', ');
-		if (window.BattleLog) formatName = BattleLog.formatName(formatName);
-		if (this.props.format && !this.props.onChange) {
-			// There's intentionally no `disabled` prop. If this is out of sync
-			// with the `format` and `onChange` props, that's a bug.
-			return <button
-				name="format" value={this.format} class="select formatselect preselected" disabled
-			>
-				{formatName}
-				{!!customRules && [<br />, <small>{TL.label(TL`Custom rules`, customRules)}</small>]}
-			</button>;
-		}
-		return <button
-			name="format" value={this.format} data-selecttype={this.props.selectType}
-			class="select formatselect" data-href="/formatdropdown" onChange={this.change}
-		>
-			{formatName || (!!this.props.placeholder && <em>{this.props.placeholder}</em>) || null}
-			{!!customRules && [<br />, <small>{TL.label(TL`Custom rules`, customRules)}</small>]}
-		</button>;
-	}
+}) {
+	let [formatName, customRules] = props.format.split('@@@');
+	customRules = customRules?.replace(/,/g, ', ');
+	if (window.BattleLog) formatName = BattleLog.formatName(formatName);
+	const disabled = !props.onChange;
+	return <button
+		name="format" value={props.format} data-selecttype={props.selectType}
+		class={`select formatselect${disabled ? ' preselected' : ''}`} disabled={disabled}
+		data-href={disabled ? undefined : '/formatdropdown'} onChange={props.onChange}
+	>
+		{formatName || (!!props.placeholder && <em>{props.placeholder}</em>) || null}
+		{!!customRules && [<br />, <small>{TL.label(TL`Custom rules`, customRules)}</small>]}
+	</button>;
 }
 
 class TeamDropdown extends preact.Component<{ format: string }> {
@@ -876,12 +866,6 @@ class TeamDropdown extends preact.Component<{ format: string }> {
 		this.teamKey = (this.base as HTMLButtonElement).value;
 		this.forceUpdate();
 	};
-	getDefaultTeam(teambuilderFormat: string) {
-		for (const team of PS.teams.list) {
-			if (!team.isBox && team.format === teambuilderFormat) return team.key;
-		}
-		return '';
-	}
 	render() {
 		const teamFormat = PS.teams.teambuilderFormat(this.props.format);
 		const formatData = window.BattleFormats?.[teamFormat];
@@ -902,11 +886,11 @@ class TeamDropdown extends preact.Component<{ format: string }> {
 		}
 		if (teamFormat !== this.teamFormat) {
 			this.teamFormat = teamFormat;
-			this.teamKey = this.getDefaultTeam(teamFormat);
+			this.teamKey = PS.teams.list.find(team => !team.isBox && team.format === teamFormat)?.key || '';
 		}
 		const team = PS.teams.byKey[this.teamKey] || null;
 		return <button
-			name="team" value={this.teamKey}
+			name="team" value={team?.key || ''}
 			class="select teamselect" data-href="/teamdropdown" data-format={teamFormat} onChange={this.change}
 			disabled={!!PS.mainmenu.searchingFormat()}
 		>
@@ -929,8 +913,14 @@ export class TeamForm extends preact.Component<{
 	customRules = false;
 	customRuleText = '';
 	itemClause = false;
+	override componentWillReceiveProps(props: this['props']) {
+		// The !! means that it overrides any current format, and will only be
+		// sent as a prop once
+		if (props.defaultFormat?.startsWith('!!')) this.setFormat(props.defaultFormat.slice(2));
+	}
 	changeFormat = (ev: Event) => {
 		this.setFormat((ev.target as HTMLButtonElement).value);
+		this.forceUpdate();
 	};
 	setFormat(format: string) {
 		const [baseFormat, customRules] = format.split('@@@');
@@ -1035,9 +1025,9 @@ export class TeamForm extends preact.Component<{
 			target = target.parentNode as HTMLButtonElement | null;
 		}
 	};
-	render() {
+	override render() {
 		if (window.BattleFormats) {
-			this.format ||= this.props.defaultFormat || '';
+			this.format ||= this.props.defaultFormat?.replace(/^!!/, '') || '';
 			if (!this.format) {
 				this.format = `gen${Dex.gen}randombattle`;
 
@@ -1054,11 +1044,6 @@ export class TeamForm extends preact.Component<{
 					break;
 				}
 			}
-		}
-		if (this.props.defaultFormat?.startsWith('!!')) {
-			// The !! means that it overrides any current format, and will only be
-			// sent as a prop once
-			this.setFormat(this.props.defaultFormat.slice(2));
 		}
 		if (this.props.format) this.format = this.props.format;
 		if (!this.props.format && this.format.includes('@@@')) this.setFormat(this.format);

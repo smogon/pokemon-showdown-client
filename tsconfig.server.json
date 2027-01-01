@@ -1,0 +1,26 @@
+// applies to apiserver as well as Astro pages
+{
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "lib": ["dom", "dom.iterable", "es2022"],
+        "composite": true,
+        "noEmit": false,
+        "emitDeclarationOnly": true,
+        "outDir": "./caches/server-types",
+        "erasableSyntaxOnly": true,
+        "allowUnreachableCode": false,
+        "tsBuildInfoFile": "./caches/server.tsbuildinfo"
+    },
+    "include": [
+        "./api/*.ts",
+        "./api/src/**/*",
+        "./config/*.mts",
+        "./config/*.mjs",
+        "./config/routes.json",
+        "./includes/**/*.astro",
+        "./lib/**/*.ts",
+        "./*pokemonshowdown.com/**/*.astro",
+        "./*pokemonshowdown.com/**/*.astro.ts",
+        "./*pokemonshowdown.com/**/*.inc.ts"
+    ]
+}

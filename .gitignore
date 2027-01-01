@@ -8,12 +8,10 @@ npm-debug.log
 !/config/config-example.inc.php
 !/config/config-example.js
 !/config/head-custom-example.html
-!/config/replay-config.example.inc.php
-!/config/servers-example.inc.php
 !/config/servers-example.json
-!/config/tsconfig.json
 /vendor/
 /caches/
+/.caches/
 
 /api/.dist/
 /api/.eslintcache
@@ -25,6 +23,7 @@ npm-debug.log
 /play.pokemonshowdown.com/audio/
 
 # built from other sources
+/play.pokemonshowdown.com/.caches/
 /play.pokemonshowdown.com/caches/
 /play.pokemonshowdown.com/data/
 /play.pokemonshowdown.com/js/
@@ -32,15 +31,18 @@ npm-debug.log
 
 /pokemonshowdown.com/.well-known/
 /pokemonshowdown.com/.pages-cached/
+/pokemonshowdown.com/.caches/
 /pokemonshowdown.com/files/
 /pokemonshowdown.com/images/
 /pokemonshowdown.com/ads.txt
 
 /replay.pokemonshowdown.com/js/
+/replay.pokemonshowdown.com/.caches/
 /replay.pokemonshowdown.com/caches/
 /replay.pokemonshowdown.com/theme/wrapper.inc.php
 /replay.pokemonshowdown.com/ads.txt
 
 /teams.pokemonshowdown.com/js/
+/teams.pokemonshowdown.com/.caches/
 /teams.pokemonshowdown.com/caches/
 /teams.pokemonshowdown.com/ads.txt

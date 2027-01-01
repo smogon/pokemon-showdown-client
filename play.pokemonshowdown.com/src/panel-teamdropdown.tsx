@@ -5,13 +5,46 @@
  * @license AGPLv3
  */
 
-import { PS, type Team } from "./client-main";
-import { PSIcon, PSPanelWrapper, PSRoomPanel } from "./panels";
-import { Dex, TL, toID, type ID } from "./battle-dex";
-import { type FormatData } from "./battle-dex-data";
-import { Teams } from "./battle-teams";
+import { PS, type Team } from "./client-main.ts";
+import { PSIcon, PSPanelWrapper, PSRoomPanel } from "./panels.tsx";
+import { Dex, TL, toID, type ID } from "./battle-dex.ts";
+import { type FormatData } from "./battle-dex-data.ts";
+import { Teams } from "./battle-teams.ts";
 
 export class PSTeambuilder {
+	static parseSearchTerms(value: string) {
+		return value.split(",").map(q => q.trim().toLowerCase()).filter(Boolean);
+	}
+	/** Title/format prefix: 0, title/format substring: 1, other matches: 2, no match: -1 */
+	static getSearchRank(team: Team, searchTerms: string[]) {
+		const title = team.name.toLowerCase();
+		const formattedTitle = toID(team.format + team.name);
+		const packedTeam = team.packedTeam.toLowerCase();
+		const normalizedTeam = packedTeam.replace(/[^a-z0-9|,\]]+/g, '');
+		let rank = 2;
+		for (const term of searchTerms) {
+			const termID = toID(term);
+			if (title.startsWith(term) || (termID && formattedTitle.startsWith(termID))) {
+				rank = 0;
+			} else if (title.includes(term) || (termID && formattedTitle.includes(termID))) {
+				rank = Math.min(rank, 1);
+			} else if (!packedTeam.includes(term) && !(termID && normalizedTeam.includes(termID))) {
+				return -1;
+			}
+		}
+		return rank;
+	}
+	static searchTeams<T extends Team | null>(teams: T[], searchTerms: string[]): T[] {
+		if (!searchTerms.length) return teams;
+
+		const matches: T[][] = [[], [], []];
+		for (const team of teams) {
+			const rank = team ? this.getSearchRank(team, searchTerms) : 2;
+			if (rank >= 0) matches[rank].push(team);
+		}
+		return matches[0].concat(matches[1], matches[2]);
+	}
+
 	static exportPackedTeam(team: Team) {
 		const sets = Teams.unpack(team.packedTeam);
 		const dex = Dex.forFormat(team.format);
@@ -62,15 +95,13 @@ export class PSTeambuilder {
 					teams.push(curTeam);
 				}
 
-				curTeam = {
+				curTeam = PS.teams.create({
 					name: '',
 					format: '' as ID,
 					packedTeam: '',
 					folder: '',
-					key: '',
-					iconCache: '',
 					isBox: false,
-				};
+				});
 				sets = [];
 
 				line = line.slice(3, -3).trim();
@@ -118,7 +149,7 @@ export class PSTeambuilder {
 	static draggedTeam: Team | null = null;
 	static dragStart(ev: DragEvent) {
 		const href = (ev.currentTarget as HTMLAnchorElement)?.getAttribute('href');
-		const team = href ? PS.teams.byKey[href.slice(5)] : null;
+		const team = href ? PS.teams.byUrlKey[href.slice(5)] : null;
 		if (!team) return;
 
 		const dataTransfer = ev.dataTransfer;
@@ -148,6 +179,7 @@ export class PSTeambuilder {
 
 export function TeamBox(props: {
 	team: Team | null,
+	id?: string,
 	noLink?: boolean,
 	button?: boolean,
 	onClick?: () => void,
@@ -178,17 +210,17 @@ export function TeamBox(props: {
 	}
 	const className = `team${team?.isBox ? ' pc-box' : ''}`;
 	if (props.button) {
-		return <button class={className} value={team ? team.key : ''}>
+		return <button id={props.id} class={className} value={team ? team.key : ''}>
 			{contents}
 		</button>;
 	}
 	if (props.noLink) {
-		return <div class={className}>
+		return <div id={props.id} class={className}>
 			{contents}
 		</div>;
 	}
 	return <a
-		href={`team-${team ? team.key : ''}`} class={className} draggable
+		id={props.id} href={`team-${team ? team.urlKey : ''}`} class={className} draggable
 		onDragStart={PSTeambuilder.dragStart} onClick={props.onClick}
 	>
 		{contents}
@@ -206,14 +238,28 @@ class TeamDropdownPanel extends PSRoomPanel {
 	static readonly noURL = true;
 	gen = '';
 	format: string | null = null;
+	searchTerms: string[] = [];
 	getTeams() {
-		return PS.teams.list.filter(team => {
+		const teams = PS.teams.list.filter(team => {
 			if (team.isBox) return false;
 			if (this.gen && !team.format.startsWith(this.gen)) return false;
 			if (this.format && team.format !== this.format) return false;
 			return true;
 		});
+		return PSTeambuilder.searchTeams(teams, this.searchTerms);
 	}
+	updateSearch = (ev: Event) => {
+		this.searchTerms = PSTeambuilder.parseSearchTerms((ev.currentTarget as HTMLInputElement).value);
+		this.forceUpdate();
+	};
+	keyDownSearch = (ev: KeyboardEvent) => {
+		if (ev.key !== 'Enter' || ev.isComposing || !this.searchTerms.length) return;
+		const teams = this.getTeams();
+		if (teams.length !== 1) return;
+		ev.preventDefault();
+		ev.stopImmediatePropagation();
+		this.chooseTeam(teams[0].key);
+	};
 	setFormat = (ev: MouseEvent) => {
 		const target = ev.currentTarget as HTMLButtonElement;
 		this.format = (target.name === 'format' && target.value) || '';
@@ -231,11 +277,12 @@ class TeamDropdownPanel extends PSRoomPanel {
 			}
 			curTarget = curTarget.parentElement;
 		}
-		if (!target) return;
-
-		PS.teams.loadTeam(PS.teams.byKey[target.value], true);
-		this.chooseParentValue(target.value);
+		if (target) this.chooseTeam(target.value);
 	};
+	chooseTeam(key: string) {
+		PS.teams.loadTeam(PS.teams.byKey[key], true);
+		this.chooseParentValue(key);
+	}
 	override render() {
 		const room = this.props.room;
 		if (!room.parentElem) {
@@ -289,6 +336,10 @@ class TeamDropdownPanel extends PSRoomPanel {
 		const hasOtherGens = genList.length > 1 || genList[0] !== baseGen;
 
 		teamList.push(<p>
+			<input
+				type="search" class="textbox autofocus" placeholder={TL`Search teams`} aria-label={TL`Search teams`}
+				autocomplete="off" onInput={this.updateSearch} onKeyDown={this.keyDownSearch}
+			/> {}
 			{baseFormat.length > 4 && (
 				<button
 					class={'button' + (baseFormat === this.format ? ' disabled' : '')}
@@ -322,7 +373,6 @@ class TeamDropdownPanel extends PSRoomPanel {
 			])}</p>);
 		}
 
-		let isEmpty = true;
 		for (let folder in teamBuckets) {
 			if (folder && (this.gen || this.format)) {
 				teamList.push(<h2>
@@ -347,12 +397,11 @@ class TeamDropdownPanel extends PSRoomPanel {
 					<TeamBox team={team} button />
 				</li>)}
 			</ul>);
-			isEmpty = false;
 		}
 
 		return <PSPanelWrapper room={room} width={width}><div class="pad">
 			{teamList}
-			{isEmpty && <p><em>{TL`No teams found`}</em></p>}
+			{!teams.length && <p><em>{TL`No teams found`}</em></p>}
 		</div></PSPanelWrapper>;
 	}
 }
@@ -367,7 +416,7 @@ class FormatDropdownPanel extends PSRoomPanel {
 	format: string | null = null;
 	search = '';
 	openSections = PS.prefs.openformats || {
-		'S/V Singles': true, 'S/V Doubles': true, 'Unofficial Metagames': true, 'National Dex': true,
+		'Featured Tiers': true, 'S/V Singles': true, 'S/V Doubles': true, 'Unofficial Metagames': true, 'National Dex': true,
 		'Ladder Spotlight': true, 'Other Metagames': true, 'Random Meta of the Decade': true,
 	};
 	click = (e: MouseEvent) => {
@@ -529,7 +578,8 @@ class FormatDropdownPanel extends PSRoomPanel {
 						if (selectType === 'search' && format.searchShow === false) return null;
 						if (selectType === 'teambuilder' && !format.isTeambuilderFormat) return null;
 						return <li><button value={format.name} class={`option${curFormat === format.id ? ' cur' : ''}`}>
-							{format.name.replace('[Gen 8 ', '[').replace('[Gen 9] ', '').replace('[Gen 7 ', '[')}
+							{format.name.startsWith('[Gen 9] National Dex') ? format.name :
+							format.name.replace('[Gen 8 ', '[').replace('[Gen 9] ', '').replace('[Gen 9 ', '[').replace('[Gen 7 ', '[')}
 							{format.section === 'No Format' && <em> {TL`(uncategorized)`}</em>}
 							<i class="star fa fa-star cur" data-cmd={`/unstar ${format.id}`}></i>
 						</button></li>;
@@ -542,16 +592,18 @@ class FormatDropdownPanel extends PSRoomPanel {
 							value={format.name}
 							class={`option${curFormat === format.id ? ' cur' : ''}`}
 						>
-							{format.name.replace('[Gen 8 ', '[').replace('[Gen 9] ', '').replace('[Gen 7 ', '[')}
+							{format.name.startsWith('[Gen 9] National Dex') ? format.name :
+							format.name.replace('[Gen 8 ', '[').replace('[Gen 9] ', '').replace('[Gen 9 ', '[').replace('[Gen 7 ', '[')}
 							{format.section === 'No Format' && <em> {TL`(uncategorized)`}</em>}
 							<i class="star fa fa-star-o" data-cmd={`/star ${format.id}`}></i>
 						</button></li>)}</ul>;
 						if (!section) return options;
+						const shouldBeOpen = !!(searchID || this.gen || section === 'Featured Tiers' || this.openSections[section]);
 						return <details
 							// reset open state when search/filter changes
 							key={`${section}:${this.gen}:${searchID}`} data-section={section} class="details"
 							// always default to open when searching/filtering
-							open={!!(searchID || this.gen || this.openSections[section])} onToggle={this.toggleSection}
+							open={shouldBeOpen} onToggle={this.toggleSection}
 						>
 							<summary>{section}</summary>
 							{options}

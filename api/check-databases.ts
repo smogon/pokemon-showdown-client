@@ -12,10 +12,10 @@ import { closeDatabases, SQL } from './src/database.ts';
 import { users, teams, replays, ladder } from './src/tables.ts';
 
 const checks = [
-	{ name: 'logindb', table: users, record: 'user' },
-	{ name: 'friendsdb', table: teams, record: 'team' },
-	{ name: 'replaysdb', table: replays, record: 'replay' },
-	{ name: 'ladderdb', table: ladder, record: 'ladder entry' },
+	{ name: 'loginDB', table: users, record: 'user' },
+	{ name: 'friendsDB', table: teams, record: 'team' },
+	{ name: 'replaysDB', table: replays, record: 'replay' },
+	{ name: 'ladderDB', table: ladder, record: 'ladder entry' },
 ];
 const pending = new Set(checks.map(check => check.name));
 const timeout = setTimeout(() => {

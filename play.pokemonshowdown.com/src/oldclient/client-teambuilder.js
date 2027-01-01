@@ -582,6 +582,9 @@
 			} else if (answer[0] === 'R') {
 				buf += '<p>I play laser, I win. <i class="fa fa-hand-o-left"></i></p>';
 				buf += '<p><button class="button" name="greeting" value="YC"><i class="fa fa-thumbs-o-down"></i> You can\'t do that!</button></p>';
+			} else if (answer === 'YC') {
+				buf += '<p>Okay, then I play peace sign <i class="fa fa-hand-peace-o"></i>, everyone signs a peace treaty, ending the war and ushering in a new era of prosperity.</p>';
+				buf += '<p><button class="button" name="greeting" value="SP"><i class="fa fa-caret-square-o-right"></i> I wanted to play for real...</button></p>';
 			} else if (answer === 'SP') {
 				buf += '<p>Okay, sure. I warn you, I\'m using the same RNG that makes Stone Edge miss for you.</p>';
 				buf += '<p><button class="button" name="greeting" value="SP3"><i class="fa fa-caret-square-o-right"></i> I want to play Rock Paper Scissors</button> <button class="button" name="greeting" value="SP5"><i class="fa fa-caret-square-o-right"></i> I want to play Rock Paper Scissors Lizard Spock</button></p>';
@@ -625,9 +628,6 @@
 				var score = this.rpsScores.splice(Math.floor(Math.random() * this.rpsScores.length), 1)[0];
 				buf += '<p>Score: ' + score + '</p>';
 				buf += '<p><button class="button" name="greeting" value="SP' + answer[2] + '"><i class="fa fa-caret-square-o-right"></i> I demand a rematch!</button></p>';
-			} else if (answer === 'YC') {
-				buf += '<p>Okay, then I play peace sign <i class="fa fa-hand-peace-o"></i>, everyone signs a peace treaty, ending the war and ushering in a new era of prosperity.</p>';
-				buf += '<p><button class="button" name="greeting" value="SP"><i class="fa fa-caret-square-o-right"></i> I wanted to play for real...</button></p>';
 			}
 			$(button).parent().replaceWith(buf);
 		},
@@ -1408,7 +1408,7 @@
 					evBuf += '<small>&minus;</small>';
 				}
 				var highestStat = j === 'hp' ? 714 : 499;
-				if (isChampions || isVGC) {
+				if ((isChampions && set.level === 50) || isVGC) {
 					highestStat = j === 'hp' ? 362 : 252;
 				}
 				if (isLC) {
@@ -2093,7 +2093,7 @@
 					evBuf += '<small>&minus;</small>';
 				}
 				var highestStat = stat === 'hp' ? 714 : 499;
-				if (usesStatPoints || isVGC) {
+				if ((usesStatPoints && set.level === 50) || isVGC) {
 					highestStat = stat === 'hp' ? 362 : 252;
 				}
 				if (isLC) {
@@ -2122,7 +2122,7 @@
 			for (var stat in stats) {
 				if (stat === 'spd' && this.curTeam.gen === 1) continue;
 				var highestStat = stat === 'hp' ? 714 : 499;
-				if (usesStatPoints || isVGC) {
+				if ((usesStatPoints && set.level === 50) || isVGC) {
 					highestStat = stat === 'hp' ? 362 : 252;
 				}
 				if (isLC) {
@@ -2394,7 +2394,7 @@
 			for (var i in stats) {
 				stats[i] = this.getStat(i);
 				var highestStat = i === 'hp' ? 714 : 499;
-				if (usesStatPoints || isVGC) {
+				if ((usesStatPoints && set.level === 50) || isVGC) {
 					highestStat = i === 'hp' ? 362 : 252;
 				}
 				if (isLC) {
@@ -2709,7 +2709,7 @@
 				if (set.evs[stat] !== val || natureChange) {
 					set.evs[stat] = val;
 					if (this.ignoreEVLimits) {
-						var evNum = supportsEVs ? 252 : supportsAVs ? 200 : 0;
+						var evNum = usesStatPoints ? 32 : supportsEVs ? 252 : supportsAVs ? 200 : 0;
 						if (set.evs['hp'] === undefined) set.evs['hp'] = evNum;
 						if (set.evs['atk'] === undefined) set.evs['atk'] = evNum;
 						if (set.evs['def'] === undefined) set.evs['def'] = evNum;
@@ -2823,7 +2823,7 @@
 
 			if (!set.evs) set.evs = {};
 			if (this.ignoreEVLimits) {
-				var evNum = supportsEVs ? 252 : supportsAVs ? 200 : 0;
+				var evNum = usesStatPoints ? 32 : supportsEVs ? 252 : supportsAVs ? 200 : 0;
 				if (set.evs['hp'] === undefined) set.evs['hp'] = evNum;
 				if (set.evs['atk'] === undefined) set.evs['atk'] = evNum;
 				if (set.evs['def'] === undefined) set.evs['def'] = evNum;
@@ -2909,7 +2909,7 @@
 				'<input type="number" min="1" max="100" step="1" name="level" value="' +
 				(typeof set.level === 'number' ? set.level : 100) +
 				'" class="textbox inputform numform"' +
-				(isChampions ? ' disabled' : '') +
+				(isChampions && Dex.formats.get(this.curTeam.format).defaultLevel === 50 ? ' disabled' : '') +
 				' /></div></div>';
 
 			if (this.curTeam.gen > 1) {
@@ -3613,7 +3613,7 @@
 				if (baseFormat.substr(-5) === 'draft') baseFormat = baseFormat.substr(0, baseFormat.length - 5);
 				if (!baseFormat) baseFormat = 'ou';
 				if (this.curTeam && this.curTeam.format) {
-					if (baseFormat.substr(0, 9) === 'champions' || baseFormat.substr(0, 10) === 'battlespot' ||
+					if ((baseFormat.substr(0, 9) === 'champions' && Dex.formats.get(this.curTeam.format).defaultLevel === 50) || baseFormat.substr(0, 10) === 'battlespot' ||
 						baseFormat.substr(0, 3) === 'bss' || baseFormat.substr(0, 3) === 'vgc' ||
 						baseFormat.substr(0, 14) === 'battlefestival') set.level = 50;
 					if (baseFormat.startsWith('lc') || baseFormat.endsWith('lc')) set.level = 5;
@@ -3673,7 +3673,7 @@
 			var species = this.curTeam.dex.species.get(set.species);
 			if (!species.exists) return 0;
 
-			if (!set.level) set.level = 100;
+			if (!set.level) set.level = usesStatPoints ? Dex.formats.get(this.curTeam.format).defaultLevel : 100;
 			if (typeof set.ivs[stat] === 'undefined') set.ivs[stat] = 31;
 
 			var baseStat = species.baseStats[stat];
@@ -3685,13 +3685,13 @@
 
 			if (stat === 'hp') {
 				if (baseStat === 1) return 1;
-				if (usesStatPoints) return baseStat + ev + 75;
+				if (usesStatPoints) return Dex.getChampionsStat(stat, baseStat, ev, set.level);
 				if (!supportsEVs) return Math.floor(Math.floor(2 * baseStat + iv + 100) * set.level / 100 + 10) + (supportsAVs ? ev : 0);
 				return Math.floor(Math.floor(2 * baseStat + iv + Math.floor(ev / 4) + 100) * set.level / 100 + 10);
 			}
 			var val = Math.floor(Math.floor(2 * baseStat + iv + Math.floor(ev / 4)) * set.level / 100 + 5);
 			if (usesStatPoints) {
-				val = baseStat + ev + 20;
+				val = Dex.getChampionsStat(stat, baseStat, ev, set.level);
 			} else if (!supportsEVs) {
 				val = Math.floor(Math.floor(2 * baseStat + iv) * set.level / 100 + 5);
 			}

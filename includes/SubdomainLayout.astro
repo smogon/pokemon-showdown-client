@@ -1,0 +1,41 @@
+---
+import Header from './Header.astro';
+import DarkMode from './DarkMode.astro';
+
+interface Props {
+	title: string;
+	description?: string;
+	viewer?: boolean;
+}
+const { title, description, viewer } = Astro.props;
+---
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width" />
+	<title>{title} - Pokémon Showdown!</title>
+	{description && <meta name="description" content={description} />}
+	{!viewer && <DarkMode />}
+	<style src="//pokemonshowdown.com/style/global.css"></style>
+	<style src="//play.pokemonshowdown.com/style/font-awesome.css"></style>
+	<slot name="head" />
+
+	<script async src="https://www.googletagmanager.com/gtag/js?id=UA-26211653-1"></script>
+	<script is:inline>
+		window.dataLayer = window.dataLayer || [];
+		function gtag(){dataLayer.push(arguments);}
+		gtag('js', new Date());
+		gtag('config', 'UA-26211653-1');
+	</script>
+</head>
+<body>
+	<div class:list={{ body: !viewer }}>
+		<Header />
+		<main class="main" id="main">
+			<slot />
+		</main>
+	</div>
+	<slot name="scripts" />
+</body>
+</html>

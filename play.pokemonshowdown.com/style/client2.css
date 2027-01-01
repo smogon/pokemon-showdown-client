@@ -243,6 +243,25 @@ li::marker {
 	display: inline-block;
 	line-height: 12px;
 }
+.mini-header-split {
+	display: flex;
+}
+.mini-header-room {
+	flex: none;
+	box-sizing: border-box;
+	padding: 0 5px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.mini-header-room + .mini-header-room {
+	flex: 1;
+	border-left: 1px solid;
+	border-color: inherit;
+}
+.mini-header-split .mini-header-right {
+	position: static;
+	flex: none;
+}
 .tablist .roomtab-battle i.text {
 	display: block;
 	border: 0;
@@ -651,6 +670,7 @@ summary:hover .expandbutton,
 .ps-popup {
 	position: absolute;
 	top: auto; right: auto; left: auto; bottom: auto;
+	max-width: calc(100% - 2px);
 	text-align: left;
 	background: #E1E8E8;
 	color: black;
@@ -679,6 +699,9 @@ summary:hover .expandbutton,
 }
 .ps-popup h3 {
 	font-size: 12pt;
+}
+.ps-popup select {
+	max-width: 100%;
 }
 p.or {
 	font-size: 12pt;
@@ -767,6 +790,10 @@ p.or:after {
 .mainmenu-left {
 	padding: 25px 0 51px 0;
 	width: 300px;
+}
+.mainmenu-logo {
+	display: block;
+	margin: 0 auto 8px;
 }
 .mainmenu-right {
 	position: absolute;
@@ -989,10 +1016,6 @@ p.or:after {
 .dark .challenge.outgoing {
 	background: #052f68;
 	color: #b3d2fc;
-}
-.fieldset {
-	border: 1px solid #888;
-	border-radius: 5px;
 }
 .challenge.outgoing .fieldset {
 	border-color: #217bf5;
@@ -2042,13 +2065,14 @@ pre.textbox.textbox-empty[placeholder]:before {
 	height: 40px;
 	font: 10pt/100% Verdana, sans-serif;
 	position: relative;
-	padding:  6px 4px 0 4px;
+	padding:  0 4px 0 4px;
 }
 .movebutton small {
+	padding-top: 1px;
+	margin-bottom: -8px;
 	color: #777777;
 }
 .movebutton small.type {
-	padding-top: 3px;
 	float: left;
 	font-size: 8pt;
 }
@@ -2332,10 +2356,14 @@ pre.textbox.textbox-empty[placeholder]:before {
 	padding: 0 5px;
 	height: auto;
 }
-.team:focus {
+.team:focus, .teamlist li.keyboard-focus .team {
 	outline: 0 none;
 	border: 1px solid #004488;
 	box-shadow: inset 0px 1px 2px #D2D2D2, 0px 0px 5px #2266AA;
+}
+.dark a.team:focus, .dark button.team:focus, .dark .teamlist li.keyboard-focus .team {
+	border-color: #88CCFF;
+	box-shadow: inset 0px 1px 2px #D2D2D2, 0px 0px 5px #88CCFF;
 }
 .select.teamselect {
 	height: 49px;

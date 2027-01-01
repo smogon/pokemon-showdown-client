@@ -30,14 +30,19 @@ export class MiniEdit {
 	 * with one. This is because HTML ignores trailing newlines, so if
 	 * it doesn't already exist and the user types a newline at the end
 	 * of the text, it wouldn't appear.
+	 *
+	 * Return false if no update is needed.
 	 */
-	_setContent: (text: string) => void;
+	_setContent: (text: string) => boolean | void;
+	/** For listening to user edits, including paste and undo. */
+	onInput?: () => void;
 	pushHistory?: (text: string, selection: MiniEditSelection) => void;
+	reformatTimeout: Timeout | null = null;
 	composing = false;
 	lastSelection: MiniEditSelection = null;
-	selectionChangeTimeout: ReturnType<typeof setTimeout> | null = null;
+	selectionChangeTimeout: Timeout | null = null;
 	pointerFocus = false;
-	pointerFocusTimeout: ReturnType<typeof setTimeout> | null = null;
+	pointerFocusTimeout: Timeout | null = null;
 	onSelectionChange = () => {
 		if (this.selectionChangeTimeout) clearTimeout(this.selectionChangeTimeout);
 		// while blurring, selectionchange can fire after `getSelection()` is reset to 0,0
@@ -61,7 +66,7 @@ export class MiniEdit {
 		if (!this.pointerFocus) this.setSelection(this.lastSelection);
 	};
 	onKeyDown = (ev: KeyboardEvent) => {
-		if (ev.isComposing) return;
+		if (ev.isComposing || ev.defaultPrevented) return;
 		if (ev.keyCode === 13) { // enter
 			this.replaceSelection('\n');
 			ev.preventDefault();
@@ -69,11 +74,16 @@ export class MiniEdit {
 	};
 
 	constructor(
-		el: HTMLElement, options: { setContent: MiniEdit['_setContent'], onKeyDown?: (ev: KeyboardEvent) => void }
+		el: HTMLElement, options: {
+			setContent: MiniEdit['_setContent'], onKeyDown?: (ev: KeyboardEvent) => void,
+			onInput?: () => void, readOnly?: boolean,
+		}
 	) {
 		this.element = el;
 
 		this._setContent = options.setContent;
+		if (options.readOnly) return;
+		this.onInput = options.onInput;
 		this.onKeyDown = options.onKeyDown || this.onKeyDown;
 
 		this.element.setAttribute('contentEditable', 'true');
@@ -81,16 +91,16 @@ export class MiniEdit {
 		this.element.setAttribute('spellCheck', 'false');
 		this.element.addEventListener('input', ev => {
 			if (this.composing || (ev as any).isComposing) return;
-			this.reformat();
+			this.handleNativeInput();
 		});
 		this.element.addEventListener('compositionstart', () => {
 			this.composing = true;
 		});
 		this.element.addEventListener('compositionend', () => {
 			// browsers disagree on whether input or compositionend happens first,
-			// so run reformat on both
+			// so check the formatting after either event
 			this.composing = false;
-			this.reformat();
+			this.handleNativeInput();
 		});
 		this.element.addEventListener('pointerdown', this.onPointerDown);
 		this.element.addEventListener('focus', this.onFocus);
@@ -101,6 +111,7 @@ export class MiniEdit {
 	}
 	destroy() {
 		document.removeEventListener('selectionchange', this.onSelectionChange);
+		if (this.reformatTimeout) clearTimeout(this.reformatTimeout);
 		if (this.selectionChangeTimeout) clearTimeout(this.selectionChangeTimeout);
 		if (this.pointerFocusTimeout) clearTimeout(this.pointerFocusTimeout);
 	}
@@ -128,40 +139,38 @@ export class MiniEdit {
 		if (text.endsWith('\n')) return text.slice(0, -1);
 		return text;
 	}
-	reformat(selection?: MiniEditSelection): void {
-		this.setValue(this.getValue(), selection);
+	private handleNativeInput() {
+		this.pushHistory?.(this.getValue(), this.getSelection());
+		this.onInput?.();
+		if (this.reformatTimeout) return;
+		this.reformatTimeout = setTimeout(() => {
+			this.reformatTimeout = null;
+			if (this.composing) return;
+			const selection = document.activeElement === this.element ? this.getSelection() : null;
+			if (this._setContent(this.getValue()) !== false) this.setSelection(selection);
+		}, 0);
 	}
 	replaceSelection(text: string): void {
 		const selection = this.getSelection()!;
 		const oldContent = this.getValue();
 		const newText = oldContent.slice(0, selection.start) + text + oldContent.slice(selection.end);
 		this.setValue(newText, { start: selection.start + text.length, end: selection.start + text.length });
+		this.onInput?.();
 	}
 
 	getSelection(): MiniEditSelection {
-		const sel = window.getSelection()!;
-		let offset = 0;
-		let start = null as number | null;
-		let end = null as number | null;
+		const sel = window.getSelection();
+		if (!sel?.rangeCount) return null;
+		const range = sel.getRangeAt(0);
+		if (!this.element.contains(range.commonAncestorContainer)) return null;
 
-		if (sel.rangeCount) {
-			const range = sel.getRangeAt(0);
-			this.traverseText(this.element, node => {
-				if (start === null && node === range.startContainer) {
-					start = offset + range.startOffset;
-				}
-
-				if (start !== null && node === range.endContainer) {
-					end = offset + range.endOffset;
-					return true;
-				}
-
-				offset += node.length;
-				return false;
-			});
-		}
-
-		return (start === null || end === null) ? null : { start, end };
+		// Select All and empty fields can put the endpoints on elements instead of text nodes.
+		const before = document.createRange();
+		before.selectNodeContents(this.element);
+		before.setEnd(range.startContainer, range.startOffset);
+		const length = this.getValue().length;
+		const start = Math.min(before.toString().length, length);
+		return { start, end: Math.min(start + range.toString().length, length) };
 	}
 
 	setSelection(sel: MiniEditSelection): void {
@@ -290,6 +299,12 @@ export class MiniEditUndoPlugin {
 			return;
 		}
 
+		// compositionend and its final input event can report the same edit.
+		const current = this.history[this.undoIndex ?? this.history.length - 1];
+		if (current.text === text) {
+			current.selection = selection;
+			return;
+		}
 		if (this.undoIndex !== null) {
 			// chop off everything after the current undo index
 			this.history.splice(this.undoIndex + 1);
@@ -309,6 +324,7 @@ export class MiniEditUndoPlugin {
 		const redoPressed = (e.ctrlKey && e.keyCode === 89) || (e.metaKey && e.shiftKey && e.keyCode === 90);
 
 		if (undoPressed) {
+			e.preventDefault();
 			this.undoIndex ??= this.history.length - 1;
 			this.undoIndex--;
 
@@ -316,7 +332,9 @@ export class MiniEditUndoPlugin {
 				this.undoIndex = 0;
 				return;
 			}
-		} else if (redoPressed && this.undoIndex !== null) {
+		} else if (redoPressed) {
+			e.preventDefault();
+			if (this.undoIndex === null) return;
 			this.undoIndex++;
 
 			if (this.undoIndex > this.history.length - 1) { // can't redo further
@@ -330,6 +348,7 @@ export class MiniEditUndoPlugin {
 		const { text, selection } = this.history[this.undoIndex];
 		this.ignoreInput = true;
 		this.editor.setValue(text, selection);
+		this.editor.onInput?.();
 	};
 }
 MiniEdit.plugins.push(MiniEditUndoPlugin);

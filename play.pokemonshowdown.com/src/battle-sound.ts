@@ -1,4 +1,4 @@
-import { Config, PS } from "./client-main";
+import { Config, PS } from "./client-main.ts";
 
 export class BattleBGM {
 	/**
@@ -8,7 +8,7 @@ export class BattleBGM {
 	 */
 	sound?: HTMLAudioElement;
 	url: string;
-	timer: number | undefined = undefined;
+	timer: Timeout | undefined = undefined;
 	loopstart: number;
 	loopend: number;
 	/**

@@ -5,18 +5,22 @@
  * @license AGPLv3
  */
 
-import { PS, PSRoom, type RoomID, type Team } from "./client-main";
-import { PSPanelWrapper, PSRoomPanel } from "./panels";
-import { PSTeambuilder, TeamBox } from "./panel-teamdropdown";
-import { Dex, PSUtils, TL, toID, type ID } from "./battle-dex";
-import { Teams } from "./battle-teams";
-import { BattleLog } from "./battle-log";
-import { TeamEditorState } from "./battle-team-editor";
+import preact from "../js/lib/preact";
+import { PS, PSRoom, type RoomID, type Team } from "./client-main.ts";
+import { PSPanelWrapper, PSRoomPanel } from "./panels.tsx";
+import { FormatDropdown } from "./panel-mainmenu.tsx";
+import { PSTeambuilder, TeamBox } from "./panel-teamdropdown.tsx";
+import { Dex, PSUtils, TL, toID, type ID } from "./battle-dex.ts";
+import { Teams } from "./battle-teams.ts";
+import { BattleLog } from "./battle-log.ts";
+import { TeamEditorState } from "./battle-team-editor.tsx";
 
 const ADD_FORMAT_FOLDER_VALUE = '+';
 const ADD_FOLDER_VALUE = '++';
+const TEAM_RENDER_BATCH = 50;
+const TEAM_ROW_HEIGHT_ESTIMATE = 53;
 
-class TeambuilderRoom extends PSRoom {
+export class TeambuilderRoom extends PSRoom {
 	readonly DEFAULT_FORMAT = Dex.modid;
 
 	/**
@@ -35,6 +39,14 @@ class TeambuilderRoom extends PSRoom {
 	exportDirty = false;
 	exportKey = 0;
 	pendingTeamScrollRestore: { key: string, top: number } | null = null;
+	openChatZarel = false;
+
+	openGreeting() {
+		this.openChatZarel = true;
+		this.curFolder = '';
+		if (!this.exportDirty) this.setExportMode(false);
+		this.update(null);
+	}
 
 	preserveTeamScroll(team: Team | undefined, elem?: HTMLElement | null) {
 		if (!team?.key || !elem) return;
@@ -55,7 +67,7 @@ class TeambuilderRoom extends PSRoom {
 			}
 			PS.teams.save();
 			this.update(null);
-			PS.join(`team-${team.key}` as RoomID);
+			PS.join(`team-${team.urlKey}` as RoomID);
 		},
 		'deleteteam'(target) {
 			const team = PS.teams.byKey[target];
@@ -201,41 +213,28 @@ class TeambuilderRoom extends PSRoom {
 	}
 	createTeam(copyFrom?: Team | null, isBox = false): Team {
 		if (copyFrom) {
-			return {
+			return PS.teams.create({
 				name: `Copy of ${copyFrom.name}`,
 				format: copyFrom.format,
 				folder: copyFrom.folder,
 				packedTeam: copyFrom.packedTeam,
-				iconCache: null,
 				isBox: copyFrom.isBox,
-				key: '',
-			};
+			});
 		} else {
 			const format = this.curFolder && !this.curFolder.endsWith('/') ? this.curFolder as ID : this.DEFAULT_FORMAT;
 			const folder = this.curFolder.endsWith('/') ? this.curFolder.slice(0, -1) : '';
-			return {
+			return PS.teams.create({
 				name: `${isBox ? "Box" : "Untitled"} ${PS.teams.list.length + 1}`,
 				format,
 				folder,
 				packedTeam: '',
-				iconCache: null,
 				isBox,
-				key: '',
-			};
+			});
 		}
 	}
 	updateSearch = (value: string) => {
-		if (!value) {
-			this.searchTerms = [];
-		} else {
-			this.searchTerms = value.split(",").map(q => q.trim().toLowerCase());
-		}
+		this.searchTerms = PSTeambuilder.parseSearchTerms(value);
 		this.resetExport();
-	};
-	matchesSearch = (team: Team) => {
-		if (this.searchTerms.length === 0) return true;
-		const normalized = team.packedTeam.toLowerCase();
-		return this.searchTerms.every(term => normalized.includes(term));
 	};
 }
 
@@ -249,15 +248,47 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 		return TL`Teambuilder`;
 	}
 	mobileFormatFolderButton: HTMLButtonElement | null = null;
-	backupCopiedTimeout: ReturnType<typeof setTimeout> | null = null;
+	backupCopiedTimeout: Timeout | null = null;
+	teamList: Team[] = [];
+	teamListFocusIndex = -1;
+	/** number of rows actually rendered */
+	teamRenderLimit = TEAM_RENDER_BATCH;
+	teamRowCount = 0;
+	teamListFilter = '';
+	resetTeamScroll = false;
+	teamFocusScrollPending = false;
+	teamScrollFrame = 0;
+	override componentDidMount() {
+		super.componentDidMount();
+		this.props.room.onParentKeyDown = this.keyDownFind;
+	}
 	override componentDidUpdate() {
 		super.componentDidUpdate();
 		const room = this.props.room;
+		if (room.openChatZarel) {
+			room.openChatZarel = false;
+			this.resetTeamScroll = true;
+			const greeting = this.base?.querySelector<HTMLDetailsElement>('details.mini-window');
+			if (greeting) greeting.open = true;
+		}
+		if (this.resetTeamScroll) {
+			this.resetTeamScroll = false;
+			const pane = this.base?.querySelector('.teampane');
+			if (pane) pane.scrollTop = 0;
+		}
+		this.handleTeamScroll();
+		const scrollFocus = this.teamFocusScrollPending;
+		this.teamFocusScrollPending = false;
 		const restore = room.pendingTeamScrollRestore;
-		if (!restore) return;
+		if (!restore) {
+			if (scrollFocus && this.teamListFocusIndex >= 0) {
+				this.base?.querySelector('.teamlist li.keyboard-focus .team')?.scrollIntoView({ block: 'nearest' });
+			}
+			return;
+		}
 		room.pendingTeamScrollRestore = null;
 
-		const teamElem = this.base!.querySelector<HTMLAnchorElement>(`a.team[href="team-${restore.key}"]`);
+		const teamElem = this.base!.querySelector<HTMLAnchorElement>(`#teambuilder-team-${restore.key}`);
 		if (!teamElem) return;
 		const dy = teamElem.getBoundingClientRect().top - restore.top;
 		if (!dy) return;
@@ -270,7 +301,59 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 	}
 	override componentWillUnmount() {
 		super.componentWillUnmount();
+		this.props.room.onParentKeyDown = null;
 		if (this.backupCopiedTimeout) clearTimeout(this.backupCopiedTimeout);
+		if (this.teamScrollFrame) cancelAnimationFrame(this.teamScrollFrame);
+	}
+	handleTeamScroll = () => {
+		if (this.teamScrollFrame) return;
+		this.teamScrollFrame = requestAnimationFrame(() => {
+			this.teamScrollFrame = 0;
+			this.extendTeamList();
+		});
+	};
+	extendTeamList() {
+		const pane = this.base?.querySelector<HTMLElement>('.teampane');
+		const spacer = pane?.querySelector<HTMLElement>('.teamlist-spacer');
+		if (!pane?.clientHeight || !spacer) return;
+
+		// we want to render up to one screenful below current visible area
+		/** distance from top of rendered area to one screenful below current visible area */
+		const remaining = pane.getBoundingClientRect().top + pane.clientHeight * 2 - spacer.getBoundingClientRect().top;
+		if (remaining < 0) return;
+		const extra = Math.max(TEAM_RENDER_BATCH, Math.ceil(remaining / TEAM_ROW_HEIGHT_ESTIMATE));
+		const limit = Math.min(this.teamRowCount, this.teamRenderLimit + extra);
+		if (limit <= this.teamRenderLimit) return;
+		this.teamRenderLimit = limit;
+		this.forceUpdate();
+	}
+	focusTeamList = (ev: FocusEvent) => {
+		const row = (ev.target as HTMLElement).closest<HTMLElement>('li[data-teamindex]');
+		if (!row || Number(row.dataset.teamindex) < this.teamRenderLimit - 10) return;
+
+		// focus has reached the last ten rows, render another 50
+		if (this.teamRenderLimit >= this.teamRowCount) return;
+		this.teamRenderLimit = Math.min(this.teamRowCount, this.teamRenderLimit + TEAM_RENDER_BATCH);
+		this.forceUpdate();
+	};
+	getTeamRenderLimit(teams: (Team | null)[]) {
+		const room = this.props.room;
+		const filter = JSON.stringify([room.curFolder, room.searchTerms]);
+		if (filter !== this.teamListFilter) {
+			this.teamListFilter = filter;
+			this.teamRenderLimit = TEAM_RENDER_BATCH;
+			this.resetTeamScroll = true;
+		}
+		this.teamRowCount = teams.length;
+		if (PS.dragging?.type === 'team') this.teamRenderLimit = teams.length;
+		const focusedTeam = this.teamList[this.teamListFocusIndex];
+		const restoreKey = room.pendingTeamScrollRestore?.key;
+		const requiredIndex = Math.max(
+			teams.indexOf(focusedTeam),
+			restoreKey ? teams.findIndex(team => team?.key === restoreKey) : -1
+		);
+		this.teamRenderLimit = Math.max(this.teamRenderLimit, requiredIndex + TEAM_RENDER_BATCH);
+		return Math.min(this.teamRenderLimit, teams.length);
 	}
 	clickFolder = (e: MouseEvent) => {
 		const room = this.props.room;
@@ -437,15 +520,13 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 				}
 				name = name.slice(bracketIndex + 1).trim();
 			}
-			return {
+			return PS.teams.create({
 				name,
 				format: format as ID,
 				folder: '',
 				packedTeam: Teams.pack(sets),
-				iconCache: null,
-				key: '',
 				isBox,
-			} satisfies Team;
+			});
 		});
 	}
 	static addDraggedTeam(ev: DragEvent, folder?: string) {
@@ -460,9 +541,7 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 			} else if (folder) {
 				team.format = folder as ID;
 			}
-			PS.teams.push(team);
-			PS.teams.list.pop();
-			PS.teams.list.splice(index, 0, team);
+			PS.teams.spliceIn(index, [team]);
 			PS.teams.save();
 			PS.join('teambuilder' as RoomID);
 			PS.update();
@@ -498,10 +577,46 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 		}
 		return !!this.addDraggedTeam(ev, (PS.rooms['teambuilder'] as TeambuilderRoom)?.curFolder) || draggingTeam;
 	}
-	updateSearch = (ev: KeyboardEvent) => {
+	updateSearch = (ev: Event) => {
 		const target = ev.currentTarget as HTMLInputElement;
 		this.props.room.updateSearch(target.value);
+		this.teamListFocusIndex = this.props.room.searchTerms.length ? 0 : -1;
+		this.teamFocusScrollPending = true;
 		this.forceUpdate();
+	};
+	blurSearch = () => {
+		this.teamListFocusIndex = -1;
+		this.forceUpdate();
+	};
+	keyDownFind = (ev: KeyboardEvent) => {
+		if (ev.defaultPrevented || ev.isComposing) return;
+		if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.shiftKey || ev.keyCode !== 70) return;
+		const search = this.base?.querySelector<HTMLInputElement>('input[type="search"]');
+		if (!search || document.activeElement === search) return;
+		search.focus();
+		search.select();
+		return false;
+	};
+	keyDownSearch = (ev: KeyboardEvent) => {
+		if (ev.shiftKey || ev.ctrlKey || ev.altKey || ev.metaKey || ev.isComposing) return;
+		if (ev.keyCode === 38) { // up
+			const minIndex = this.props.room.searchTerms.length && this.teamList.length ? 0 : -1;
+			this.teamListFocusIndex = Math.max(this.teamListFocusIndex - 1, minIndex);
+			this.teamFocusScrollPending = true;
+			this.forceUpdate();
+			ev.preventDefault();
+		} else if (ev.keyCode === 40) { // down
+			this.teamListFocusIndex = Math.min(this.teamListFocusIndex + 1, this.teamList.length - 1);
+			this.teamFocusScrollPending = true;
+			this.forceUpdate();
+			ev.preventDefault();
+		} else if (ev.keyCode === 13) { // enter
+			ev.preventDefault();
+			ev.stopImmediatePropagation();
+			const team = this.teamList[this.teamListFocusIndex];
+			if (!team) return;
+			PS.join(`team-${team.urlKey}` as RoomID);
+		}
 	};
 	changeExportReadable = (ev: Event) => {
 		const room = this.props.room;
@@ -531,12 +646,6 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 			this.forceUpdate();
 		}, 3000);
 		this.forceUpdate();
-	};
-	clearSearch = () => {
-		const target = this.base!.querySelector<HTMLInputElement>('input[type="search"]');
-		if (!target) return;
-		target.value = '';
-		this.props.room.updateSearch('');
 	};
 	renderFolder(value: string) {
 		const { room } = this.props;
@@ -598,10 +707,7 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 		for (const team of PS.teams.list) {
 			if (team.teamid) uploadedTeams[team.teamid] = team;
 		}
-		// const visibleTeams = this.visibleTeams();
-		// alert(`${teams.length} teams imported, ${visibleTeams.length} teams visible now`);
-		PS.teams.list = [];
-		PS.teams.byKey = {};
+		PS.teams.clear();
 		for (const team of teams) {
 			const uploadedTeam = team.teamid ? uploadedTeams[team.teamid] : null;
 			if (uploadedTeam?.uploaded) {
@@ -740,8 +846,21 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 			<div class="folderlistafter"></div>
 		</div>;
 	}
-	renderMobileFolderSelect() {
-		const room = this.props.room;
+	renderFolderTitle() {
+		const { curFolder } = this.props.room;
+		if (window.innerWidth >= 650) {
+			// desktop version
+			if (!curFolder) return TL`All teams`;
+			if (curFolder === '/') {
+				return <><i class="fa fa-folder-open-o" aria-hidden></i> {TL`Teams not in any folders`}</>;
+			}
+			if (curFolder.endsWith('/')) {
+				return <><i class="fa fa-folder-open" aria-hidden></i> {curFolder.slice(0, -1)}</>;
+			}
+			return <><i class="fa fa-folder-open-o" aria-hidden></i> {curFolder}</>;
+		}
+
+		// mobile version, with folder selector
 		const renderedFolders: preact.ComponentChild[] = [];
 		const formatGroups: { [gen: number]: preact.ComponentChild[] | undefined } = {};
 		const gens: number[] = [];
@@ -764,7 +883,7 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 		}
 
 		return <>
-			<select class="select teambuilder-folder-select" value={room.curFolder} onChange={this.changeMobileFolder}>
+			<select class="select teambuilder-folder-select" value={curFolder} onChange={this.changeMobileFolder}>
 				<option value="">{TL`All teams`}</option>
 				{gens.map(gen => (
 					<optgroup label={TL`Gen ${gen}`}>
@@ -783,25 +902,6 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 			></button>
 		</>;
 	}
-	visibleTeams(teams?: Team[]): Team[];
-	visibleTeams(teams: (Team | null)[]): (Team | null)[];
-	visibleTeams(teams: (Team | null)[] = PS.teams.list): (Team | null)[] {
-		const { room } = this.props;
-
-		if (room.curFolder) {
-			if (room.curFolder.endsWith('/')) {
-				const filterFolder = room.curFolder.slice(0, -1);
-				teams = teams.filter(team => !team || team.folder === filterFolder);
-			} else {
-				const filterFormat = room.curFolder;
-				teams = teams.filter(team => !team || team.format === filterFormat);
-			}
-		}
-		if (!room.searchTerms.length) return teams;
-
-		const filteredTeams = teams.filter(team => !team || room.matchesSearch(team));
-		return filteredTeams;
-	}
 	cancelClipboard = () => {
 		TeamEditorState.clipboard = null;
 		this.forceUpdate();
@@ -812,7 +912,7 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 
 		/** the null team is for a placeholder for a possible team being dragged
 		 *  in from the computer, or an undelete button for a deleted team */
-		let teams: (Team | null)[] = PS.teams.list.slice();
+		const teams: (Team | null)[] = PS.teams.list.slice();
 		let isDragging = false;
 		if (PS.dragging?.type === 'team' && typeof PS.dragging.team === 'number') {
 			teams.splice(PS.dragging.team, 0, null);
@@ -822,25 +922,29 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 			teams.splice(undeleteIndex, 0, null);
 		}
 
-		let filterFolder: string | null = null;
-		let filterFormat: string | null = null;
+		let folderTeams = teams;
+		let filterFolder = '';
 		let newTeamLabel = TL`[New team]`;
-		if (room.curFolder) {
-			if (room.curFolder.endsWith('/')) {
-				filterFolder = room.curFolder.slice(0, -1);
-				newTeamLabel = TL`[New team in folder]`;
-			} else {
-				filterFormat = room.curFolder;
-				if (filterFormat !== Dex.modid) newTeamLabel = TL`[New ${BattleLog.formatName(filterFormat)} team]`;
-			}
+		if (room.curFolder.endsWith('/')) {
+			filterFolder = room.curFolder.slice(0, -1);
+			folderTeams = teams.filter(team => !team || team.folder === filterFolder);
+			newTeamLabel = TL`[New team in folder]`;
+		} else if (room.curFolder) {
+			const format = room.curFolder;
+			folderTeams = teams.filter(team => !team || team.format === format);
+			if (format !== Dex.modid) newTeamLabel = TL`[New ${BattleLog.formatName(format)} team]`;
 		}
 
-		const filteredTeams = this.visibleTeams(teams);
-		const filteredTeamCount = filteredTeams.filter(Boolean).length;
+		const filteredTeams = PSTeambuilder.searchTeams(folderTeams, room.searchTerms);
+		this.teamList = filteredTeams.filter((team): team is Team => !!team);
+		this.teamListFocusIndex = Math.min(this.teamListFocusIndex, this.teamList.length - 1);
+		const focusedTeam = this.teamList[this.teamListFocusIndex];
 
+		const greeting = !room.curFolder && <TeambuilderGreeting />;
 		if (room.exportMode) {
 			const exportedTeams = filteredTeams.filter(Boolean) as Team[];
 			return <div class="teampane">
+				{greeting}
 				<p>
 					<button data-cmd="/backup" class="button">
 						<i class="fa fa-caret-left" aria-hidden></i> {TL`[Back]`}
@@ -875,54 +979,25 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 
 		const clipboard = window.TeamEditorState ? TeamEditorState.clipboard : null;
 		const clipboardTeams = clipboard?.teams;
-		const narrow = window.innerWidth < 650;
-		return <div class="teampane">
+		const total = folderTeams.filter(Boolean).length;
+		const renderLimit = this.getTeamRenderLimit(filteredTeams);
+		return <div class="teampane" onScroll={this.handleTeamScroll}>
 			{window.TeamEditorState && TeamEditorState.renderClipboard(this.cancelClipboard)}
-			{filterFolder ? (
-				<h2>
-					{narrow ? (
-						this.renderMobileFolderSelect()
-					) : (
-						<span class="teambuilder-folder-title">
-							<i class="fa fa-folder-open" aria-hidden></i> {filterFolder} <small>({filteredTeamCount})</small>
-						</span>
-					)}
+			{greeting}
+			<h2>
+				<span class="teambuilder-folder-title">
+					{this.renderFolderTitle()} {}
+					<small>({room.searchTerms.length ? TL`${this.teamList.length} of ${total}` : total})</small>
+				</span>
+				{filterFolder && <>
 					<button class="button small" style="margin-left:5px" onClick={this.renameFolder}>
 						<i class="fa fa-pencil" aria-hidden></i> {TL`[Rename]`}
 					</button> {}
 					<button class="button small" style="margin-left:5px" onClick={this.promptDeleteFolder}>
 						<i class="fa fa-times" aria-hidden></i> {TL`[Remove]`}
 					</button>
-				</h2>
-			) : filterFolder === '' ? (
-				<h2>
-					{narrow ? (
-						this.renderMobileFolderSelect()
-					) : (
-						<span class="teambuilder-folder-title">
-							<i class="fa fa-folder-open-o" aria-hidden></i> {TL`Teams not in any folders`}
-						</span>
-					)}
-				</h2>
-			) : filterFormat ? (
-				<h2>
-					{narrow ? (
-						this.renderMobileFolderSelect()
-					) : (
-						<span class="teambuilder-folder-title">
-							<i class="fa fa-folder-open-o" aria-hidden></i> {filterFormat} <small>({filteredTeamCount})</small>
-						</span>
-					)}
-				</h2>
-			) : (
-				<h2>
-					{narrow ? (
-						this.renderMobileFolderSelect()
-					) : (
-						<span class="teambuilder-folder-title">{TL`All teams`} <small>({teams.length})</small></span>
-					)}
-				</h2>
-			)}
+				</>}
+			</h2>
 			<p>
 				<button data-cmd="/newteam" class="button big">
 					<i class="fa fa-plus-circle" aria-hidden></i> {}
@@ -932,11 +1007,14 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 					<i class="fa fa-archive" aria-hidden></i> {TL`[New box]`}
 				</button>
 				<input
-					type="search" class="textbox" placeholder={TL`Search teams`}
-					style="margin-left:5px;" onKeyUp={this.updateSearch}
+					type="search" class="textbox autofocus" placeholder={TL`Search teams`}
+					aria-label={TL`Search teams`} aria-controls="teambuilder-teamlist"
+					aria-activedescendant={focusedTeam ? `teambuilder-team-${focusedTeam.key}` : undefined}
+					style="margin-left:5px;" onInput={this.updateSearch}
+					onKeyDown={this.keyDownSearch} onBlur={this.blurSearch}
 				></input>
 			</p>
-			<ul class="teamlist">
+			<div role="group" id="teambuilder-teamlist"><ul class="teamlist" onFocus={this.focusTeamList}>
 				{!teams.length ? (
 					<li><em>{TL`you have no teams lol`}</em></li>
 				) : !filteredTeams.length && room.searchTerms.length ? (
@@ -945,11 +1023,13 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 					)}</em></li>
 				) : !filteredTeams.length ? (
 					<li><em>{TL`you have no teams in this folder`}</em></li>
-				) : filteredTeams.map(team => team ? (
+				) : filteredTeams.slice(0, renderLimit).map((team, index) => team ? (
 					<li
-						key={team.key} data-teamkey={team.key}
+						key={team.key} data-teamkey={team.key} data-teamindex={index}
+						aria-posinset={isDragging ? undefined : index + 1}
+						aria-setsize={isDragging ? undefined : filteredTeams.length + (clipboardTeams ? 1 : 0)}
 						onDragStart={this.dragStartTeam} onDragEnd={this.dragEndTeam} onDragEnter={this.dragEnterTeam}
-						class={`${clipboardTeams?.[team.key] ? 'cur ' : ''}${
+						class={`${team === focusedTeam ? 'keyboard-focus ' : ''}${clipboardTeams?.[team.key] ? 'cur ' : ''}${
 							PS.dragging?.type === 'team' && PS.dragging.team === team ? 'dragging' : ''
 						}`}
 					>
@@ -961,7 +1041,7 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 								<i class="fa fa-arrow-right" aria-hidden></i> {TL`[Move here]`}
 							</button>
 						</div>}
-						<TeamBox team={team} onClick={this.clearSearch} /> {}
+						<TeamBox id={`teambuilder-team-${team.key}`} team={team} /> {}
 						<span class="team-controls">
 							{clipboardTeams && !clipboardTeams[team.key] && <button data-cmd={`/copyteam ${team.key}`} class="option">
 								<i class="fa fa-copy" aria-hidden></i> {TL`[+ Clipboard]`}
@@ -992,25 +1072,35 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 						</span>
 					</li>
 				) : isDragging ? (
-					<li key="dragging">
+					<li key="dragging" role="presentation" aria-hidden="true">
 						<div class="team"></div>
 					</li>
 				) : (
-					<li key="undelete">
+					<li
+						key="undelete" data-teamindex={index}
+						aria-posinset={index + 1} aria-setsize={filteredTeams.length + (clipboardTeams ? 1 : 0)}
+					>
 						<button data-cmd="/undeleteteam" class="option">
 							<i class="fa fa-undo" aria-hidden></i> {TL`[Undo delete]`}
 						</button>
 					</li>
 				))}
-				{clipboardTeams && <div>
+				{renderLimit < filteredTeams.length && <li
+					key="spacer" class="teamlist-spacer" role="presentation" aria-hidden="true"
+					style={{ height: (filteredTeams.length - renderLimit) * TEAM_ROW_HEIGHT_ESTIMATE, margin: 0, overflowAnchor: 'none' }}
+				/>}
+				{clipboardTeams && <li
+					aria-posinset={isDragging ? undefined : filteredTeams.length + 1}
+					aria-setsize={isDragging ? undefined : filteredTeams.length + 1}
+				>
 					<button class="button notifying" data-cmd="/pasteteamabove -">
 						<i class="fa fa-clipboard" aria-hidden></i> {TL`[Paste copy here]`}
 					</button> {}
 					<button class="button notifying" data-cmd="/moveteamabove -" disabled={clipboard.readonly}>
 						<i class="fa fa-arrow-right" aria-hidden></i> {TL`[Move here]`}
 					</button>
-				</div>}
-			</ul>
+				</li>}
+			</ul></div>
 			<p>
 				<button data-cmd="/newteam bottom" class="button">
 					<i class="fa fa-plus-circle" aria-hidden></i> {}
@@ -1037,6 +1127,341 @@ class TeambuilderPanel extends PSRoomPanel<TeambuilderRoom> {
 			</div>
 			{this.renderTeamPane()}
 		</PSPanelWrapper>;
+	}
+}
+
+type GreetingResponseID = keyof typeof TeambuilderGreeting.responses;
+type GreetingMessage = string | ((name: string) => string);
+
+interface GreetingResponse {
+	message: readonly GreetingMessage[];
+	replies: readonly { message?: GreetingMessage, next: GreetingResponseID }[];
+	challenge?: 'rps' | 'chess';
+}
+
+class TeambuilderGreeting extends preact.Component {
+	static readonly responses = {
+		hello: {
+			message: [
+				// dumb hack so we don't have to worry about when `formatText` is loaded
+				"/html Hi!",
+				"/html How was your day?",
+			],
+			replies: [
+				{ message: "I'd say it was pretty good", next: 'good' },
+				{ message: "Honestly bro? It sucked", next: 'bad' },
+				{ message: "Why am I talking to a teambuilder?", next: 'wtf' },
+			],
+		},
+		good: {
+			message: [
+				"Mine too!",
+				"I've made a lot of improvements to Showdown over the years and I'm working on more, and it's still fun for me.",
+			],
+			replies: [
+				{ message: "Wait. Why am I talking to a teambuilder?", next: 'wtf' },
+			],
+		},
+		bad: {
+			message: [
+				"Aww, that's too bad. :(",
+				"I hope playing on my site will help cheer you up!",
+			],
+			replies: [
+				{ message: "Wait. Why am I talking to a teambuilder?", next: 'wtf' },
+			],
+		},
+		wtf: {
+			message: [
+				"Hi! I'm Zarel! I made this site.",
+				"With a lot of help, of course. Hold on, I made a button for this.",
+				`/html <a class="button" href="/credits"><i class="fa fa-info-circle"></i> Credits</a>`,
+				"I've made a lot of buttons, actually.",
+				`/html <a class="button" href="/changebackground"><i class="fa fa-picture-o"></i> Change background</a>`,
+				"Did you know we have a Vertical Tabs layout on desktop now?",
+			],
+			replies: [
+				{
+					message: (name: string) => name ? `Nice to meet you, Zarel. I'm ${name}` : "Nice to meet you, Zarel.",
+					next: 'meet',
+				},
+				{ message: "What other changes are you proud of?", next: 'changes' },
+				{ message: "Wait, can I put buttons in chat messages too?", next: 'buttons' },
+				{ message: "That doesn't answer my question...", next: 'question' },
+			],
+		},
+		meet: {
+			message: [
+				(name: string) => name ? `Nice to meet you too, ${name}!` : "Nice to meet you too!",
+				"Was there anything you wanted to ask me?",
+			],
+			replies: [
+				{ message: "Wait, do I have the conversation initiative? I can control the conversation now?", next: 'initiative' },
+				{ message: "What's your favorite pokemon?", next: 'favpokemon' },
+				{ message: "What's your favorite food?", next: 'favfood' },
+				{ message: "What's your favorite color?", next: 'favcolor' },
+				{ message: "What's your favorite Pokémon Showdown feature?", next: 'changes' },
+			],
+		},
+		initiative: {
+			message: [
+				"Well, you did. You lost the initiative by asking that question.",
+				"(Let that be a lesson to you! A lesson useful for your future Pokémon battles!)",
+				"Anyway. Now that it's my turn. We're gonna play Rock Paper Scissors!",
+				"I'll be Rock!",
+			],
+			replies: [
+				{ message: "Rock", next: 'rock' },
+				{ message: "Paper", next: 'paper' },
+				{ message: "Scissors", next: 'scissors' },
+				{ message: "You can't do this to me! I have free will!", next: 'freewill' },
+			],
+		},
+		favpokemon: {
+			message: [
+				"A lot of people think it's Meloetta. But Meloetta's actually just the mascot.",
+				"My favorite Pokémon is actually Glimmora.",
+				"It's got a cool design and also it's got some pretty interesting things that make it useful competitively.",
+				"And I just think Rock is a really cool type that gets screwed over by the thing where no Rock moves have good accuracy.",
+				"And Rock type special attackers get to sidestep all that with Power Gem. And gems are cool.",
+				"Rocks are also really cool in real life. I could name one or two feldspars, if you know what I mean.",
+			],
+			replies: [
+				{ message: "And your favorite food?", next: 'favfood' },
+				{ message: "I'm done asking questions. Wanna play Rock Paper Scissors?", next: 'rps' },
+			],
+		},
+		favfood: {
+			message: [
+				"Blackberries. They're basically candy but healthy!",
+				"Scientists don't want you to know this One Weird Trick...",
+			],
+			replies: [
+				{ message: "And your favorite color?", next: 'favcolor' },
+				{ message: "I'm done asking questions. Wanna play Rock Paper Scissors?", next: 'rps' },
+			],
+		},
+		favcolor: {
+			message: [
+				"Teal.",
+				"Sometimes I think I like blue more and sometimes I think I like green more.",
+				"So of course my favorite color is the one where people argue about whether it's blue or green.",
+				"Fun fact: there are some colors that you can see that a computer screen can't display, and they're mostly shades of teal.",
+				"Look closely at the green light of a stoplight sometime.",
+				"It's not pure green (or people with red-green colorblindness couldn't tell it apart from red).",
+				"Instead, it's this brilliant blue-green.",
+			],
+			replies: [
+				{ message: "And your favorite Pokémon Showdown feature?", next: 'changes' },
+				{ message: "I'm done asking questions. Wanna play Rock Paper Scissors?", next: 'rps' },
+			],
+		},
+		buttons: {
+			message: [
+				"Nope, sorry, admin privilege.",
+				"You can use links, though. Go ahead and type in ``<<options>>``",
+			],
+			replies: [
+				{ message: "Like this? <<options>>", next: 'options' },
+				{ message: "You can't tell me what to do! <<avatars>>! <<login>>! <<faq>>! <<replays>>!", next: 'notoptions' },
+			],
+		},
+		options: {
+			message: [
+				"Yeah! Like that!",
+			],
+			replies: [
+				{ message: "I heard I could play Rock Paper Scissors with you here?", next: 'rps' },
+				{ message: "Wait, you never answered why I was talking to a teambuilder...", next: 'question' },
+			],
+		},
+		notoptions: {
+			message: [
+				"Oh, you sure showed me, by... clicking on a button that I made...",
+			],
+			replies: [
+				{ message: "Wait, you never answered why I was talking to a teambuilder...", next: 'question' },
+				{ message: "I heard I could play Rock Paper Scissors with you here?", next: 'rps' },
+			],
+		},
+		changes: {
+			message: [
+				"Oh, that's a tough one.",
+				"If you upload a custom background, we'll automatically recolor the main menu buttons to match.",
+				"It's a tiny feature we've had for over a decade but it's just one of those things that I hope people notice.",
+				"There's another one, the thing where you can drag teams between the teambuilder and folders on your computer.",
+				"It took so much work to get right and it's not used much but it's such a cool feature to me.",
+			],
+			replies: [
+				{ message: "Wait, you never answered why I was talking to a teambuilder...", next: 'question' },
+			],
+		},
+		question: {
+			message: [
+				"Look, let's be honest, it just wasn't a very good question.",
+				"Why are you talking to a teambuilder? Because you clicked the button for talking to the teambuilder.",
+				"You have free will, you know. Here's a button. You could just, like, not click it.",
+			],
+			replies: [
+				{ message: "I just lost the game", next: 'lost' },
+			],
+		},
+		freewill: {
+			message: [
+				"No you don't.",
+			],
+			replies: [
+				{ message: "I just lost the game", next: 'lost' },
+			],
+		},
+		lost: {
+			message: [
+				"UGH, now I lost too. This is all your fault.",
+			],
+			replies: [
+				{ message: "How can this be my fault? You made the button!", next: 'fault' },
+			],
+		},
+		fault: {
+			message: [
+				"Oh so it's my fault you can't refrain from clicking a button? Fine. No more buttons for you!",
+			],
+			replies: [
+				{ message: "Wait! Come back! Let's play rock paper scissors or something!", next: 'rps' },
+				{ message: "Bring it on! I really seriously want no more buttons.", next: 'nobuttons' },
+			],
+		},
+		nobuttons: {
+			message: [
+				"I have bad news for you. The rest of Showdown is full of buttons. You can't escape them.",
+				"Look down there. The teambuilder is full of buttons.",
+			],
+			replies: [],
+		},
+		rps: {
+			message: [
+				"Oh, yeah. Let's go! I'll be Rock!",
+			],
+			replies: [
+				{ message: "Rock", next: 'rock' },
+				{ message: "Paper", next: 'paper' },
+				{ message: "Scissors", next: 'scissors' },
+			],
+		},
+		paper: {
+			message: [
+				"You win!",
+				"Wait. Did... did you just cheat?",
+			],
+			replies: [
+				{ message: "How dare you! I would never!", next: 'realrps' },
+				{ message: "You said your choice first! What was I supposed to do?", next: 'realrps' },
+				{ message: "I plead the fifth! Fourth! Sixth? The one where I don't have to answer.", next: 'realrps' },
+			],
+		},
+		rock: {
+			message: [
+				"It's a tie!",
+				"Good old Rock. Nothing beats that.",
+				"Oh, I know how to make this better.",
+			],
+			replies: [],
+			challenge: 'rps',
+		},
+		scissors: {
+			message: [
+				"I win!",
+				"I know you didn't intentionally let me win. This is called trust. It's gotten me very far in life.",
+				"Oh, I know how to make this better.",
+			],
+			replies: [],
+			challenge: 'rps',
+		},
+		realrps: {
+			message: [
+				"Whatever. We're playing for real this time.",
+			],
+			replies: [],
+			challenge: 'rps',
+		},
+		better: {
+			message: [
+				"Yeah, fair enough, Rock Paper Scissors is for kids.",
+				"Real smart people play chess.",
+			],
+			replies: [],
+			challenge: 'chess',
+		},
+	} as const;
+	log!: BattleLog;
+	response: GreetingResponse = TeambuilderGreeting.responses.hello;
+
+	override componentDidMount() {
+		this.log = new BattleLog(
+			this.base!.querySelector<HTMLDivElement>('.chat-log')!,
+			null,
+			this.base!.querySelector<HTMLDivElement>('.message-log')!
+		);
+		this.addResponse();
+	}
+	override componentWillUnmount() {
+		this.log.destroy();
+	}
+
+	formatMessage(message: GreetingMessage) {
+		return typeof message === 'string' ? message : message(PS.user.named ? PS.user.name : '');
+	}
+	addResponse() {
+		for (const message of this.response.message) {
+			this.log.add(['c', '~Zarel', this.formatMessage(message)]);
+		}
+	}
+	choose(reply: GreetingResponse['replies'][number]) {
+		this.response = TeambuilderGreeting.responses[reply.next];
+		this.forceUpdate(() => {
+			if (reply.message) this.log.add(['c', PS.user.named ? PS.user.name : ' You', this.formatMessage(reply.message)]);
+			this.addResponse();
+		});
+	}
+
+	override render() {
+		const replies = this.response.replies;
+		const challenge = this.response.challenge;
+		return <details class="mini-window" open style="margin-left: 0; max-width: 500px; width: auto;">
+			<summary class="mini-window-header">[DM] ~Zarel</summary>
+			<div class="mini-window-contents mini-window-flex ps-room-light">
+				<div
+					class="chat-log" role="log" aria-label="Chat with Zarel"
+					style="border-bottom-left-radius: 5px; border-bottom-right-radius: 5px; background: none; max-height: 80vh"
+				>
+					<div class="inner message-log" role="log" style="padding: 6px 8px"></div>
+					{challenge && <div class="challenge">
+						<p>Zarel wants to battle!</p>
+						<p><label class="label">Game:<br />
+							<FormatDropdown format={challenge === 'chess' ? 'Chess' : 'Rock Paper Scissors'} />
+						</label></p>
+						<p>
+							<a class="button" href={challenge === 'chess' ? '/battle-zarel-chess' : '/battle-zarel'}>
+								<strong>Accept</strong>
+							</a> {}
+							<button
+								class="button" disabled={challenge === 'chess'}
+								onClick={challenge === 'chess' ? undefined : () => this.choose({
+									message: '/me rejected the challenge', next: 'better',
+								})}
+							>Reject</button>
+						</p>
+					</div>}
+					{!!replies.length && <div style="padding: 6px 8px">
+						{replies.map(reply => <div>
+							<button class="button" onClick={() => this.choose(reply)} style="text-align: left">
+								{reply.message && this.formatMessage(reply.message)}
+							</button>
+						</div>)}
+					</div>}
+				</div>
+			</div>
+		</details>;
 	}
 }
 

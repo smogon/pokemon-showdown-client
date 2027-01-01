@@ -1,0 +1,17 @@
+---
+import { TeamsDB } from './teams.inc.ts';
+import TeamsPage from '../index.astro';
+import Team404 from '../Team404.inc.astro';
+
+export const prerender = false;
+
+const team = await TeamsDB.get(Astro.params.id, Astro);
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+---
+{!team ? <Team404 /> : (
+	<TeamsPage>
+		<script is:inline type="application/json" id={`teamdata-${Astro.params.id}`}
+			set:html={JSON.stringify(team).replace(/</g, '\\u003c')} />
+	</TeamsPage>
+)}

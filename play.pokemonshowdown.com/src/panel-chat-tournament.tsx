@@ -1,14 +1,14 @@
 import preact from "../js/lib/preact";
-import { Dex, TL, toRoomid } from "./battle-dex";
-import { BattleLog, eHTML } from "./battle-log";
-import { PSModel, type PSSubscription } from "./client-core";
-import { PS, type RoomID, type Team } from "./client-main";
-import { TeamForm } from "./panel-mainmenu";
-import type { Args } from "./battle-text-parser";
-import type { ChatRoom } from "./panel-chat";
+import { Dex, TL, toRoomid } from "./battle-dex.ts";
+import { BattleLog, eHTML } from "./battle-log.ts";
+import { PSModel, type PSSubscription } from "./client-core.ts";
+import { PS, type RoomID, type Team } from "./client-main.ts";
+import { TeamForm } from "./panel-mainmenu.tsx";
+import type { Args } from "./battle-text-parser.ts";
+import type { ChatRoom } from "./panel-chat.tsx";
 // we check window.d3 before using it, so d3 doesn't need to be loaded before this file
 import * as d3 from 'd3';
-import { PSPanelWrapper, PSRoomPanel } from "./panels";
+import { PSPanelWrapper, PSRoomPanel } from "./panels.tsx";
 
 const NEXT_AVAILABLE_PLAYER = '(next available player)';
 

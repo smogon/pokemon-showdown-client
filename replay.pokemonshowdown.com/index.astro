@@ -1,0 +1,148 @@
+---
+import SubdomainLayout from '../includes/SubdomainLayout.astro';
+
+const { title = 'Replays', description } = Astro.props;
+---
+<SubdomainLayout title={title} description={description} viewer>
+	<Fragment slot="head">
+		<Fragment set:html={`
+
+<!--
+
+Hey, you! Looking in the source for the replay log?
+
+You can find them in JSON format, just add \`.json\` at the end of a replay URL.
+
+https://replay.pokemonshowdown.com/gen7randomdoublesbattle-865046831.json
+
+Or, if you only need the log itself, add \`.log\` instead:
+
+https://replay.pokemonshowdown.com/gen7randomdoublesbattle-865046831.log
+
+-->
+
+`} />
+		<style src="//play.pokemonshowdown.com/style/battle.css"></style>
+		<style src="//play.pokemonshowdown.com/style/utilichart.css"></style>
+		<style is:inline>
+			@media (max-width:820px) {
+				.battle {
+					margin: 0 auto;
+				}
+				.battle-log {
+					margin: 7px auto 0;
+					max-width: 640px;
+					height: 300px;
+					position: static;
+				}
+			}
+			.optgroup {
+				display: inline-block;
+				line-height: 22px;
+				font-size: 10pt;
+				vertical-align: top;
+			}
+			.optgroup .button {
+				height: 25px;
+				padding-top: 0;
+				padding-bottom: 0;
+			}
+			.optgroup button.button {
+				padding-left: 12px;
+				padding-right: 12px;
+			}
+			.linklist {
+				list-style: none;
+				margin: 0.5em 0;
+				padding: 0;
+			}
+			.linklist li {
+				padding: 2px 0;
+			}
+			.sticky-panes {
+				display: flex;
+				align-items: flex-start;
+				justify-content: center;
+			}
+			.sticky-panes > * {
+				box-sizing: border-box;
+				min-width: 0;
+				flex: 1;
+			}
+			.sticky-panes.split > * {
+				position: sticky;
+			}
+			.sticky-panes.split > .left-pane {
+				flex-basis: var(--left-split-min);
+				max-width: 400px;
+			}
+			.sticky-panes.split > .right-pane {
+				flex-basis: var(--right-split-min);
+			}
+			.right-pane {
+				max-width: 1100px;
+				padding-right: 1px;
+			}
+			.section.first-section {
+				margin-top: 9px;
+			}
+			.blocklink small {
+				white-space: normal;
+			}
+			.button {
+				vertical-align: middle;
+			}
+			.replay-controls {
+				padding-top: 10px;
+			}
+			.replay-controls h1 {
+				font-size: 16pt;
+				font-weight: normal;
+				color: #CCC;
+			}
+			.pagelink {
+				text-align: center;
+			}
+			.pagelink a {
+				width: 150px;
+			}
+			.textbox, .button {
+				font-size: 11pt;
+				vertical-align: middle;
+			}
+			@media (max-width: 450px) {
+				.button {
+					font-size: 9pt;
+				}
+			}
+		</style>
+	</Fragment>
+
+	<noscript><section class="section">You need to enable JavaScript to use this page; sorry!</section></noscript>
+
+	<Fragment slot="scripts">
+		<slot />
+		<script cachebust-only defer nomodule src="//play.pokemonshowdown.com/js/lib/ps-polyfill.js"></script>
+		<script cachebust-only defer src="//play.pokemonshowdown.com/js/lib/preact.min.js"></script>
+		<script cachebust-only defer src="//play.pokemonshowdown.com/config/config.js"></script>
+		<script cachebust-only defer src="//play.pokemonshowdown.com/js/lib/jquery-1.11.0.min.js"></script>
+		<script cachebust-only defer src="//play.pokemonshowdown.com/js/lib/html-sanitizer-minified.js"></script>
+		<script cachebust-only defer src="//play.pokemonshowdown.com/js/battle-sound.js"></script>
+		<script cachebust-only defer src="//play.pokemonshowdown.com/js/battledata.js"></script>
+		<script cachebust-only defer src="//play.pokemonshowdown.com/data/pokedex-mini.js"></script>
+		<script cachebust-only defer src="//play.pokemonshowdown.com/data/pokedex-mini-bw.js"></script>
+		<script cachebust-only defer src="//play.pokemonshowdown.com/data/graphics.js"></script>
+		<script cachebust-only defer src="//play.pokemonshowdown.com/data/pokedex.js"></script>
+		<script cachebust-only defer src="//play.pokemonshowdown.com/data/moves.js"></script>
+		<script cachebust-only defer src="//play.pokemonshowdown.com/data/abilities.js"></script>
+		<script cachebust-only defer src="//play.pokemonshowdown.com/data/items.js"></script>
+		<script cachebust-only defer src="//play.pokemonshowdown.com/data/teambuilder-tables.js"></script>
+		<script cachebust-only defer src="//play.pokemonshowdown.com/js/battle-tooltips.js"></script>
+		<script cachebust-only defer src="//play.pokemonshowdown.com/js/battle.js"></script>
+		<script cachebust-only defer src="//play.pokemonshowdown.com/js/sticky-panes.js"></script>
+
+		<script es3 defer src="/src/replays-battle.tsx"></script>
+		<script es3 defer src="/src/replays-index.tsx"></script>
+		<script es3 defer src="/src/replays.tsx"></script>
+	</Fragment>
+</SubdomainLayout>

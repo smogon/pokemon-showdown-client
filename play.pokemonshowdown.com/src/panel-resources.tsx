@@ -2,9 +2,9 @@
  * A panel displaying lists of commands and some basic informational resources
  * @author mia-pi-git
  */
-import { PS } from "./client-main";
-import { PSPanelWrapper, PSRoomPanel } from "./panels";
-import { PSUtils, TL, toID } from "./battle-dex";
+import { PS } from "./client-main.ts";
+import { PSPanelWrapper, PSRoomPanel } from "./panels.tsx";
+import { PSUtils, TL, toID } from "./battle-dex.ts";
 declare const BattleChatCommands: Record<string, string[]>;
 
 class ResourcePanel extends PSRoomPanel {
@@ -155,7 +155,7 @@ class ResourcePanel extends PSRoomPanel {
 			return <>Loading command data, please try again in a few moments...</>;
 		}
 		const buf = [];
-		const search = this.state.search;
+		const search = toID(this.state.search);
 		const keys = Object.keys(BattleChatCommands).filter(plugin => !(plugin.endsWith('admin')));
 		PSUtils.sortBy(keys, key => [
 			key.endsWith('info') ? 0 : // pin info to the top ALWAYS

@@ -36,7 +36,7 @@ button.ilink {
 	font: inherit;
 }
 
-/* basically a normal link but with no underline when not hovered, for when underlines are too spammy */ 
+/* basically a normal link but with no underline when not hovered, for when underlines are too spammy */
 .ilink, summary:hover:has(a:hover) span.ilink {
 	text-decoration: none;
 	color: #224488;
@@ -230,6 +230,10 @@ select.base-select::picker-icon {
 .button:disabled,
 .button:disabled:hover,
 .button:disabled:active,
+.button[aria-expanded=true],
+.button[aria-expanded=true]:hover,
+.button[aria-current],
+.button[aria-current]:hover,
 .button.cur,
 .button.cur:hover {
 	cursor: default;
@@ -239,6 +243,10 @@ select.base-select::picker-icon {
 	text-shadow: none;
 	box-shadow: 0 1px 2px rgba(0,0,0,.1);
 }
+.button[aria-expanded=true],
+.button[aria-expanded=true]:hover,
+.button[aria-current],
+.button[aria-current]:hover,
 .button.cur,
 .button.cur:hover,
 .button.cur:disabled,
@@ -337,6 +345,10 @@ select.base-select::picker-icon {
 .dark .button:disabled,
 .dark .button:disabled:hover,
 .dark .button:disabled:active,
+.dark .button[aria-expanded=true],
+.dark .button[aria-expanded=true]:hover,
+.dark .button[aria-current],
+.dark .button[aria-current]:hover,
 .dark .button.cur,
 .dark .button.cur:hover {
 	background: #555555;
@@ -344,6 +356,10 @@ select.base-select::picker-icon {
 	box-shadow: 0.5px 1px 2px rgba(255, 255, 255, 0.45);
 	color: #999999;
 }
+.dark .button[aria-expanded=true],
+.dark .button[aria-expanded=true]:hover,
+.dark .button[aria-current],
+.dark .button[aria-current]:hover,
 .dark .button.cur,
 .dark .button.cur:hover {
 	background: #555555;
@@ -369,6 +385,19 @@ select.base-select::picker-icon {
 	color-scheme: dark;
 }
 
+.fieldset:not(details), details.fieldset[open] {
+	border: 1px solid #888;
+	border-radius: 5px;
+}
+details.fieldset[open] {
+	padding: 10px;
+}
+details.fieldset[open] > summary.button {
+	all: revert;
+	cursor: pointer;
+	touch-action: manipulation;
+	font-weight: bold;
+}
 .label {
 	font-size: 9pt;
 	font-weight: bold;
@@ -733,7 +762,8 @@ input[type=range]:active::-webkit-slider-thumb {
 	box-shadow: 0.5px 1px 2px rgba(255, 255, 255, 0.45), inset 0.5px 1px 1px rgba(255, 255, 255, 0.5);
 	color: white;
 }
-.select:hover, .select:hover .team, a.team:hover, button.team:hover {
+.select:hover, .select:hover .team, a.team:hover, button.team:hover,
+.teamlist li.keyboard-focus .team {
 	border-color: #555555;
 	background: #FFFFFF;
 	background: linear-gradient(to bottom,  #dce4ec,  #c6d3e0);
@@ -744,7 +774,8 @@ input[type=range]:active::-webkit-slider-thumb {
 	box-shadow: none;
 	background: linear-gradient(to bottom,  #bbc4cd,  #e7edf2);
 }
-.dark .select:hover, .dark .select:hover .team, .dark a.team:hover, .dark button.team:hover {
+.dark .select:hover, .dark .select:hover .team, .dark a.team:hover, .dark button.team:hover,
+.dark .teamlist li.keyboard-focus .team {
 	border-color: #34373b;
 	background: #FFFFFF;
 	color: white;
@@ -932,7 +963,7 @@ this. */
 	font-size: 13pt;
 }
 .dark .message-log h2 {
-	background: #555555;
+	background: #353A43;
 	border-color: #5A5A5A;
 }
 .chat, .notice {
@@ -1101,7 +1132,7 @@ details[open] .details-preview {
 	display: none;
 }
 
-.details summary:hover, .readmore summary:hover {
+.details summary:hover, .readmore summary:hover, details.fieldset[open] > summary.button:hover {
 	background: rgba(119, 153, 187, 0.15);
 }
 .details summary:hover:has(a:hover), .readmore summary:hover:has(a:hover) {
@@ -1130,15 +1161,17 @@ details[open] .expandbutton.fa-caret-right:before {
 	text-rendering: auto;
 	-webkit-font-smoothing: antialiased;
 	-moz-osx-font-smoothing: grayscale;
+}
+.details summary:before, details.fieldset[open] > summary.button::marker {
 	color: #999;
 }
 .details[open] summary:before {
 	content: "\f0d7";
 }
-.details summary:hover:before {
+.details summary:hover:before, details.fieldset[open] > summary.button:hover::marker {
 	color: #333333;
 }
-.dark .details summary:hover:before {
+.dark .details summary:hover:before, .dark details.fieldset[open] > summary.button:hover::marker {
 	color: #CCCCCC;
 }
 

@@ -1,5 +1,5 @@
-import { Dex, toID, type ModdedDex } from "./battle-dex";
-import { BattleNatures, BattleStatNames, BattleStatIDs, type StatNameExceptHP, type ID } from "./battle-dex-data";
+import { Dex, toID, type ModdedDex } from "./battle-dex.ts";
+import { BattleNatures, BattleStatNames, BattleStatIDs, type StatNameExceptHP, type ID } from "./battle-dex-data.ts";
 
 export declare namespace Teams {
 	/**
@@ -183,9 +183,16 @@ export const Teams = new class {
 
 			// ability
 			j = buf.indexOf('|', i);
-			const ability = Dex.abilities.get(buf.substring(i, j)).name;
-			set.ability = (species.abilities &&
-				['', '0', '1', 'H', 'S'].includes(ability) ? species.abilities[ability as '0' || '0'] : ability);
+			const ability = buf.substring(i, j);
+			if (ability === '-') {
+				set.ability = '';
+			} else if (ability === 'H' && species.baseSpecies === 'Zygarde') {
+				set.ability = 'Power Construct';
+			} else if (['', '0', '1', 'H', 'S'].includes(ability)) {
+				set.ability = species.abilities[(ability || '0') as '0'] || (ability ? '!!!ERROR!!!' : '');
+			} else {
+				set.ability = Dex.abilities.get(ability).name;
+			}
 			i = j + 1;
 
 			// moves
@@ -394,7 +401,13 @@ export const Teams = new class {
 		if (typeof set.happiness === 'number' && set.happiness !== 255 && !isNaN(set.happiness)) {
 			text += `Happiness: ${set.happiness}\n`;
 		}
-		if (typeof set.dynamaxLevel === 'number' && set.dynamaxLevel !== 255 && !isNaN(set.dynamaxLevel)) {
+		if (set.pokeball) {
+			text += `Pokeball: ${set.pokeball}\n`;
+		}
+		if (set.hpType) {
+			text += `Hidden Power: ${set.hpType}\n`;
+		}
+		if (typeof set.dynamaxLevel === 'number' && set.dynamaxLevel !== 10 && !isNaN(set.dynamaxLevel)) {
 			text += `Dynamax Level: ${set.dynamaxLevel}\n`;
 		}
 		if (set.gigantamax) {

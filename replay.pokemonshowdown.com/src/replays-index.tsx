@@ -1,10 +1,7 @@
 /** @jsx preact.h */
 import preact from '../../play.pokemonshowdown.com/js/lib/preact';
-import { type PSReplays, PSRouter } from "./replays";
-import { Net } from './utils';
-
-type ID = Lowercase<string>;
-declare function toID(input: string): ID;
+import { type PSReplays, PSRouter } from "./replays.tsx";
+import { Net, toID, type ID } from '../../play.pokemonshowdown.com/src/utils.ts';
 
 interface ReplayResult {
 	uploadtime: number;
@@ -37,7 +34,7 @@ function ReplayLink(props: {
 	</a>;
 }
 
-export class SearchPanel extends preact.Component<{ id: string, user: PSReplays['user'] }> {
+export class SearchPanel extends preact.Component<{ loc: string, user: PSReplays['user'] }> {
 	results: ReplayResult[] | null = null;
 	resultError: string | null = null;
 	format = '';
@@ -47,14 +44,10 @@ export class SearchPanel extends preact.Component<{ id: string, user: PSReplays[
 	page = 1;
 	sort = 'date';
 	override componentDidMount() {
-		this.updateSearch(Net.decodeQuery(this.props.id));
+		this.updateSearch(Net.decodeQuery(this.props.loc));
 	}
 	override componentDidUpdate(previousProps: this['props']) {
-		if (this.props.id === previousProps.id) return;
-		const query = Net.decodeQuery(this.props.id);
-		const page = parseInt(query.page || '1');
-		const byRating = (query.sort === 'rating');
-		if (page !== this.page || byRating !== this.byRating) this.updateSearch(query);
+		if (this.props.loc !== previousProps.loc) this.updateSearch(Net.decodeQuery(this.props.loc));
 	}
 	updateSearch(query: { [k: string]: string }) {
 		const user = query.user || '';
@@ -82,12 +75,14 @@ export class SearchPanel extends preact.Component<{ id: string, user: PSReplays[
 		}
 		this.results = results;
 	}
+	requestId = 0;
 	search(user: string, format: string, isPrivate?: boolean, page = 1) {
 		this.base!.querySelector<HTMLInputElement>('input[name=user]')!.value = user;
 		this.base!.querySelector<HTMLInputElement>('input[name=format]')!.value = format;
 		this.base!.querySelectorAll<HTMLInputElement>('input[name=private]')[isPrivate ? 1 : 0].checked = true;
 
-		if (!format && !user) return this.recent();
+		const id = ++this.requestId;
+		if (!format && !user) return this.recent(id);
 		this.user = user;
 		this.format = format;
 		this.isPrivate = !!isPrivate;
@@ -96,17 +91,6 @@ export class SearchPanel extends preact.Component<{ id: string, user: PSReplays[
 		this.resultError = null;
 		if (user || !format) this.byRating = false;
 
-		if (!format && !user) {
-			PSRouter.replace('');
-		} else {
-			PSRouter.replace('?' + Net.encodeQuery({
-				user: user || undefined,
-				format: format || undefined,
-				private: isPrivate ? '1' : undefined,
-				page: page === 1 ? undefined : page,
-				sort: this.byRating ? 'rating' : undefined,
-			}));
-		}
 		this.forceUpdate();
 		Net(`/api/replays/${isPrivate ? 'searchprivate' : 'search'}`).get({
 			query: {
@@ -116,11 +100,11 @@ export class SearchPanel extends preact.Component<{ id: string, user: PSReplays[
 				sort: this.byRating ? 'rating' : undefined,
 			},
 		}).then(response => {
-			if (this.format !== format || this.user !== user) return;
+			if (this.requestId !== id) return;
 			this.parseResponse(response, true);
 			this.forceUpdate();
 		}).catch(error => {
-			if (this.format !== '' || this.user !== '') return;
+			if (this.requestId !== id) return;
 			this.resultError = '' + error;
 			this.forceUpdate();
 		});
@@ -135,17 +119,18 @@ export class SearchPanel extends preact.Component<{ id: string, user: PSReplays[
 			sort: (overrides.sort ? overrides.sort === 'rating' : this.byRating) ? 'rating' : undefined,
 		}));
 	}
-	recent() {
+	recent(id: number) {
 		this.format = '';
 		this.user = '';
+		this.resultError = null;
 		this.results = null;
 		this.forceUpdate();
 		Net(`/api/replays/recent`).get().then(response => {
-			if (this.format !== '' || this.user !== '') return;
+			if (this.requestId !== id) return;
 			this.parseResponse(response, true);
 			this.forceUpdate();
 		}).catch(error => {
-			if (this.format !== '' || this.user !== '') return;
+			if (this.requestId !== id) return;
 			this.resultError = '' + error;
 			this.forceUpdate();
 		});
@@ -155,15 +140,20 @@ export class SearchPanel extends preact.Component<{ id: string, user: PSReplays[
 		const format = this.base!.querySelector<HTMLInputElement>('input[name=format]')?.value || '';
 		const user = this.base!.querySelector<HTMLInputElement>('input[name=user]')?.value || '';
 		const isPrivate = !this.base!.querySelector<HTMLInputElement>('input[name=private]')?.checked;
-		this.search(user, format, isPrivate);
+		const loc = user || format ? '?' + Net.encodeQuery({
+			user: user || undefined, format: format || undefined, private: isPrivate ? '1' : undefined,
+			sort: !user && format && this.byRating ? 'rating' : undefined,
+		}) : '';
+		if (loc === this.props.loc) this.updateSearch(Net.decodeQuery(loc));
+		else PSRouter.replace(loc, { openPane: true });
 	};
 	cancelForm = (e: Event) => {
 		e.preventDefault();
-		this.search('', '');
+		PSRouter.replace('', { openPane: true });
 	};
 	searchLoggedIn = (e: Event) => {
 		if (!this.props.user) return; // shouldn't happen
-		this.base!.querySelector<HTMLInputElement>('input[name=user]')!.value = this.props.user.id;
+		this.base!.querySelector<HTMLInputElement>('input[name=user]')!.value = toID(this.props.user.name);
 		this.submitForm(e);
 	};
 	url(replay: ReplayResult) {
@@ -197,7 +187,7 @@ export class SearchPanel extends preact.Component<{ id: string, user: PSReplays[
 				<ReplayLink replay={result} user={toID(this.user)}></ReplayLink>
 			</li>))}
 		</ul>;
-		return <div class={PSRouter.showingRight() ? 'sidebar' : ''}>
+		return <div class="left-pane">
 			<section class="section first-section">
 				<h1>Search replays</h1>
 				<form onSubmit={this.submitForm}>
@@ -207,7 +197,7 @@ export class SearchPanel extends preact.Component<{ id: string, user: PSReplays[
 							<input type="search" class="textbox" name="user" placeholder="(blank = any user)" size={20} /> {}
 							{this.props.user &&
 								<button type="button" class="button" onClick={this.searchLoggedIn}>
-									{this.props.user.id}'s replays
+									{this.props.user.name}'s replays
 								</button>}
 						</label>
 					</p>

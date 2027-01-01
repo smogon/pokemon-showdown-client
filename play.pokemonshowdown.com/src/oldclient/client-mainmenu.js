@@ -1367,8 +1367,8 @@
 				// avoiding that decision for now because it requires either an ugly hack
 				// or an overhaul of BattleFormats.
 				this.open = Storage.prefs('openformats') || {
-					"S/V Singles": true, "S/V Doubles": true, "Unofficial Metagames": true, "National Dex": true, "Ladder Spotlight": true,
-					"Other Metagames": true,
+					"Featured Tiers": true, "S/V Singles": true, "S/V Doubles": true, "Unofficial Metagames": true, "National Dex": true,
+					"Ladder Spotlight": true, "Other Metagames": true,
 					// For AFD
 					"Random Meta of the Decade": true
 				};
@@ -1433,7 +1433,7 @@
 					if (!bufs[curBuf]) {
 						bufs[curBuf] = '';
 					}
-					var open = (this.open[curSection] || toID(this.search)) ? ' open' : '';
+					var open = (curSection === 'Featured Tiers' || this.open[curSection] || toID(this.search)) ? ' open' : '';
 					bufs[curBuf] += '<p><details' + open + ' section="' + curSection + '">';
 					bufs[curBuf] += '<summary><strong style="color: #579">';
 					bufs[curBuf] += BattleLog.escapeHTML(curSection) + '</strong></summary>';
@@ -1553,7 +1553,12 @@
 					label.style.display = BattleFormats[format].partner ? '' : 'none';
 				});
 			}
-			$form.find('button[name=format]').val(format).html(BattleLog.escapeFormat(format) || '(Select a format)');
+			// Look up the form's format button since it could have been re-rendered (use sourceEl as fallback)
+			var $formatButton = $form.find('button[name=format]');
+			if (!$formatButton.length) {
+				$formatButton = this.sourceEl;
+			}
+			$formatButton.val(format).html(BattleLog.escapeFormat(format) || '(Select a format)');
 
 			this.close();
 		}

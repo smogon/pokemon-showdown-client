@@ -18,15 +18,16 @@
  * @license MIT
  */
 
-import { Pokemon, type ServerPokemon } from "./battle";
+import { toID } from "./utils.ts"; // @bundle
+import { Pokemon, type ServerPokemon } from "./battle.ts";
 import {
 	BattleAvatarNumbers, BattleBaseSpeciesChart, BattlePokemonIconIndexes, BattlePokemonIconIndexesLeft,
 	Ability, Item, Move, Species, PureEffect, BattleFormat, type FormatData, type ID, type NatureEffect, type Type,
-} from "./battle-dex-data";
-import type * as DexData from "./battle-dex-data";
-import type { Teams } from "./battle-teams";
-import { Config } from "./client-main";
-import { BattleLog } from "./battle-log";
+} from "./battle-dex-data.ts"; // @bundle
+import type * as DexData from "./battle-dex-data.ts";
+import type { Teams } from "./battle-teams.ts";
+import { Config } from "./client-main.ts";
+import { BattleLog } from "./battle-log.ts";
 
 export declare namespace Dex {
 	/* eslint-disable @typescript-eslint/no-shadow */
@@ -59,6 +60,7 @@ export declare namespace Dex {
 	export type PokemonSet = Teams.PokemonSet;
 }
 export type { ID };
+export { PSUtils, toID, toUserid, toRoomid, toName } from "./utils.ts";
 
 declare const require: any;
 declare const global: any;
@@ -73,20 +75,6 @@ if (typeof window === 'undefined') {
 }
 
 window.nodewebkit = !!(typeof process !== 'undefined' && process.versions?.['node-webkit']);
-
-export function toID(text: any) {
-	if (text?.id) {
-		text = text.id;
-	} else if (text?.userid) {
-		text = text.userid;
-	}
-	if (typeof text !== 'string' && typeof text !== 'number') return '' as ID;
-	return `${text}`.toLowerCase().replace(/[^a-z0-9]+/g, '') as ID;
-}
-
-export function toUserid(text: any) {
-	return toID(text);
-}
 
 const TEXT_LANGUAGES = [
 	{ code: "en", legacyId: "english", name: "English", fullName: "English" },
@@ -322,119 +310,6 @@ function getTextEntry(effect: TranslatableEffect, modid: string, gen: number, la
 	return entry;
 }
 
-type Comparable = number | string | boolean | Comparable[] | { reverse: Comparable };
-export const PSUtils = new class {
-	/**
-	 * Like string.split(delimiter), but only recognizes the first `limit`
-	 * delimiters (default 1).
-	 *
-	 * `"1 2 3 4".split(" ", 2) => ["1", "2"]`
-	 *
-	 * `splitFirst("1 2 3 4", " ", 1) => ["1", "2 3 4"]`
-	 *
-	 * Returns an array of length exactly limit + 1.
-	 */
-	splitFirst(str: string, delimiter: string, limit = 1) {
-		let splitStr: string[] = [];
-		while (splitStr.length < limit) {
-			let delimiterIndex = str.indexOf(delimiter);
-			if (delimiterIndex >= 0) {
-				splitStr.push(str.slice(0, delimiterIndex));
-				str = str.slice(delimiterIndex + delimiter.length);
-			} else {
-				splitStr.push(str);
-				str = '';
-			}
-		}
-		splitStr.push(str);
-		return splitStr;
-	}
-
-	/**
-	 * Compares two variables; intended to be used as a smarter comparator.
-	 * The two variables must be the same type (TypeScript will not check this).
-	 *
-	 * - Numbers are sorted low-to-high, use `-val` to reverse
-	 * - Strings are sorted A to Z case-semi-insensitively, use `{reverse: val}` to reverse
-	 * - Booleans are sorted true-first (REVERSE of casting to numbers), use `!val` to reverse
-	 * - Arrays are sorted lexically in the order of their elements
-	 *
-	 * In other words: `[num, str]` will be sorted A to Z, `[num, {reverse: str}]` will be sorted Z to A.
-	 */
-	compare(a: Comparable, b: Comparable): number {
-		if (typeof a === 'number') {
-			return a - (b as number);
-		}
-		if (typeof a === 'string') {
-			return a.localeCompare(b as string);
-		}
-		if (typeof a === 'boolean') {
-			return (a ? 1 : 2) - (b ? 1 : 2);
-		}
-		if (Array.isArray(a)) {
-			for (let i = 0; i < a.length; i++) {
-				const comparison = PSUtils.compare(a[i], (b as Comparable[])[i]);
-				if (comparison) return comparison;
-			}
-			return 0;
-		}
-		if (a.reverse) {
-			return PSUtils.compare((b as { reverse: string }).reverse, a.reverse);
-		}
-		throw new Error(`Passed value ${a as any} is not comparable`);
-	}
-	/**
-	 * Sorts an array according to the callback's output on its elements.
-	 *
-	 * The callback's output is compared according to `PSUtils.compare` (in
-	 * particular, it supports arrays so you can sort by multiple things).
-	 */
-	sortBy<T>(array: T[], callback: (a: T) => Comparable): T[];
-	/**
-	 * Sorts an array according to `PSUtils.compare`. (Correctly sorts numbers,
-	 * unlike `array.sort`)
-	 */
-	sortBy<T extends Comparable>(array: T[]): T[];
-	sortBy<T>(array: T[], callback?: (a: T) => Comparable) {
-		if (!callback) return (array as any[]).sort(PSUtils.compare);
-		return array.sort((a, b) => PSUtils.compare(callback(a), callback(b)));
-	}
-	normalizeError(err: any): string {
-		const stack = err.stack || '';
-		const messagePrefix = `${err.name}: ${err.message}`;
-
-		// Firefox doesn't put the error message inside the stack trace,
-		// but Chrome/Safari does
-		if (stack && !stack.startsWith(messagePrefix)) {
-			return `${messagePrefix}\n${stack}`;
-		}
-		return stack || messagePrefix;
-	}
-};
-
-/**
- * Sanitize a room ID by removing anything that isn't alphanumeric or `-`.
- * Shouldn't actually do anything except against malicious input.
- */
-export function toRoomid(roomid: string) {
-	return roomid.replace(/[^a-zA-Z0-9-]+/g, '').toLowerCase();
-}
-
-export function toName(name: any) {
-	if (typeof name !== 'string' && typeof name !== 'number') return '';
-	name = `${name}`.replace(/[|\s[\],\u202e]+/g, ' ').trim();
-	if (name.length > 18) name = name.substr(0, 18).trim();
-
-	// remove zalgo
-	name = name.replace(
-		/[\u0300-\u036f\u0483-\u0489\u0610-\u0615\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06ED\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]{3,}/g,
-		''
-	);
-	name = name.replace(/[\u239b-\u23b9]/g, '');
-
-	return name;
-}
-
 export interface SpriteData {
 	w: number;
 	h: number;
@@ -619,6 +494,7 @@ export const Dex = new class implements ModdedDex {
 		},
 	};
 
+	/** Remove username suffixes, for tab completion. */
 	getShortName(name: string) {
 		let shortName = name.replace(/[^A-Za-z0-9]+$/, '');
 		if (shortName.includes('(')) {
@@ -683,6 +559,15 @@ export const Dex = new class implements ModdedDex {
 		},
 	};
 
+	getChampionsStat(stat: Dex.StatName, baseStat: number, points: number, level = 50): number {
+		if (stat === 'hp' && baseStat === 1) return 1;
+		if (level !== 50) {
+			// The first point gives 4 EVs, and each additional point gives 8 EVs.
+			const value = Math.floor((2 * baseStat + 31 + Math.max(2 * points - 1, 0)) * level / 100);
+			return value + (stat === 'hp' ? level + 10 : 5);
+		}
+		return baseStat + points + (stat === 'hp' ? 75 : 20);
+	}
 	getGen3Category(type: string) {
 		return [
 			'Fire', 'Water', 'Grass', 'Electric', 'Ice', 'Psychic', 'Dark', 'Dragon',
@@ -1149,7 +1034,7 @@ export const Dex = new class implements ModdedDex {
 		let left = (num % 12) * 40;
 		let fainted = ((pokemon as Pokemon | ServerPokemon)?.fainted ?
 			`;opacity:.3;filter:grayscale(100%) brightness(.5)` : ``);
-		return `background:transparent url(${Dex.resourcePrefix}sprites/pokemonicons-sheet.png?v22) no-repeat scroll -${left}px -${top}px${fainted}`;
+		return `background:transparent url(${Dex.resourcePrefix}sprites/pokemonicons-sheet.png?v23) no-repeat scroll -${left}px -${top}px${fainted}`;
 	}
 
 	getTeambuilderSpriteData(pokemon: any, dex: ModdedDex = Dex): TeambuilderSpriteData {

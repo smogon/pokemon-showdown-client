@@ -20,11 +20,11 @@ export function load(): Configuration {
 		const databasePath = path.resolve(import.meta.dirname, 'test/fixtures/database.sql');
 		return {
 			...defaults,
-			loadprivaterelayips: false,
-			logindb: { driver: 'mock', path: databasePath },
-			friendsdb: null,
-			replaysdb: null,
-			ladderdb: null,
+			loadPrivateRelayIPs: false,
+			loginDB: { driver: 'mock', path: databasePath },
+			friendsDB: null,
+			replaysDB: null,
+			ladderDB: null,
 		};
 	}
 
@@ -36,6 +36,13 @@ export function load(): Configuration {
 	const { default: config } = require(configPath) as { default?: Partial<Configuration> };
 	if (!config || typeof config !== 'object' || Array.isArray(config)) {
 		throw new Error(`Config ${configPath} must default-export a configuration object.`);
+	}
+	const knownKeys = Object.keys(defaults);
+	const unknownKeys = Object.keys(config).filter(key => !knownKeys.includes(key));
+	if (unknownKeys.length) {
+		throw new Error(
+			`Unknown config keys in ${configPath}: ${unknownKeys.join(', ')}. See config/apiserver-example.mjs.`
+		);
 	}
 	return { ...defaults, ...config };
 }

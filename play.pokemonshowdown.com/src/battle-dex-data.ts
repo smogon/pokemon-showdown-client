@@ -14,12 +14,10 @@
  * @license MIT
  */
 
-import { Dex, toID } from "./battle-dex";
+import { Dex, toID } from "./battle-dex.ts";
+import type { ID } from "./utils.ts";
 
-/**
- * String that contains only lowercase alphanumeric characters.
- */
-export type ID = string & { __isID: true };
+export type { ID };
 
 export interface FormatData {
 	id: ID;
@@ -98,7 +96,7 @@ export class BattleFormat implements FormatData {
 		if (
 			id.includes('vgc') || id.includes('bss') || id.includes('ultrasinnohclassic') ||
 			id.includes('battlespot') || id.includes('battlestadium') || id.includes('battlefestival') ||
-			this.isLetsGo || this.isChampions
+			this.isLetsGo || (this.isChampions && !this.isNatDex)
 		) this.defaultLevel = 50;
 		if (id.includes('lc')) this.defaultLevel = 5;
 		if (data) Object.assign(this, data);
@@ -793,6 +791,8 @@ export const BattlePokemonIconIndexes: { [id: string]: number } = {
 	ramnarokradiant: 1560 + 79,
 	flox: 1560 + 80,
 	obliteryx: 1560 + 81,
+	scraptor: 1560 + 82,
+	mysteria: 1560 + 83,
 };
 
 export const BattlePokemonIconIndexesLeft: { [id: string]: number } = {
@@ -1587,7 +1587,7 @@ export class Ability implements Effect {
 
 	readonly rating: number;
 	readonly flags: AbilityFlags;
-	readonly isNonstandard: boolean;
+	readonly isNonstandard: string | null;
 
 	constructor(id: ID, name: string, data: any) {
 		if (!data || typeof data !== 'object') data = {};
@@ -1601,7 +1601,7 @@ export class Ability implements Effect {
 		this.desc = data.desc || data.shortDesc || '';
 		this.rating = data.rating || 1;
 		this.flags = data.flags || {};
-		this.isNonstandard = !!data.isNonstandard;
+		this.isNonstandard = data.isNonstandard || null;
 		if (!this.gen) {
 			if (this.num >= 234) {
 				this.gen = 8;

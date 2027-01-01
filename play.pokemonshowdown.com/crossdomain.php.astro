@@ -1,0 +1,164 @@
+---
+import routes from '../config/routes.json';
+import { Servers } from '../lib/servers.ts';
+
+export const prerender = false;
+
+interface ServerConfig {
+	host: string;
+	id?: string;
+	https?: boolean;
+	afd?: boolean;
+	banned?: boolean;
+	port?: number;
+	altport?: number;
+	registered?: boolean;
+}
+
+const params = Astro.url.searchParams;
+const clientHost = (params.get('host') || '').toLowerCase();
+const protocol = params.get('protocol') === 'https:' ? 'https:' : 'http:';
+const yourOrigin = protocol + '//' + clientHost;
+
+let id = clientHost === routes.client ? 'showdown' : /^([a-z0-9_.-]+)\.psim\.us$/.exec(clientHost)?.[1];
+if (!id || id === 'logs' || id === 'sim') {
+	return new Response('invalid serverid', { status: 403 });
+}
+if (id === 'insecure') id = 'showdown.insecure';
+
+const config: ServerConfig = { host: id };
+let redirect;
+if (id !== 'showdown') {
+	if (protocol === 'https:') config.https = true;
+	if (id.endsWith('.insecure')) {
+		config.https = false;
+		id = id.slice(0, -'.insecure'.length);
+	}
+	if (id.endsWith('-afd')) {
+		config.afd = true;
+		id = id.slice(0, -'-afd'.length);
+	}
+	if (id.startsWith('localhost')) config.https = false;
+
+	const servers = await Servers.load();
+	const { server, host, port, redirectId } = servers.resolve(id, protocol);
+	config.id = id;
+	config.host = host;
+	config.port = port;
+	if (server) {
+		if (protocol === 'https:') config.https = true;
+		if (server.banned) {
+			config.banned = true;
+		} else {
+			config.altport = server.altport;
+			config.registered = true;
+
+			if (config.host === Astro.clientAddress) {
+				// a lot of routers don't support NAT loopback, so this makes it
+				// possible for users to connect to a server on their own computer
+				// using its public URL
+				config.host = 'localhost';
+			}
+		}
+	} else if (redirectId) {
+		// redirect a registered server connection to its registered URL
+		const path = encodeURIComponent(params.get('path') || '').replace(/[!'()*]/g,
+			c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+		redirect = protocol + '//' + redirectId + '.psim.us/' + path;
+	}
+}
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+if (!redirect) {
+	// For Internet Explorer.
+	// See http://www.p3pwriter.com/LRN_111.asp
+	// See also http://stackoverflow.com/questions/389456/cookie-blocked-not-saved-in-iframe-in-internet-explorer
+	//
+	// The privacy fields specified here should be accurate.
+	Astro.response.headers.set('P3P', 'CP="NOI CUR ADM DEV COM NAV STA OUR IND"');
+}
+---
+<!DOCTYPE html>
+<meta charset="utf-8" />
+{redirect ? (
+	<body data-redirect={redirect}>
+		<script is:inline>
+			parent.location.replace(document.body.getAttribute('data-redirect'));
+		</script>
+	</body>
+) : (
+	<body data-origin={yourOrigin} data-config={config.host === 'showdown' ? undefined : JSON.stringify(config)}>
+		<script cachebust-only src="/js/lib/jquery-2.2.4.min.js"></script>
+		<script cachebust-only nomodule src="/js/lib/ps-polyfill.js"></script>
+		<script is:inline>
+			var yourOrigin = document.body.getAttribute('data-origin');
+			var config = document.body.getAttribute('data-config');
+
+			function postReply(message) {
+				if (window.parent.postMessage === postReply) return;
+				return window.parent.postMessage(message, yourOrigin);
+			}
+			function messageHandler(e) {
+				if (e.origin !== yourOrigin) return;
+				var data = e.data;
+				if (typeof data !== 'string') return; // we don't do this but external code can
+
+				// data's first char:
+				// T: store teams
+				// P: store prefs
+				// R: GET request
+				// S: POST request
+
+				switch (data.charAt(0)) {
+				case 'T':
+					try {
+						localStorage.setItem('showdown_teams', data.substr(1));
+					} catch (e) {}
+					break;
+				case 'P':
+					try {
+						localStorage.setItem('showdown_prefs', data.substr(1));
+					} catch (e) {}
+					break;
+				case 'R':
+				case 'S':
+					var rq = JSON.parse(data.substr(1));
+					$.ajax({
+						type: (data.charAt(0) === 'R' ? 'GET' : 'POST'),
+						url: rq[0],
+						data: rq[1],
+						success: function(ajaxdata) {
+							postReply('r' + JSON.stringify([rq[2], ajaxdata]));
+						},
+						dataType: rq[3]
+					});
+					break;
+				}
+			}
+
+			// Things we send:
+			// c[config]
+			// p[prefs]
+			// t[teams]
+			// a[1 = localStorage success, 0 = localstorage failed] (guaranteed to be last)
+
+			window.addEventListener('message', messageHandler);
+			if (config) postReply('c' + config);
+			var storageAvailable = false;
+			try {
+				var testVal = '' + Date.now();
+				localStorage.setItem('showdown_allow3p', testVal);
+				if (localStorage.getItem('showdown_allow3p') === testVal) {
+					postReply('p' + localStorage.getItem('showdown_prefs'));
+					postReply('t' + localStorage.getItem('showdown_teams'));
+					postReply('a1');
+					storageAvailable = true;
+				}
+			} catch (err) {}
+
+			if (!storageAvailable) {
+				postReply('a0');
+			}
+		</script>
+	</body>
+)}

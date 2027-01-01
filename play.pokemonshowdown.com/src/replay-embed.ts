@@ -14,10 +14,10 @@
  * @license MIT
  */
 
-import { Battle } from "./battle";
-import type { ID } from "./battle-dex";
-import { BattleLog } from "./battle-log";
-import { BattleSound } from "./battle-sound";
+import { Battle } from "./battle.ts";
+import type { ID } from "./battle-dex.ts";
+import { BattleLog } from "./battle-log.ts";
+import { BattleSound } from "./battle-sound.ts";
 
 window.exports = window;
 
@@ -80,7 +80,7 @@ const Replays = {
 		this.battle = new Battle({
 			id,
 			$frame: this.$('.battle'),
-			$logFrame: this.$('.battle-log'),
+			$logFrame: this.$('.battle-log').addClass('battle-seekable'),
 			log: log.split('\n'),
 			isReplay: true,
 			paused: true,

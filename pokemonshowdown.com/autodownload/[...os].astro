@@ -1,0 +1,15 @@
+---
+import Layout from '../../includes/Layout.astro';
+
+export const prerender = false;
+
+const os = Astro.url.searchParams.get('os') ?? Astro.params.os;
+const href = os === 'mac' ? '/files/pokemonshowdown-mac.zip' : '/files/PokemonShowdownSetup.exe';
+---
+<Layout title="Download">
+	<meta slot="head" http-equiv="refresh" content={`1; url=${href}`} />
+	<p>
+		Now downloading a pretty cool pokemon simulator... at least I think it's cool... {}
+		<small><a href={href}>(click if you're having trouble)</a></small>
+	</p>
+</Layout>

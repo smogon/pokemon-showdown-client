@@ -8,7 +8,7 @@
  * @license MIT
  */
 
-import { Dex, toID, type ID } from "./battle-dex";
+import { Dex, toID, type ID } from "./battle-dex.ts";
 
 export type Args = [string, ...string[]];
 export type KWArgs = { [kw: string]: string };

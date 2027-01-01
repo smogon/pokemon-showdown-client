@@ -1,8 +1,8 @@
-import type { Pokemon, Side } from './battle';
-import type { ScenePos, PokemonSprite } from './battle-animations';
-import type { BattleLog } from './battle-log';
-import type { ID } from './battle-dex';
-import type { Args, KWArgs } from './battle-text-parser';
+import type { Pokemon, Side } from './battle.ts';
+import type { ScenePos, PokemonSprite } from './battle-animations.ts';
+import type { BattleLog } from './battle-log.ts';
+import type { ID } from './battle-dex.ts';
+import type { Args, KWArgs } from './battle-text-parser.ts';
 
 export class BattleSceneStub {
 	animating = false;

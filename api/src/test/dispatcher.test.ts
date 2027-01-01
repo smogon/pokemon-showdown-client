@@ -3,7 +3,7 @@
  */
 import { strict as assert } from 'node:assert';
 import * as http from 'node:http';
-import { after, before, suite, test } from 'node:test';
+import { after, before, suite, test } from './test-utils.ts';
 
 import { Config } from '../config-loader.ts';
 import { Server } from '../server.ts';
@@ -80,6 +80,12 @@ void suite('Dispatcher features', () => {
 
 	void after(async () => {
 		await closeServer(server);
+	});
+
+	void test('An empty batch returns an empty array', async () => {
+		const response = await request(server, '/api/json?json=[]');
+		assert.equal(response.statusCode, 200);
+		assert.deepEqual(parseResponse(response.body), []);
 	});
 
 	void test('Should properly detect servers', async () => {

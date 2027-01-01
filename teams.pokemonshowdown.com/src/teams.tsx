@@ -1,85 +1,59 @@
 /** @jsx preact.h */
 import preact from '../../play.pokemonshowdown.com/js/lib/preact';
-import { TeamViewer } from './teams-view';
-import { TeamIndex } from './teams-index';
-import { TeamSearcher } from './teams-search';
+import { StickyPaneRouter, StickyPanes } from '../../play.pokemonshowdown.com/src/sticky-panes.tsx';
+import { TeamViewer } from './teams-view.tsx';
+import { TeamIndex } from './teams-index.tsx';
 
-declare const Config: any;
-export type PageProps = { args: Record<string, string> };
+export const PSRouter = new class extends StickyPaneRouter {
+	twoColumns = false;
+	override readonly gap = 12;
+	twoColumnWidth = 882 + 42;
 
-export const PSRouter = new class {
-	routes: Record<string, (new (props: PageProps) => preact.Component<PageProps>)> = {};
-
-	setRoutes(routes: typeof PSRouter['routes']) {
-		Object.assign(this.routes, routes);
+	override start() {
+		try {
+			this.twoColumns = localStorage.getItem('teamcolumns') === '2';
+		} catch {}
+		super.start();
 	}
 
-	// @ts-expect-error 'no reachable end point' YES THERE IS changing href stops execution after it
-	redir(path: string): never {
-		location.href = path;
+	override route(url: URL) {
+		const path = url.pathname.replace(/\/$/, '') || '/';
+		if (path === '/' || path === '/search') return { left: path + url.search };
+		const match = /^\/view\/([^/]+)$/.exec(path);
+		return match ? { right: match[1] } : null;
 	}
 
-	go() {
-		const params = location.pathname.split('/');
-		let args: PageProps['args'] = {};
-		let Element;
-		for (const k in this.routes) {
-			let matched = false;
-			const routeParts = k.split('/');
-			for (let i = 0; i < routeParts.length; i++) {
-				const part = params[i];
-				if (routeParts[i].startsWith('?')) {
-					routeParts[i] = routeParts[i].slice(1);
-					if (!part.trim()) break; // can end here
-				}
-				if (routeParts[i]?.startsWith(':')) {
-					args[routeParts[i].slice(1)] = part;
-					continue;
-				}
-				if (part !== routeParts[i]) {
-					matched = false;
-					args = {}; // don't accidentally dupe over args
-					break;
-				} else {
-					matched = true;
-				}
-			}
-			if (matched) {
-				Element = this.routes[k];
-				break;
-			}
-		}
-		if (!Element) {
-			this.redir('//' + Config.routes.teams + "/404.html");
-		} else {
-			preact.render(<Element args={args} />, document.getElementById('main')!);
-		}
+	override splitMinWidths(): [number, number] {
+		// Viewer content plus the section's 40px padding and 2px border.
+		return [320, this.twoColumns ? this.twoColumnWidth : 660 + 42];
+	}
+
+	setColumns(twoColumns: boolean) {
+		this.twoColumns = twoColumns;
+		try {
+			localStorage.setItem('teamcolumns', twoColumns ? '2' : '1');
+		} catch {}
+		this.update();
 	}
 };
 
-if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
-	localStorage.setItem('darkmode', 'true');
+class PSTeams extends preact.Component {
+	subscription = PSRouter.subscribe(() => this.forceUpdate(PSRouter.applyScroll));
+
+	override componentWillUnmount() {
+		this.subscription.unsubscribe();
+	}
+	override render() {
+		return <StickyPanes router={PSRouter}>
+			{PSRouter.leftLoc && <div class="left-pane" hidden={!PSRouter.showingLeft()}>
+				<TeamIndex loc={PSRouter.leftLoc} />
+			</div>}
+			{PSRouter.rightLoc && <div class="right-pane">
+				<TeamViewer key={PSRouter.rightLoc} loc={PSRouter.rightLoc} />
+			</div>}
+		</StickyPanes>;
+	}
 }
-if (localStorage.getItem('darkmode')) {
-	document.querySelector('html')?.classList.add('dark');
-}
 
-PSRouter.setRoutes({
-	'/view/:id': TeamViewer,
-	'/': TeamIndex,
-	'/search/?:type/?:val': TeamSearcher,
-	'/search': TeamSearcher,
-	'/browse': TeamSearcher,
-});
-PSRouter.go();
-
-const updateFontSize = () => {
-	const zoom = (window.outerWidth / window.innerWidth);
-	document.documentElement.style.setProperty(
-		'font-size',
-		`${14.666667 / zoom}px`
-	);
-};
-
-window.addEventListener('resize', updateFontSize);
-updateFontSize();
+PSRouter.start();
+preact.render(<PSTeams />, PSRouter.main);

@@ -28,12 +28,12 @@
  */
 
 // import $ from 'jquery';
-import { BattleSceneStub } from './battle-scene-stub';
-import { BattleLog } from './battle-log';
-import { BattleScene, type PokemonSprite, BattleStatusAnims } from './battle-animations';
-import { Dex, PSUtils, toID, toUserid, type ID, type ModdedDex } from './battle-dex';
-import { BattleTextParser, type Args, type KWArgs, type SideID } from './battle-text-parser';
-import { Teams } from './battle-teams';
+import { BattleSceneStub } from './battle-scene-stub.ts';
+import { BattleLog } from './battle-log.ts';
+import { BattleScene, type PokemonSprite, BattleStatusAnims } from './battle-animations.ts';
+import { Dex, PSUtils, toID, toUserid, type ID, type ModdedDex } from './battle-dex.ts';
+import { BattleTextParser, type Args, type KWArgs, type SideID } from './battle-text-parser.ts';
+import { Teams } from './battle-teams.ts';
 declare const app: { user: AnyObject, rooms: AnyObject, ignore?: AnyObject } | undefined;
 
 /** [id, element?, ...misc] */
@@ -339,6 +339,9 @@ export class Pokemon implements PokemonDetails, PokemonHealth {
 	}
 	clearVolatiles() {
 		this.volatiles = {};
+		for (const ally of this.side.active) {
+			if (ally?.volatiles.commanding?.[1] === this) ally.removeVolatile('commanding' as ID);
+		}
 		this.clearTurnstatuses();
 		this.clearMovestatuses();
 		this.side.battle.scene.clearEffects(this);
@@ -1213,6 +1216,7 @@ export class Battle {
 
 		this.paused = !!options.paused;
 		this.started = !this.paused;
+		this.isReplay = !!options.isReplay;
 		this.debug = !!options.debug;
 		if (typeof options.log === 'string') options.log = options.log.split('\n');
 		this.stepQueue = options.log || [];
@@ -1369,7 +1373,7 @@ export class Battle {
 	}
 
 	resetToCurrentTurn() {
-		this.seekTurn(this.ended ? Infinity : this.turn, true);
+		this.seekTurn(this.ended || this.atQueueEnd ? Infinity : this.turn, true);
 	}
 	switchViewpoint() {
 		this.setViewpoint(this.viewpointSwitched ? 'p1' : 'p2');
@@ -2999,7 +3003,7 @@ export class Battle {
 		case '-activate': {
 			let poke = this.getPokemon(args[1])!;
 			let effect = Dex.getEffect(args[2]);
-			let target = this.getPokemon(args[3]);
+			let target = this.getPokemon(args[3]) || this.getPokemon(kwArgs.of);
 			this.activateAbility(poke, effect);
 			switch (effect.id) {
 			case 'poltergeist':
@@ -3114,6 +3118,9 @@ export class Battle {
 				this.activateAbility(poke, effect.name);
 				this.scene.wait(700);
 				this.activateAbility(target, effect.name, true);
+				break;
+			case 'commander':
+				poke.addVolatile('commanding' as ID, target);
 				break;
 
 			// item activations
@@ -3439,15 +3446,11 @@ export class Battle {
 		const { siden, slot, pokemonid: parsedPokemonid } = this.parsePokemonId(pokemonid);
 		pokemonid = parsedPokemonid;
 
-		/** if true, don't match an active pokemon */
-		const isInactive = (slot < 0);
 		const side = this.sides[siden];
-
-		// search player's pokemon
-		if (!isInactive && side.active[slot]) return side.active[slot];
+		if (slot >= 0 && side.active[slot]) return side.active[slot];
 
 		for (const pokemon of side.pokemon) {
-			if (isInactive && !this.compatMode && side.active.includes(pokemon)) continue;
+			if (!this.compatMode && side.active.includes(pokemon)) continue;
 			if (faintedOnly && pokemon.hp) continue;
 			if (pokemon.ident === pokemonid) { // name matched, good enough
 				if (slot >= 0) pokemon.slot = slot;
@@ -4036,7 +4039,7 @@ export class Battle {
 			this.waitForAnimations = true;
 			if (this.currentStep >= this.stepQueue.length) {
 				this.atQueueEnd = true;
-				if (!this.ended && this.isReplay) this.prematureEnd();
+				if (!this.ended && this.isReplay && this.stepQueue.length) this.prematureEnd();
 				this.stopSeeking();
 				if (this.ended) {
 					this.scene.updateBgm();

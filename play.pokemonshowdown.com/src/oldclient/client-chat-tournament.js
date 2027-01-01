@@ -107,7 +107,7 @@
 				'		<div class="tournament-challengeby"></div>' +
 				'		<div class="tournament-challenging">' +
 				'			<div class="tournament-challenging-message"></div>' +
-				'			<div><small>Cancel readiness to change your submitted team.</small></div><button class="button tournament-challenge-cancel">Cancel readiness</button>' +
+				'			<button class="button tournament-challenge-cancel">Cancel</button>' +
 				'		</div>' +
 				'		<div class="tournament-challenged">' +
 				'			<div class="tournament-challenged-message"></div>' +

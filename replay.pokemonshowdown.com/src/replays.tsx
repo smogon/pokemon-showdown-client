@@ -1,103 +1,40 @@
 /** @jsx preact.h */
 import preact from '../../play.pokemonshowdown.com/js/lib/preact';
-import { Net, PSModel } from './utils';
-import { BattlePanel } from './replays-battle';
-import { SearchPanel } from './replays-index';
-import type { ID } from '../../play.pokemonshowdown.com/src/battle-dex';
+import { StickyPaneRouter, StickyPanes } from '../../play.pokemonshowdown.com/src/sticky-panes.tsx';
+import { Net } from '../../play.pokemonshowdown.com/src/utils.ts';
+import { BattlePanel } from './replays-battle.tsx';
+import { SearchPanel } from './replays-index.tsx';
 declare const Config: any;
 
-export const PSRouter = new class extends PSModel {
-	baseLoc: string;
-	leftLoc: string | null = null;
-	rightLoc: string | null = null;
-	forceSinglePanel = false;
-	shortViewport = false;
-	constructor() {
-		super();
-		const baseLocSlashIndex = document.location.href.lastIndexOf('/');
-		this.baseLoc = document.location.href.slice(0, baseLocSlashIndex + 1);
-		if (Net.defaultRoute) {
-			this.baseLoc = document.location.href.replace(/#.*/, '') + '#';
-		}
-		this.go(document.location.href);
-		this.setSinglePanel(true);
-		if (window.history) window.addEventListener('popstate', e => {
-			PSRouter.popState(e);
-			this.update();
-		});
-		window.onresize = () => {
-			PSRouter.setSinglePanel();
-		};
-	}
-	showingLeft() {
-		return this.leftLoc !== null && (!this.forceSinglePanel || this.rightLoc === null);
-	}
-	showingRight() {
-		return this.rightLoc !== null;
-	}
-	href(route: string | null) {
-		return `${Net.defaultRoute ? '#' : route?.startsWith('?') ? './' : ''}${route || ''}` || '.';
-	}
-	setSinglePanel(init?: boolean) {
-		const singlePanel = window.innerWidth < 1300;
-		const shortViewport = window.innerHeight <= 660;
-		if (this.forceSinglePanel !== singlePanel || this.shortViewport !== shortViewport) {
-			this.forceSinglePanel = singlePanel;
-			this.shortViewport = shortViewport;
-			if (!init) this.update();
-		}
-	}
-	push(href: string): boolean {
-		if (!href.startsWith(this.baseLoc)) return false;
-		if (href.includes('.json') || href.includes('.log') || href.includes('.inputlog')) return false;
+export const PSRouter = new class extends StickyPaneRouter {
+	override readonly gap = 10;
+	override hashRoutes = !!Net.defaultRoute;
+	baseLoc = this.hashRoutes ? location.href.split('#')[0] + '#' : new URL('.', location.href).href;
 
-		if (this.go(href)) {
-			window.history?.pushState([this.leftLoc, this.rightLoc], '', href);
-		}
-		return true;
+	override route(url: URL) {
+		if (this.hashRoutes && url.href + '#' === this.baseLoc) return { left: '' };
+		if (!url.href.startsWith(this.baseLoc)) return null;
+		const loc = url.href.slice(this.baseLoc.length);
+		if (!loc || loc.startsWith('?')) return { left: loc };
+		if (/[/.#]/.test(loc.split('?')[0])) return null;
+		return { right: loc };
 	}
-	/** returns whether the URL should change */
-	go(href: string): boolean {
-		if (!href.startsWith(this.baseLoc) && href + '#' !== this.baseLoc) return false;
-
-		const loc = href.slice(this.baseLoc.length);
-		if (!loc || loc.startsWith('?')) {
-			this.leftLoc = loc;
-			if (this.forceSinglePanel) {
-				this.rightLoc = null;
-			} else {
-				return this.rightLoc === null;
-			}
-		} else {
-			this.rightLoc = loc;
-		}
-		return true;
+	href(loc: string | null) {
+		if (this.hashRoutes) return '#' + (loc || '');
+		return loc?.startsWith('?') ? './' + loc : loc || '.';
 	}
-	replace(loc: string) {
-		const href = this.baseLoc + loc;
-		if (this.go(href)) {
-			window.history?.replaceState([this.leftLoc, this.rightLoc], '', href);
-		}
-		return true;
+	replace(loc: string, options?: { openPane?: boolean }) {
+		this.go(new URL(this.href(loc), location.href), 'replace', options);
 	}
-	popState(e: PopStateEvent) {
-		if (Array.isArray(e.state)) {
-			const [leftLoc, rightLoc] = e.state;
-			this.leftLoc = leftLoc;
-			this.rightLoc = rightLoc;
-			if (this.forceSinglePanel) this.leftLoc = null;
-		} else {
-			this.leftLoc = null;
-			this.rightLoc = null;
-			this.go(document.location.href);
-		}
-		this.update();
+	override splitMinWidths(): [number, number] {
+		return [320, 970];
 	}
 };
 
 export class PSReplays extends preact.Component {
+	subscription = PSRouter.subscribe(() => this.forceUpdate(PSRouter.applyScroll));
 	static darkMode: 'dark' | 'light' | 'auto' = 'auto';
-	user: { id: ID, isLeader: boolean } | null = null;
+	user: { name: string, isLeader: boolean } | null = null;
 	static updateDarkMode() {
 		let dark = this.darkMode === 'dark' ? 'dark' : '';
 		if (this.darkMode === 'auto') {
@@ -106,20 +43,6 @@ export class PSReplays extends preact.Component {
 		document.documentElement.className = dark;
 	}
 	override componentDidMount() {
-		PSRouter.subscribe(() => this.forceUpdate());
-		if (window.history) {
-			this.base!.addEventListener('click', e => {
-				let el = e.target as HTMLElement;
-				for (; el; el = el.parentNode as HTMLElement) {
-					if (el.tagName === 'A' && PSRouter.push((el as HTMLAnchorElement).href)) {
-						e.preventDefault();
-						e.stopImmediatePropagation();
-						this.forceUpdate();
-						return;
-					}
-				}
-			});
-		}
 		// load custom colors from loginserver
 		Net(`https://${Config.routes.client}/config/colors.json`).get().then(response => {
 			const data = JSON.parse(response);
@@ -127,25 +50,24 @@ export class PSReplays extends preact.Component {
 		});
 		if (!Net.defaultRoute) Net(`/api/replays/check-login`).get().then(result => {
 			if (!result.startsWith(']')) return;
-			const [userid, isLeader] = result.slice(1).split(',');
-			this.user = { id: userid as ID, isLeader: !!isLeader };
+			const [name, isLeader] = result.slice(1).split(',');
+			this.user = name ? { name, isLeader: !!isLeader } : null;
 			this.forceUpdate();
 		});
 	}
+	override componentWillUnmount() {
+		this.subscription.unsubscribe();
+	}
 	override render() {
-		const twoColumn = PSRouter.showingLeft() && PSRouter.showingRight();
-		const className = `bar-wrapper${twoColumn ? ' has-sidebar' : ''}${
-			twoColumn && PSRouter.shortViewport ? ' short-viewport' : ''
-		}`;
-		return <div class={className}>
-			{PSRouter.showingLeft() && <SearchPanel id={PSRouter.leftLoc!} user={this.user} />}
-			{PSRouter.showingRight() && <BattlePanel id={PSRouter.rightLoc!} user={this.user} />}
-			<div style={{ clear: 'both' }}></div>
-		</div>;
+		return <StickyPanes router={PSRouter}>
+			{PSRouter.showingLeft() && <SearchPanel loc={PSRouter.leftLoc!} user={this.user} />}
+			{PSRouter.showingRight() && <BattlePanel loc={PSRouter.rightLoc!} user={this.user} />}
+		</StickyPanes>;
 	}
 }
 
-preact.render(<PSReplays />, document.getElementById('main')!);
+PSRouter.start();
+preact.render(<PSReplays />, PSRouter.main);
 
 if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
 	document.documentElement.className = 'dark';

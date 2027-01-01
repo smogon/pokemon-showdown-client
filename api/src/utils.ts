@@ -11,6 +11,15 @@ export function toID(text: any): string {
 	return `${text}`.toLowerCase().replace(/[^a-z0-9]+/g, '');
 }
 
+export function parseGameOrigin(origin: string, allowLocalhost: boolean) {
+	const url = URL.parse(origin);
+	if (url?.origin !== origin) return null;
+	if (allowLocalhost && origin === 'http://localhost:8080') return url;
+	if (!['http:', 'https:'].includes(url.protocol) || url.port) return null;
+	if (!/^[a-z0-9_.-]+\.psim\.us$/.test(url.hostname)) return null;
+	return url;
+}
+
 export function time() {
 	// Date.now() is in milliseconds but Unix timestamps are in seconds
 	return Math.trunc(Date.now() / 1000);
@@ -82,17 +91,29 @@ export function md5(str: string) {
 	return crypto.createHash('md5').update(str).digest('hex');
 }
 
-export function encode(text: string) {
-	return Uint8Array.from(Buffer.from(text));
+function signatureAlgorithm(key: crypto.KeyObject) {
+	// RSA-SHA1 is the RSA key we used. modern keys don't need this
+	return key.asymmetricKeyType === 'rsa' ? 'RSA-SHA1' : null;
 }
 
-export function signAsync(algo: string, data: string, key: string) {
+export function signAsync(data: string, privateKey: string) {
 	return new Promise<string>((resolve, reject) => {
-		crypto.sign(algo, encode(data), key, (err, out) => {
+		const key = crypto.createPrivateKey(privateKey);
+		crypto.sign(signatureAlgorithm(key), Buffer.from(data), key, (err, out) => {
 			if (err) return reject(err);
 			return resolve(out.toString('hex'));
 		});
 	});
+}
+
+export function verify(data: string, publicKey: string, signature: string) {
+	if (signature.length % 2 || !/^[0-9a-f]+$/i.test(signature)) return false;
+	try {
+		const key = crypto.createPublicKey(publicKey);
+		return crypto.verify(signatureAlgorithm(key), Buffer.from(data), key, Buffer.from(signature, 'hex'));
+	} catch {
+		return false;
+	}
 }
 
 export function escapeHTML(str: string | number) {

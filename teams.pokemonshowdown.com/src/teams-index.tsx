@@ -1,53 +1,38 @@
 /** @jsx preact.h */
 /** @jsxFrag preact.Fragment */
 import preact from '../../play.pokemonshowdown.com/js/lib/preact';
-import { Net, MiniTeam, type ServerTeam, Page } from './utils';
-import type { PageProps } from './teams';
-import { Config } from '../../play.pokemonshowdown.com/src/client-main';
+import { toID } from '../../play.pokemonshowdown.com/src/utils.ts';
+import { MiniTeam, query, type ServerTeam } from './utils.tsx';
+import { TeamSearcher } from './teams-search.tsx';
+import { Config } from '../../play.pokemonshowdown.com/src/client-main.ts';
 
-declare const toID: (val: any) => string;
+export interface TeamListProps {
+	loc: string;
+}
 
-export class TeamIndex extends preact.Component<PageProps> {
+export class TeamIndex extends preact.Component<TeamListProps> {
 	override state = {
 		teams: [] as ServerTeam[],
 		loggedIn: false as string | false,
-		loading: true,
 		search: null as string | null,
 	};
-	constructor(props: PageProps) {
+	constructor(props: TeamListProps) {
 		super(props);
-		this.loadTeams();
+		void query('getteams', { query: { full: 1 } }).then(result => this.setState(result));
 	}
-	loadTeams() {
-		void Net('/api/getteams').get({ query: { full: 1 } }).then(resultText => {
-			if (resultText.startsWith(']')) resultText = resultText.slice(1);
-			let result;
-			try {
-				result = JSON.parse(resultText);
-			} catch {
-				result = { actionerror: "Malformed response received. Try again later." };
-			}
-			this.setState({ ...result, loading: false });
-		});
-	}
-	// todo: find proper type. preact docs unhelpful.
-	onInput({ currentTarget }: any) {
-		this.setState({ search: currentTarget.value });
+	onInput(e: Event) {
+		this.setState({ search: (e.currentTarget as HTMLInputElement).value });
 	}
 	searchMatch(team: ServerTeam) {
 		const s = toID(this.state.search);
 		if (!s) return true;
-		if (!toID(this.state.search)) return true;
 		if (toID(team.name).includes(s)) return true;
 		if (toID(team.format).includes(s)) return true;
 		if (team.team.split(',').map(toID).some(x => x.includes(s))) return true;
 		if (`${team.teamid}`.startsWith(s)) return true;
 		return false;
 	}
-	render() {
-		if (this.state.loading) {
-			return <Page wrap>Loading...</Page>;
-		}
+	override render() {
 		const teamsByFormat: Record<string, ServerTeam[]> = {};
 		let i = 0;
 		for (const team of this.state.teams) {
@@ -58,23 +43,27 @@ export class TeamIndex extends preact.Component<PageProps> {
 			teamsByFormat[team.format].push(team);
 			i++;
 		}
-		return <Page wrap>
-			<h2>Hi, {this.state.loggedIn || "guest"}!</h2>
-			<label>Upload a new team: </label>
-			<a class="button" href={`//${Config.routes.client}/view-teams-upload`}>Go</a><br /><br />
-			<label>Search all teams:</label> <a class="button" href="/search/">Go</a><br /><br />
-			<label>Search your teams ({i}): </label>
-			<input value={this.state.search || ""} onInput={e => this.onInput(e)} label="Search teams/formats"></input>
-			<hr />
-			{!this.state.teams.length ?
-				<em>You have no teams lol</em> :
-				Object.entries(teamsByFormat).map(([format, teams]) => (
-					<><h4>{format}:</h4>
-						<ul class="teamlist">{
-							teams.map(team => <li><MiniTeam team={team} /></li>)
-						}</ul>
-						<hr /></>
+		const uploadURL = `//${Config.routes.client}/view-teams-upload`;
+		return <TeamSearcher {...this.props}>
+			{this.state.loggedIn && <section class="section">
+				<a class="button teams-upload" href={uploadURL}>
+					<i class="fa fa-plus" aria-hidden="true"></i> Upload
+				</a>
+				<h1>{this.state.loggedIn}'s teams <small>({i})</small></h1>
+				<p><label>
+					Filter: {}
+					<input type="search" class="textbox" value={this.state.search || ""} onInput={e => this.onInput(e)} />
+				</label></p>
+				{!i && <p><em>{this.state.teams.length ? 'No matching teams.' : 'You have no teams.'}</em></p>}
+				{Object.entries(teamsByFormat).map(([format, teams]) => (
+					<div key={format}>
+						<h3>{format}</h3>
+						<ul class="teamlist">
+							{teams.map(team => <li key={team.teamid}><MiniTeam team={team} /></li>)}
+						</ul>
+					</div>
 				))}
-		</Page>;
+			</section>}
+		</TeamSearcher>;
 	}
 }

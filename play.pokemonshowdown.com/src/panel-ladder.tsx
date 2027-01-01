@@ -7,12 +7,12 @@
  * @license MIT
  */
 
-import { Config, PS, PSRoom } from "./client-main";
-import { Net } from "./client-connection";
-import { PSPanelWrapper, PSRoomPanel } from "./panels";
-import { BattleLog } from "./battle-log";
-import { TL, toID, type ID } from "./battle-dex";
-import { SanitizedHTML } from "./panel-page";
+import { Config, PS, PSRoom } from "./client-main.ts";
+import { Net } from "./client-connection.ts";
+import { PSPanelWrapper, PSRoomPanel } from "./panels.tsx";
+import { BattleLog } from "./battle-log.ts";
+import { TL, toID, type ID } from "./battle-dex.ts";
+import { SanitizedHTML } from "./panel-page.tsx";
 
 type LadderData = {
 	formatid: ID,
@@ -117,7 +117,6 @@ class LadderFormatPanel extends PSRoomPanel<LadderFormatRoom> {
 	static readonly icon = <i class="fa fa-list-ol" aria-hidden></i>;
 	override componentDidMount() {
 		const { room } = this.props;
-		room.requestLadderData('');
 		this.subscriptions.push(
 			room.subscribe((response: any) => {
 				if (response) {
@@ -138,6 +137,7 @@ class LadderFormatPanel extends PSRoomPanel<LadderFormatRoom> {
 				this.forceUpdate();
 			})
 		);
+		room.requestLadderData('');
 	}
 	showBots = false;
 	changeSearch = (e: Event) => {
@@ -151,6 +151,10 @@ class LadderFormatPanel extends PSRoomPanel<LadderFormatRoom> {
 		this.showBots = !this.showBots;
 		this.forceUpdate();
 		this.changeSearch(e);
+	};
+	refresh = () => {
+		const { room } = this.props;
+		room.requestLadderData(room.usernamePrefix, this.showBots);
 	};
 	renderHeader() {
 		if (PS.teams.usesLocalLadder) return null;
@@ -269,7 +273,7 @@ class LadderFormatPanel extends PSRoomPanel<LadderFormatRoom> {
 					</button>
 				</p>
 				<p>
-					<button class="button" data-href="ladder" data-target="replace">
+					<button class="button" onClick={this.refresh} disabled={room.loading}>
 						<i class="fa fa-refresh" aria-hidden></i> {TL`[Refresh]`}
 					</button> <a class="button" href="/view-seasonladder-gen9randombattle">
 						<i class="fa fa-trophy" aria-hidden></i> {TL`[Seasonal rankings]`}

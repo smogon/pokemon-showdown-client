@@ -3,7 +3,6 @@ const {describe, it} = require('node:test');
 
 window = global;
 
-require('../play.pokemonshowdown.com/js/battle-dex-data.js');
 require('../play.pokemonshowdown.com/js/battle-dex.js');
 require('../play.pokemonshowdown.com/js/battle-scene-stub.js');
 // global.BattleText = require('../play.pokemonshowdown.com/data/text/en.js').BattleText;
@@ -67,6 +66,69 @@ describe('Battle', () => {
 		assert.equal(zoroark.terastallized, 'Ghost');
 		assert.equal(zoroark.teraType, 'Ghost');
 		assert.deepEqual(zoroark.getTypeList(), ['Ghost']);
+	});
+
+	for (const skip of [false, true]) {
+		it(`releases Commander when Dondozo faints (${skip ? 'skipping' : 'playing'})`, () => {
+			const battle = new Battle({debug: true, log: [
+				'|gametype|doubles',
+				'|gen|9',
+				'|start',
+				'|switch|p1a: Tatsugiri|Tatsugiri|100/100',
+				'|switch|p1b: Dondozo|Dondozo|100/100',
+				'|switch|p2a: Pikachu|Pikachu|100/100',
+				'|turn|1',
+			]});
+			const [tatsugiri, dondozo] = battle.p1.active;
+			const transitions = [];
+			battle.scene.addEffect = (pokemon, id) => {
+				if (id === 'commanding') transitions.push([pokemon, pokemon.volatiles.commanding[1], battle.scene.animating]);
+			};
+			battle.scene.removeEffect = (pokemon, id) => {
+				if (id === 'commanding') transitions.push([pokemon, null, battle.scene.animating]);
+			};
+			battle.scene.animating = true;
+			battle.scene.animationOff = () => { battle.scene.animating = false; };
+			battle.scene.animationOn = () => { battle.scene.animating = true; };
+			if (skip) battle.pause();
+			battle.addBatch([
+				'|-activate|p1a: Tatsugiri|ability: Commander|[of] p1b: Dondozo',
+				'|faint|p2a: Pikachu',
+				'|turn|2',
+			]);
+			if (skip) battle.skipTurn();
+			assert.equal(tatsugiri.volatiles.commanding[1], dondozo);
+			assert.deepEqual(transitions, [[tatsugiri, dondozo, !skip]]);
+
+			battle.addBatch(['|faint|p1b: Dondozo', '|turn|3']);
+			if (skip) battle.skipTurn();
+			assert.equal(tatsugiri.volatiles.commanding, undefined);
+			assert.deepEqual(transitions, [[tatsugiri, dondozo, !skip], [tatsugiri, null, !skip]]);
+		});
+	}
+
+	it('stays caught up when resetting mid-turn after Volt Switch', () => {
+		const battle = new Battle({debug: true, log: [
+			'|start',
+			'|switch|p1a: Pikachu|Pikachu|100/100',
+			'|switch|p2a: Eevee|Eevee|100/100',
+			'|turn|1',
+			'|move|p1a: Pikachu|Volt Switch|p2a: Eevee',
+			'|-damage|p2a: Eevee|74/100',
+		]});
+		battle.pause();
+		battle.resetToCurrentTurn();
+		assert.equal(battle.p2.active[0].hp, 74);
+		assert.equal(battle.atQueueEnd, true);
+	});
+
+	it('keeps a finished battle ended when resetting with pending chat', () => {
+		const battle = new Battle({debug: true, log: ['|start', '|turn|1', '|win|Alice']});
+		battle.pause();
+		battle.addBatch(['|c| Alice|gg']);
+		assert.equal(battle.atQueueEnd, false);
+		battle.resetToCurrentTurn();
+		assert.equal(battle.ended, true);
 	});
 
 	it('preserves chat scrollback when changing viewpoint before catching up', () => {
@@ -181,6 +243,110 @@ describe('Battle', () => {
 		assert(p2kyurem.prevItem === 'Leftovers');
 
 		assert.deepEqual(p1leafeon.moveTrack, [['Knock Off', 1]]);
+	});
+});
+
+describe('Battle.getPokemon', () => {
+	it('returns null for missing protocol targets', () => {
+		const battle = new Battle({debug: true});
+		for (const id of [undefined, '', '??', 'null', 'false']) {
+			assert.equal(battle.getPokemon(id), null, String(id));
+		}
+	});
+
+	it('follows the current slots after Ally Switch, even for identical Pokémon', () => {
+		const battle = new Battle({debug: true, log: [
+			'|gametype|doubles',
+			'|start',
+			'|switch|p1a: Ditto|Ditto|100/100',
+			'|switch|p1b: Ditto|Ditto|100/100',
+			'|switch|p2a: Ditto|Ditto|100/100',
+		]});
+		const [first, second] = battle.p1.active;
+		battle.add('|swap|p1a: Ditto|1|[from] move: Ally Switch');
+		assert.equal(battle.getPokemon('p1a: Ditto'), second);
+		assert.equal(battle.getPokemon('p1b: Ditto'), first);
+		assert.equal(battle.getPokemon('p2a: Ditto'), battle.p2.active[0]);
+		// Spread move animations only have the target's slot.
+		assert.equal(battle.getPokemon('p1b: ?'), first);
+	});
+
+	it('finds a fainted ally by its old slot without moving its namesake', () => {
+		const battle = new Battle({debug: true, log: [
+			'|gametype|doubles',
+			'|start',
+			'|switch|p1a: Ditto|Ditto|100/100',
+			'|switch|p1b: Ditto|Ditto|100/100',
+		]});
+		const [survivor, ally] = battle.p1.active;
+		battle.add('|faint|p1b: Ditto');
+		assert.equal(battle.getPokemon('p1b: Ditto'), ally);
+		assert.equal(battle.getPokemon('p1: Ditto'), ally);
+		assert.equal(survivor.slot, 0);
+		assert.equal(battle.p1.active[1], null);
+	});
+
+	it('keeps a transformed Receiver in its slot when a same-named ally faints', () => {
+		const battle = new Battle({debug: true, log: [
+			'|gametype|doubles',
+			'|gen|9',
+			'|start',
+			'|switch|p1a: Ditto|Ditto|300/300',
+			'|switch|p1b: Ditto|Ditto|300/300',
+			'|switch|p2a: Passimian|Passimian, F|404/404',
+			'|switch|p2b: Geodude|Geodude, M|284/284',
+			'|-transform|p1a: Ditto|p2a: Passimian|[from] ability: Imposter',
+			'|-transform|p1b: Ditto|p2b: Geodude|[from] ability: Imposter',
+			'|faint|p1b: Ditto',
+			'|-ability|p1a: Ditto|Sturdy|[from] ability: Receiver|[of] p1b: Ditto',
+			'|move|p1a: Ditto|Seismic Toss|p2a: Passimian',
+		]});
+		const ditto = battle.p1.active[0];
+		assert.equal(ditto.slot, 0);
+		assert.equal(battle.p1.active[1], null);
+		assert.equal(ditto.getSpeciesForme(), 'Passimian');
+		assert.equal(ditto.ability, 'Sturdy');
+	});
+
+	it('only matches inactive Pokémon by name in modern logs', () => {
+		const battle = new Battle({debug: true, log: [
+			'|gametype|doubles',
+			'|start',
+			'|switch|p1a: Pikachu|Pikachu|100/100',
+			'|switch|p1b: Eevee|Eevee|100/100',
+		]});
+		const pikachu = battle.p1.active[0];
+		assert.equal(battle.getPokemon('p1: Pikachu'), null);
+		battle.add('|faint|p1b: Eevee');
+		assert.equal(battle.getPokemon('p1b: Pikachu'), null);
+		assert.equal(pikachu.slot, 0);
+		battle.add('|switch|p1a: Raichu|Raichu|100/100');
+		assert.equal(battle.getPokemon('p1: Pikachu'), pikachu);
+	});
+
+	it('can match active Pokémon by name in old replays without gametype', () => {
+		const battle = new Battle({debug: true, log: [
+			'|start',
+			'|switch|p1: Pikachu|Pikachu|100/100',
+		]});
+		assert.equal(battle.getPokemon('p1: Pikachu'), battle.p1.pokemon[0]);
+	});
+
+	it('skips a healthy benched namesake when looking up a Revival Blessing target', () => {
+		const battle = new Battle({debug: true, log: [
+			'|gametype|singles',
+			'|start',
+			'|switch|p1a: Sparky|Pikachu|100/100',
+			'|switch|p1a: Sparky|Raichu|100/100',
+		]});
+		const raichu = battle.p1.active[0];
+		battle.add('|faint|p1a: Sparky');
+		battle.add('|switch|p1a: Pawmot|Pawmot|100/100');
+		assert.equal(battle.getPokemon('p1: Sparky', true), raichu);
+		battle.add('|-heal|p1: Sparky|50/100|[from] move: Revival Blessing');
+		assert.equal(raichu.hp, 50);
+		assert.equal(raichu.fainted, false);
+		assert.equal(battle.getPokemon('p1: Sparky', true), null);
 	});
 });
 

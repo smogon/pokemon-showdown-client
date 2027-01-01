@@ -2,9 +2,8 @@ import { strict as assert } from 'node:assert';
 import { IncomingMessage, ServerResponse, type IncomingHttpHeaders } from 'node:http';
 import { Socket } from 'node:net';
 import { TLSSocket } from 'node:tls';
-import { test } from 'node:test';
+import { test } from './test-utils.ts';
 
-import { OAuth } from '../oauth.ts';
 import { ActionContext } from '../server.ts';
 
 function sameOrigin(headers: IncomingHttpHeaders, tls = false, remoteAddress = '192.0.2.1') {
@@ -12,9 +11,9 @@ function sameOrigin(headers: IncomingHttpHeaders, tls = false, remoteAddress = '
 	Object.defineProperty(socket, 'remoteAddress', { value: remoteAddress });
 	const request = new IncomingMessage(socket);
 	request.headers = headers;
-	const context = new ActionContext(request, new ServerResponse(request), { act: '' });
+	const context = new ActionContext(request, new ServerResponse(request));
 	try {
-		return OAuth.isSameOriginRequest(context);
+		return context.isSameOriginRequest();
 	} finally {
 		socket.destroy();
 	}

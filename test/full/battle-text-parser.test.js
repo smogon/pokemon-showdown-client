@@ -27,7 +27,6 @@ global.BattleText = {en: {
 	Default: {default: {hitCount: 'April hits: {NUMBER}'}},
 }};
 
-require('../../play.pokemonshowdown.com/js/battle-dex-data.js');
 require('../../play.pokemonshowdown.com/js/battle-dex.js');
 require('../../play.pokemonshowdown.com/js/battle-text-parser.js');
 const BattleTextParser = global.BattleTextParser;

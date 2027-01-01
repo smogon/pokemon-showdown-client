@@ -1,0 +1,10 @@
+---
+import SubdomainLayout from './SubdomainLayout.astro';
+
+const title = Astro.props.frontmatter?.title ?? Astro.routePattern;
+---
+<SubdomainLayout title={title}>
+	<section class="section">
+		<slot />
+	</section>
+</SubdomainLayout>

@@ -1,5 +1,11 @@
 /* eslint-disable @typescript-eslint/consistent-type-imports */
 
+type Timeout = ReturnType<typeof setTimeout>;
+
+// used in battledata but only available after a full build
+declare module '*/caches/pokemon-showdown/server/chat-formatter.ts';
+declare module '*/data/text/en.js';
+
 // dex data
 ///////////
 
@@ -27,7 +33,7 @@ type BattleTextData = {
 declare const BattleText: { [lang: string]: BattleTextData };
 type BattleUITextEntry = string | null | { [context: string]: string | null };
 declare const BattleUIText: { [lang: string]: { [english: string]: BattleUITextEntry } };
-declare const BattleFormats: { [id: string]: import('./battle-dex-data').FormatData };
+declare const BattleFormats: { [id: string]: import('./battle-dex-data.ts').FormatData };
 declare const BattlePokedex: { [id: string]: AnyObject };
 declare const BattleMovedex: { [id: string]: AnyObject };
 declare const BattleAbilities: { [id: string]: AnyObject };
