@@ -1737,7 +1737,7 @@
 		toggleAutoHardcore: function (e) {
 			var hardcoreMode = !!e.currentTarget.checked;
 			Storage.prefs('autohardcore', hardcoreMode);
-			if (hardcoreMode && !this.battle.hardcoreMode) this.$el.find('input[name=hardcoremode]').click();
+			if (hardcoreMode !== this.battle.hardcoreMode) this.$el.find('input[name=hardcoremode]').click();
 		},
 		toggleDisallowSpectators: function (e) {
 			Storage.prefs('disallowspectators', !!e.currentTarget.checked);
@@ -1753,7 +1753,7 @@
 		toggleAutoTeamSheet: function (e) {
 			var autoteamsheet = !!e.currentTarget.checked;
 			Storage.prefs('autoteamsheet', autoteamsheet);
-			if (autoteamsheet) {
+			if (autoteamsheet && this.room.side && !this.room.autoTeamSheetAccepted) {
 				this.room.send('/acceptopenteamsheets');
 				this.room.autoTeamSheetAccepted = true;
 			}

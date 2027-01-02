@@ -168,7 +168,6 @@ export class BattleRoom extends ChatRoom {
 	declare challengeMenuOpen: false;
 	declare challengingFormat: null;
 	declare challengedFormat: null;
-	isHiddenBattle = false;
 
 	override battle: Battle = null!;
 	/** Paused when not in a visible tab. */
@@ -180,6 +179,7 @@ export class BattleRoom extends ChatRoom {
 	autoTimerActivated: boolean | null = null;
 	autoTeamSheetAccepted: boolean | null = null;
 	autoHideReplayActivated: boolean | null = null;
+	isHiddenBattle = false;
 	requireForfeit = false;
 	/** should be false if we joined right after accepting or challenging a battle,
 	  * and true if we refreshed and rejoined a battle.
