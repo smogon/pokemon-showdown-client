@@ -26,6 +26,28 @@ function renders(search, row) {
 }
 
 describe('Native Pokémon property filters', () => {
+	it('groups format-banned Pokémon in blank, searched, filtered and sorted lists without hiding Illegal tags', () => {
+		const search = new DexSearch('pokemon', 'gen9ou');
+		for (const query of ['', 'mewtwo']) {
+			search.find(query);
+			const header = search.results.findIndex(row => row[0] === 'header' && row[1] === 'Banned');
+			const index = search.results.findIndex(row => row[0] === 'pokemon' && row[1] === 'mewtwo');
+			assert(header >= 0 && index > header, query);
+			assert.equal(search.getDisplayIllegalLabel('mewtwo'), 'Illegal');
+		}
+		search.find('ferrothorn');
+		assert(!search.results.some(row => row[0] === 'header' && row[1] === 'Banned'));
+		search.addFilter(['type', 'Psychic']);
+		search.sortCol = 'bst';
+		search.find('');
+		assert(search.results.some(row => row[0] === 'header' && row[1] === 'Banned'));
+		assert(!search.results.some(row => row[0] === 'pokemon' && row[1] === 'groudon'));
+		const mnm = new DexSearch('pokemon', 'gen9mixandmega');
+		mnm.addFilter(['stone', 'salamencite']);
+		mnm.find('slaking');
+		assert(!mnm.results.some(row => row[0] === 'header' && row[1] === 'Banned'));
+		assert.equal(mnm.getDisplayIllegalLabel('slaking'), 'Illegal');
+	});
 	it('recognizes VGC restricted legends even in regulations which ban them', () => {
 		for (const format of ['gen9vgc2025regi', 'gen9vgc2023regd', 'gen8vgc2022', 'gen9championsvgc2026regmd']) {
 			const search = new DexSearch('pokemon', format);

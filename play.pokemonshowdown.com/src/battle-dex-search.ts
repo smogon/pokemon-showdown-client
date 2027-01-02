@@ -348,8 +348,7 @@ export class DexSearch {
 			(['move', 'ability'].includes(this.typedSearch.searchType) ||
 				this.typedSearch.searchType === 'item' &&
 				Dex.getTeambuilderMods(this.typedSearch.formatid).includes('fortemons') ||
-				this.typedSearch.searchType === 'pokemon' && this.typedSearch.isMixAndMega() &&
-				this.filters?.some(([type]) => type === 'stone'))) {
+				this.typedSearch.searchType === 'pokemon')) {
 			this.typedSearch.getResults(this.filters, this.sortCol, this.reverseSort);
 		}
 		if (this.typedSearch) this.typedSearch.activeFilters = this.filters;
@@ -380,13 +379,51 @@ export class DexSearch {
 			}
 		}
 		if (this.typedSearch?.searchType === 'ability') this.results = this.groupBannedAbilities(this.results || []);
-		if (this.typedSearch?.searchType === 'pokemon') this.results = this.groupGods(this.results || []);
+		if (this.typedSearch?.searchType === 'pokemon') {
+			this.results = this.groupBannedPokemon(this.results || []);
+			this.results = this.groupGods(this.results);
+		}
 		this.selection = this.getFirstResultIndex();
 		return true;
 	}
 
 	private cleanSections(rows: SearchRow[]): SearchRow[] {
 		return rows.filter((row, i) => row[0] !== 'header' || (rows[i + 1] && rows[i + 1][0] !== 'header'));
+	}
+
+	private groupBannedPokemon(rows: SearchRow[]): SearchRow[] {
+		const search = this.typedSearch!;
+		const banned: SearchRow[] = [];
+		const seen: string[] = [];
+		const matches = (row: SearchRow) => {
+			if (row[0] !== 'pokemon') return false;
+			if (this.filters?.some(([type]) => type === 'stone')) {
+				const species = this.dex.species.get(row[1]);
+				if (species.requiredItems.length || species.battleOnly || species.isMega || species.isPrimal ||
+					search.filter(row, [['pokefilter', 'restricted']])) return false;
+			}
+			return search.filter(row, [['pokefilter', 'banned']]);
+		};
+		const rest = rows.filter(row => {
+			if (!matches(row)) return true;
+			if (!seen.includes(row[1])) banned.push(row);
+			seen.push(row[1]);
+			return false;
+		});
+		// Blank native searches omit the illegal complement. Show format bans
+		// here too, while unavailable species stay in the ordinary Illegal pool.
+		if (!this.query) for (const row of search.baseIllegalResults || []) {
+			if (seen.includes(row[1]) || !matches(row) || this.filters && !search.filter(row, this.filters)) continue;
+			banned.push(row);
+			seen.push(row[1]);
+		}
+		if (!banned.length) return rows;
+		if (this.sortCol && !['type', 'ability'].includes(this.sortCol)) search.sort(banned, this.sortCol, this.reverseSort);
+		const clean = this.cleanSections(rest);
+		const illegal = clean.findIndex(row => row[0] === 'header' &&
+			(row[1] === TL`Illegal results` || row[1] === TL`Illegal Pokémon`));
+		clean.splice(illegal < 0 ? clean.length : illegal, 0, ['header', TL`Banned`], ...banned);
+		return clean;
 	}
 
 	private groupBannedItems(rows: SearchRow[]): SearchRow[] {
