@@ -13,6 +13,7 @@ c.BattleLog = {escapeHTML: value => String(value)};
 c.jQuery = {};
 vm.runInContext(fs.readFileSync('play.pokemonshowdown.com/src/oldclient/search.js', 'utf8'), c);
 const {DexSearch} = c;
+const {Dex: ServerDex} = require('../../caches/pokemon-showdown/dist/sim/dex');
 const plain = value => JSON.parse(JSON.stringify(value));
 const ids = ['mega', 'fe', 'recovery', 'pivot', 'phaze', 'priority', 'removal', 'legendary', 'boxlegend',
 	'mythical', 'hazards', 'selfko', 'restricted', 'banned'];
@@ -143,7 +144,7 @@ describe('Native Pokémon property filters', () => {
 		}
 	});
 
-	it('matches the reference categories, including alternate formes and fully evolved species', () => {
+	it('matches the category filters, including alternate formes and fully evolved species', () => {
 		const search = new DexSearch('pokemon', 'gen9ou');
 		c.Dex.species.get('missingproperty');
 		assert(!search.typedSearch.filter(['pokemon', 'missingproperty'], [['!pokefilter', 'mega']]));
@@ -154,6 +155,37 @@ describe('Native Pokémon property filters', () => {
 				assert.equal(search.typedSearch.filter(['pokemon', species], [['pokefilter', id]]), expected, `${id}/${species}`);
 				assert.equal(search.typedSearch.filter(['pokemon', species], [['!pokefilter', id]]), !expected);
 			}
+		}
+	});
+
+	it('matches the server tags for every species, including inherited forme tags', () => {
+		const groups = {legendary: 'Sub-Legendary', boxlegend: 'Restricted Legendary', mythical: 'Mythical'};
+		for (const format of ['gen1ou', 'gen6ou', 'gen9ou', 'gen9championsou', 'gen9nationaldex']) {
+			const search = new DexSearch('pokemon', format);
+			const server = ServerDex.mod(ServerDex.formats.get(format).mod);
+			for (const species of server.species.all()) {
+				if (!search.dex.species.get(species.id).exists) continue;
+				for (const [id, tag] of Object.entries(groups)) {
+					const expected = species.tags.includes(tag);
+					assert.equal(search.typedSearch.filter(['pokemon', species.id], [['pokefilter', id]]),
+						expected, `${format}/${id}/${species.id}`);
+					assert.equal(search.typedSearch.filter(['pokemon', species.id], [['!pokefilter', id]]),
+						!expected, `${format}/!${id}/${species.id}`);
+				}
+			}
+		}
+	});
+
+	it('uses server classifications for Ogerpon, Terapagos, Ultra Beasts and alternate formes', () => {
+		const search = new DexSearch('pokemon', 'gen9nationaldex');
+		for (const [id, species, expected] of [
+			['legendary', 'ogerponhearthflame', true], ['mythical', 'ogerpon', false],
+			['legendary', 'okidogi', true], ['mythical', 'okidogi', false],
+			['boxlegend', 'terapagosstellar', true], ['boxlegend', 'cosmoem', true],
+			['legendary', 'nihilego', false], ['mythical', 'deoxysattack', true],
+			['boxlegend', 'mewtwomegay', true], ['legendary', 'zapdosgalar', true],
+		]) {
+			assert.equal(search.typedSearch.filter(['pokemon', species], [['pokefilter', id]]), expected, `${id}/${species}`);
 		}
 	});
 

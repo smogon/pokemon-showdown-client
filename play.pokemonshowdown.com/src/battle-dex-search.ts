@@ -79,6 +79,7 @@ const MOVE_PROPERTY_FILTERS: { [id: string]: MovePropertyDefinition } = {
 
 interface PokemonFilterDefinition {
 	name: string;
+	tag?: string;
 	aliases: string[];
 	crossEvolution?: boolean;
 	noNegate?: boolean;
@@ -91,9 +92,9 @@ const POKEMON_FILTERS: { [id: string]: PokemonFilterDefinition } = {
 	phaze: { name: "Phaze", aliases: ["phazing", "force switch"] },
 	priority: { name: "Priority", aliases: [] },
 	removal: { name: "Removal", aliases: [] },
-	legendary: { name: "Legendary", aliases: [] },
-	boxlegend: { name: "Box Legends", aliases: [] },
-	mythical: { name: "Mythical", aliases: [] },
+	legendary: { name: "Legendary", aliases: [], tag: "Sub-Legendary" },
+	boxlegend: { name: "Box Legends", aliases: [], tag: "Restricted Legendary" },
+	mythical: { name: "Mythical", aliases: [], tag: "Mythical" },
 	hazards: { name: "Hazards", aliases: [] },
 	selfko: { name: "Self KO", aliases: ["self destruct", "suicide"] },
 	restricted: { name: "Restricted", aliases: [] },
@@ -104,19 +105,6 @@ const POKEMON_FILTERS: { [id: string]: PokemonFilterDefinition } = {
 	stage3: { name: "Stage 3", aliases: ["3", "third stage", "3rd stage"], crossEvolution: true, noNegate: true },
 };
 
-const POKEMON_GROUPS: { [id: string]: readonly string[] } = {
-	legendary: ('articuno zapdos moltres raikou entei suicune regirock regice registeel latias latios ' +
-		'uxie mesprit azelf heatran regigigas cresselia cobalion terrakion virizion tornadus thundurus landorus ' +
-		'typenull silvally tapukoko tapulele tapubulu tapufini cosmog cosmoem nihilego buzzwole pheromosa ' +
-		'xurkitree celesteela kartana guzzlord poipole naganadel stakataka blacephalon kubfu urshifu regieleki ' +
-		'regidrago glastrier spectrier enamorus wochien chienpao tinglu chiyu terapagos').split(' '),
-	boxlegend: ('mewtwo lugia hooh kyogre groudon rayquaza dialga palkia giratina reshiram zekrom kyurem ' +
-		'xerneas yveltal zygarde solgaleo lunala necrozma zacian zamazenta eternatus calyrex koraidon miraidon').split(' '),
-	mythical: ('mew celebi jirachi deoxys phione manaphy darkrai shaymin arceus victini keldeo meloetta ' +
-		'genesect diancie hoopa volcanion magearna marshadow zeraora meltan melmetal zarude pecharunt ogerpon ' +
-		'okidogi munkidori fezandipiti').split(' '),
-
-};
 const POKEMON_UTILITY_MOVES: { [id: string]: string[] } = {
 	recovery: ('healorder junglehealing milkdrink moonlight morningsun recover roost shoreup slackoff ' +
 		'softboiled strengthsap synthesis wish').split(' '),
@@ -2558,7 +2546,8 @@ class BattlePokemonSearch extends BattleTypedSearch<'pokemon'> {
 			}
 			return this.bannedPokemon.includes(species.id);
 		}
-		if (POKEMON_GROUPS[id]) return POKEMON_GROUPS[id].includes(toID(species.baseSpecies || species.name));
+		const tag = POKEMON_FILTERS[id]?.tag;
+		if (tag) return species.tags.includes(tag);
 		if (id.startsWith('stage')) {
 			let stage = 1;
 			let current = species;

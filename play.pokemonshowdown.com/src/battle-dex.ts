@@ -1041,6 +1041,10 @@ export const Dex = new class implements ModdedDex {
 				if (!data.tier && data.baseSpecies && toID(data.baseSpecies) !== id) {
 					data.tier = this.species.get(data.baseSpecies).tier;
 				}
+				// Alternate formes inherit tags unless they explicitly override them, as on the server.
+				if (!data.tags && data.baseSpecies && toID(data.baseSpecies) !== id) {
+					data.tags = this.species.get(data.baseSpecies).tags;
+				}
 				data.nfe = data.id === 'dipplin' || !!(data as Species).evos?.some(evo => {
 					const evoSpecies = this.species.get(evo);
 					return !evoSpecies.isNonstandard || evoSpecies.isNonstandard === data.isNonstandard ||
