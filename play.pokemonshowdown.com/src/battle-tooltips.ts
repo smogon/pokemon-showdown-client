@@ -15,6 +15,9 @@ import { BattleLog } from "./battle-log.ts";
 import { Move, BattleNatures } from "./battle-dex-data.ts";
 import { BattleTextParser } from "./battle-text-parser.ts";
 
+type StatPreviewPokemon = Pick<Pokemon, 'name' | 'item' | 'megaItem' | 'prevItem' | 'baseAbility' |
+	'ability' | 'volatiles' | 'getSpecies'>;
+
 export class ModifiableValue {
 	value = 0;
 	maxValue = 0;
@@ -1676,6 +1679,72 @@ export class BattleTooltips {
 		};
 	}
 
+	/** Public format data, kept separate from boosts, status, Tera and Transform. */
+	renderDataPreview(pokemon: Pokemon | null, speciesName?: string): string {
+		const battle = this.battle;
+		const name = pokemon?.volatiles.transform ? pokemon.details.split(',')[0] : pokemon?.getSpeciesForme();
+		const species = battle.dex.species.get(speciesName || name || pokemon?.speciesForme || '');
+		if (!species.exists) return '';
+		const set = {
+			species: species.name, name: pokemon?.name || species.name,
+			item: pokemon?.megaItem || pokemon?.item || pokemon?.prevItem || '', teraType: pokemon?.teraType,
+		};
+		const preview: StatPreviewPokemon = {
+			name: set.name, item: set.item, megaItem: pokemon?.megaItem || '', prevItem: '',
+			baseAbility: pokemon?.baseAbility || '', ability: pokemon?.ability || '',
+			volatiles: {}, getSpecies: () => species,
+		};
+		let states = this.getSpeedSpecies(preview);
+		if (Dex.getTeambuilderMods(battle.format.id).includes('godlygift') && pokemon) {
+			const team = pokemon.side.pokemon.map(member => ({
+				species: member.details.split(',')[0] || member.speciesForme, item: member.megaItem || member.item, moves: [],
+			}));
+			states = [{ ...species, baseStats: Dex.getTeambuilderStats(species, battle.format.id, set,
+				team, pokemon.side.pokemon.indexOf(pokemon)) }];
+		}
+		if (Dex.getTeambuilderMods(battle.format.id).includes('natureswap')) {
+			const natures = pokemon?.nature ? [pokemon.nature] : Object.keys(BattleNatures) as Dex.NatureName[];
+			states = states.flatMap(state => natures.map(nature =>
+				({ ...state, baseStats: Dex.getNatureSwapStats(state.baseStats, BattleNatures[nature]) })));
+		}
+		const transformedSet = { ...set, item: pokemon?.megaItem || '' };
+		const changed = Dex.getTeambuilderSpecies(species, battle.format.id, transformedSet);
+		let types = Dex.getTeambuilderTypes(species, battle.format.id, transformedSet);
+		if (!types.length) types = species.types;
+		if (pokemon?.moddedType.length) types = pokemon.moddedType;
+		const escape = BattleLog.escapeHTML;
+		const tierTable = battle.format.isNatDex ?
+			window.BattleTeambuilderTable?.[battle.format.isChampions ? 'natdexchampions' : 'gen9natdex'] : null;
+		const tier = tierTable?.overrideTier?.[species.id] || species.tier;
+		let html = `<li class="result"><span class="col numcol">${escape(tier)}</span>` +
+			`<span class="col iconcol"><span style="${Dex.getPokemonIcon(species.name)}"></span></span>` +
+			`<span class="col pokemonnamecol">${escape(species.name)}</span>` +
+			`<span class="col typecol" style="width:${Math.max(68, types.length * 34)}px">` +
+			types.map(type => Dex.getTypeIcon(type)).join('') + '</span>';
+		if (battle.gen >= 3) {
+			const abilities = changed.abilities;
+			const hidden = [abilities.H, abilities.S && `(${abilities.S})`].filter(Boolean);
+			html += '<span style="float:left;min-height:26px">' +
+				`<span class="col ${abilities[1] ? 'twoabilitycol' : 'abilitycol'}">${escape(abilities[0] || '')}` +
+				(abilities[1] ? `<br />${escape(abilities[1])}` : '') + '</span>' +
+				`<span class="col ${hidden.length > 1 ? 'twoabilitycol' : 'abilitycol'}"><em>` +
+				hidden.map(ability => escape(ability!)).join('<br />') + '</em></span></span>';
+		}
+		const range = (values: number[]) => {
+			const min = Math.min(...values), max = Math.max(...values);
+			return min === max ? `${min}` : `${min}–${max}`;
+		};
+		html += '<span style="float:left;min-height:26px">';
+		Dex.statNames.forEach(stat => {
+			if (battle.gen === 1 && stat === 'spd') return;
+			html += `<span class="col statcol"><em>${escape(TL.statShort[stat])}</em><br />` +
+				range(states.map(state => state.baseStats[stat])) + '</span>';
+		});
+		html += `<span class="col bstcol"><em>BST<br />${range(states.map(state =>
+			Object.values(state.baseStats).reduce((a, b) => a + b, 0)))}</em></span></span></li>`;
+		return `<div class="message"><ul class="utilichart">${html}<li style="clear:both"></li></ul></div>`;
+	}
+
 	private hasCustomStatRules() {
 		const battle = this.battle;
 		const known = Dex.getTeambuilderMods(battle.format.id);
@@ -1684,7 +1753,7 @@ export class BattleTooltips {
 				.includes(toID(rule).replace(/mod$/, '')) && !known.includes(toID(rule).replace(/mod$/, '')));
 	}
 
-	private getSpeedSpecies(pokemon: Pokemon): Dex.Species[] {
+	private getSpeedSpecies(pokemon: StatPreviewPokemon): Dex.Species[] {
 		const battle = this.battle;
 		const prefix = `gen9${battle.format.isChampions ? 'champions' : ''}`;
 		const custom = this.hasCustomStatRules();
@@ -1695,7 +1764,7 @@ export class BattleTooltips {
 		return prefixes.flatMap(formatPrefix => this.modifiedSpeedSpecies(pokemon, formatPrefix));
 	}
 
-	private modifiedSpeedSpecies(pokemon: Pokemon, prefix: string): Dex.Species[] {
+	private modifiedSpeedSpecies(pokemon: StatPreviewPokemon, prefix: string): Dex.Species[] {
 		const battle = this.battle;
 		let species = pokemon.getSpecies();
 		const transformed = pokemon.volatiles.transform?.[1] as Pokemon | undefined;

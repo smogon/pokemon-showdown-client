@@ -129,6 +129,7 @@ class PSPrefs extends PSStreamModel<string | null> {
 	ignorenicks: boolean | null = null;
 	ignorespects: boolean | null = null;
 	ignoreopp: boolean | null = null;
+	datapreview: boolean | null = null;
 	autotimer: boolean | null = null;
 	autohardcore: boolean | null = null;
 	spectatefromstart: boolean | null = null;

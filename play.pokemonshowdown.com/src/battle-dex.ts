@@ -365,6 +365,29 @@ export const Dex = new class implements ModdedDex {
 	})();
 
 	loadedSpriteData = { xy: 1, bw: 0 };
+	private teambuilderData: Promise<void> | null = null;
+	loadTeambuilderData(): Promise<void> {
+		if (window.BattleTeambuilderTable) return Promise.resolve();
+		if (this.teambuilderData) return this.teambuilderData;
+		this.teambuilderData = new Promise<void>((resolve, reject) => {
+			const script = document.createElement('script');
+			script.src = `${Config.testclient ? '' : this.resourcePrefix}data/teambuilder-tables.js`;
+			script.onload = () => {
+				if (window.BattleTeambuilderTable) {
+					resolve();
+				} else {
+					this.teambuilderData = null;
+					reject(new Error('Unable to load teambuilder data'));
+				}
+			};
+			script.onerror = () => {
+				this.teambuilderData = null;
+				reject(new Error('Unable to load teambuilder data'));
+			};
+			document.head.appendChild(script);
+		});
+		return this.teambuilderData;
+	}
 	loadedTextData: { [lang: string]: 1 | Promise<void> } = { en: 1 };
 	moddedDexes: { [mod: string]: ModdedDex } = {};
 

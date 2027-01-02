@@ -175,6 +175,9 @@ export const translations: TranslationCatalog = {
 	"Real Bulk": null,
 	"Banned Fortemons Moves": null,
 	"Banned Pokémon": null,
+	"Pokémon not found.": null,
+	"No revealed Pokémon are available to preview yet.": null,
+	"Unable to load data preview.": null,
 
 	// #endregion Generic UI
 
@@ -347,6 +350,7 @@ export const translations: TranslationCatalog = {
 	"Password (confirm)": null,
 	"An Electric-type mouse that is the mascot of the Pokémon franchise.": null,
 	"What is this Pokémon?": null,
+	"Data preview (local)": null,
 
 	// #endregion Popups
 
@@ -519,6 +523,7 @@ export const translations: TranslationCatalog = {
 	"Not revealed": null,
 	"Battle controls": null,
 	"Include bot battles": null,
+	"Battle options": null,
 
 	// #endregion Battle
 
@@ -639,6 +644,7 @@ export const translations: TranslationCatalog = {
 	"You are not a player in this battle": null,
 	"Can only be used in a DM.": null,
 	"Please wait 5 seconds before challenging again.": null,
+	"Use /dp in a battle chat.": null,
 
 	// #endregion Chat
 

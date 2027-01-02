@@ -132,7 +132,80 @@ export class BattleScene implements BattleSceneStub {
 		// reset() is called during battle initialization, so it doesn't need to be called here
 	}
 
+	private dataPreviews: { pokemon: Pokemon, html: string, key: string, signature: string }[] = [];
+	private dataPreviewLoading = false;
+	private dataPreviewGeneration = 0;
+
+	updateDataPreview(changedPokemon?: Pokemon) {
+		if (!this.battle.dataPreview) return;
+		if (!window.BattleTeambuilderTable) {
+			if (!this.dataPreviewLoading) {
+				this.dataPreviewLoading = true;
+				void Dex.loadTeambuilderData().then(() => {
+					this.dataPreviewLoading = false;
+					if (this.battle) this.updateDataPreview();
+				}).catch(() => {
+					if (this.battle) this.log.add(['error', TL`Unable to load data preview.`]);
+				});
+			}
+			return;
+		}
+		const pokemon = this.battle.sides.flatMap(side => side.active);
+		if (changedPokemon && !pokemon.includes(changedPokemon)) pokemon.push(changedPokemon);
+		pokemon.forEach(member => {
+			if (!member?.details || !member.speciesForme) return;
+			let entry = this.dataPreviews.find(preview => preview.pokemon === member);
+			if (!entry) {
+				entry = { pokemon: member, html: '', signature: '', key: `datapreview${this.dataPreviews.length + 1}` };
+				this.dataPreviews.push(entry);
+			}
+			const present = this.log.innerElem.querySelector(`.uhtml-${entry.key}`) ||
+				this.log.preemptElem?.querySelector(`.uhtml-${entry.key}`);
+			const signature = JSON.stringify([this.battle.format.id, this.battle.rules, member.details,
+				member.name, member.getSpeciesForme(), !!member.volatiles.transform, member.item, member.megaItem,
+				member.prevItem, member.baseAbility, member.ability, member.nature, member.teraType, member.moddedType,
+				Dex.getTeambuilderMods(this.battle.format.id).includes('godlygift') ? member.side.pokemon.map(teammate =>
+					[teammate.details, teammate.megaItem, teammate.item]) : null]);
+			if (entry.signature === signature && present) return;
+			const html = this.tooltips.renderDataPreview(member);
+			if (!html) return;
+			entry.signature = signature;
+			if (entry.html === html && present) return;
+			this.log.changeUhtml(entry.key, html, !present);
+			entry.html = html;
+		});
+	}
+
+	showDataPreview(target: string): string | undefined {
+		const generation = ++this.dataPreviewGeneration;
+		if (!window.BattleTeambuilderTable) {
+			void Dex.loadTeambuilderData().then(() => {
+				if (this.battle && generation === this.dataPreviewGeneration) {
+					const error = this.showDataPreview(target);
+					if (error) this.log.add(['error', error]);
+				}
+			}).catch(() => {
+				if (this.battle && generation === this.dataPreviewGeneration) {
+					this.log.add(['error', TL`Unable to load data preview.`]);
+				}
+			});
+			return;
+		}
+		const team = !target || toID(target) === 'team';
+		const species = team ? null : this.battle.dex.species.get(target);
+		if (species && !species.exists) return TL`Pokémon not found.`;
+		const pokemon = this.battle.sides.flatMap(side => side.pokemon).filter(member =>
+			member.details && member.speciesForme && (team ||
+				this.battle.dex.species.get(member.details.split(',')[0]).id === species!.id));
+		const cards = pokemon.map(member => this.tooltips.renderDataPreview(member)).filter(Boolean);
+		if (!cards.length && species) cards.push(this.tooltips.renderDataPreview(null, species.name));
+		if (!cards.length) return TL`No revealed Pokémon are available to preview yet.`;
+		this.log.changeUhtml('commanddatapreview', cards.join(''), true);
+	}
+
 	reset() {
+		this.dataPreviews = [];
+		this.dataPreviewGeneration++;
 		this.updateGen();
 
 		// Log frame

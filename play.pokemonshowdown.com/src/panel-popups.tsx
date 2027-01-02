@@ -1766,6 +1766,13 @@ class BattleOptionsPanel extends PSRoomPanel {
 		room.battle.ignoreOpponent = value;
 		room.battle.resetToCurrentTurn();
 	};
+	handleDataPreview = (ev: Event) => {
+		const enabled = (ev.currentTarget as HTMLInputElement).checked;
+		const room = this.getBattleRoom();
+		if (!room) return this.close();
+		PS.prefs.set('datapreview', enabled);
+		room.battle.setDataPreview(enabled);
+	};
 	handleIgnoreNicks = (ev: Event | boolean) => {
 		const value = typeof ev === "object" ?
 			(ev.currentTarget as HTMLInputElement).checked :
@@ -1870,6 +1877,14 @@ class BattleOptionsPanel extends PSRoomPanel {
 							checked={battleRoom.battle.ignoreOpponent}
 							type="checkbox" onChange={this.handleIgnoreOpponent}
 						/> {TL`Ignore opponent`}
+					</label>
+				</p>
+				<p>
+					<label class="checkbox">
+						<input
+							name="datapreview" type="checkbox" checked={battleRoom.battle.dataPreview}
+							onChange={this.handleDataPreview}
+						/> {TL`Data preview (local)`}
 					</label>
 				</p>
 				<p>

@@ -573,6 +573,12 @@ export class ChatRoom extends PSRoom {
 			});
 		},
 
+		'dp,datapreview'(target) {
+			if (!this.battle) return this.errorReply(TL`Use /dp in a battle chat.`);
+			const error = this.battle.scene.showDataPreview(target);
+			if (error) this.errorReply(error);
+		},
+
 		// battle-specific commands
 		// ------------------------
 		'play'() {

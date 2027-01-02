@@ -1186,6 +1186,7 @@ export class Battle {
 	hardcoreMode = false;
 	ignoreNicks = !!Dex.prefs('ignorenicks');
 	ignoreOpponent = !!Dex.prefs('ignoreopp');
+	dataPreview = !!Dex.prefs('datapreview');
 	ignoreSpects = !!Dex.prefs('ignorespects');
 	debug: boolean;
 	joinButtons = false;
@@ -2671,7 +2672,12 @@ export class Battle {
 				} else {
 					const types = Dex.sanitizeName(args[3] || '???');
 					// Kind of a hack/hardcode protocol for now due to time constraints, should be expanded upon later
-					if (fromeffect.id.startsWith('format')) {
+					const formatTypes = kwArgs.silent && !kwArgs.from && (
+						this.rules['Bonus Type Mod'] || this.rules['Cross Evolution Mod'] ||
+						Dex.getTeambuilderMods(this.format.id).some(mod =>
+							['mixandmega', 'crossevolution', 'bonustype', 'camomons', 'camove', 'typemons'].includes(mod))
+					);
+					if (fromeffect.id.startsWith('format') || formatTypes) {
 						poke.moddedType = types.split('/') as Dex.TypeName[];
 					}
 					poke.removeVolatile('typeadd' as ID);
@@ -3947,6 +3953,11 @@ export class Battle {
 			}
 		}
 
+		if (this.dataPreview && ['switch', 'drag', 'replace', 'detailschange', '-formechange', '-mega',
+			'-primal', '-burst', '-ability', '-item', '-enditem', '-start', '-end'].includes(args[0])) {
+			this.scene.updateDataPreview(this.getPokemon(args[1]) || undefined);
+		}
+
 		// Replays before clicking "Play" will pause themselves on the line before `|start`
 		if (nextLine.startsWith('|start') || args[0] === 'start' || args[0] === 'teampreview') {
 			if (this.turn === -1) {
@@ -3954,6 +3965,10 @@ export class Battle {
 				this.scene.updateBgm();
 			}
 		}
+	}
+	setDataPreview(enabled: boolean) {
+		this.dataPreview = enabled;
+		if (enabled) this.scene.updateDataPreview();
 	}
 	checkActive(poke: Pokemon) {
 		if (!poke.side.active[poke.slot]) {
