@@ -22,6 +22,11 @@ describe('PSSearchResults', () => {
 		const item = {id: '', name: ''};
 		const ability = {id: '', name: 'No Ability'};
 		const search = {
+			getBaseStats(pokemon) { return pokemon.baseStats; },
+			getDisplayTypes(pokemon) { return pokemon.types; },
+			getAbilities(pokemon) { return pokemon.abilities; },
+			getStonePreview() { return null; },
+			isNoHoldsBarred() { return false; },
 			dex: {
 				items: {get() { return item; }},
 				abilities: {get() { return ability; }},
@@ -48,6 +53,11 @@ describe('PSSearchResults', () => {
 				abilities: {},
 			};
 			const search = {
+			getBaseStats(pokemon) { return pokemon.baseStats; },
+			getDisplayTypes(pokemon) { return pokemon.types; },
+			getAbilities(pokemon) { return pokemon.abilities; },
+			getStonePreview() { return null; },
+			isNoHoldsBarred() { return false; },
 				dex: {
 					gen: 2,
 					species: {get() { return pokemon; }},

@@ -1381,6 +1381,21 @@ export type MoveTarget = 'normal' | 'any' | 'adjacentAlly' | 'adjacentFoe' | 'ad
 	'allAdjacent' | 'allAdjacentFoes' | 'allies' | // spread
 	'allySide' | 'foeSide' | 'allyTeam' | 'all'; // side and field
 
+export interface MoveFilterData {
+	boosts?: { [stat: string]: number };
+	self?: { boosts?: { [stat: string]: number } };
+	selfBoost?: { boosts?: { [stat: string]: number } };
+	volatileStatus?: string;
+	sideCondition?: string;
+	selfSwitch?: boolean | string;
+	forceSwitch?: boolean;
+	selfdestruct?: boolean | string;
+	breaksProtect?: boolean;
+	willCrit?: boolean;
+	mindBlownRecoil?: boolean;
+	damageCallback?: boolean;
+}
+
 export class Move implements Effect {
 	// effect
 	readonly effectType = 'Move';
@@ -1399,6 +1414,7 @@ export class Move implements Effect {
 	readonly pressureTarget: MoveTarget;
 	readonly flags: Readonly<MoveFlags>;
 	readonly critRatio: number;
+	readonly filterData: Readonly<MoveFilterData>;
 	readonly damage?: number | 'level' | false | null;
 
 	readonly desc: string;
@@ -1440,6 +1456,7 @@ export class Move implements Effect {
 		this.target = data.target || 'normal';
 		this.pressureTarget = data.pressureTarget || this.target;
 		this.flags = data.flags || {};
+		this.filterData = data.filterData || {};
 		this.critRatio = data.critRatio === 0 ? 0 : (data.critRatio || 1);
 		this.damage = data.damage;
 

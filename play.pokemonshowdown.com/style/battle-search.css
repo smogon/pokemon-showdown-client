@@ -418,3 +418,39 @@
 .dark .dexlist a:hover .col {
 	color: #FFF;
 }
+
+.dexlist .move-property-row .namecol {
+	width: max-content;
+	min-width: 170px;
+	max-width: calc(100% - 125px);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.dexlist .move-property-row .typecol {
+	width: 70px;
+	white-space: nowrap;
+}
+
+.dexlist li > a { position: relative; }
+.dexlist .donor-icon {
+	position: absolute;
+	right: 4px;
+	top: 0;
+	width: 40px;
+	height: 30px;
+	transform: scale(.8);
+	transform-origin: right center;
+}
+.dexlist .iconcol .donor-icon { position: static; display: block; }
+
+.dexlist .typecol.multiple-types {
+	padding-top: 1px;
+	height: 28px;
+	line-height: 14px;
+	font-size: 0;
+}
+.dexlist .typecol.multiple-types img {
+	vertical-align: top;
+}

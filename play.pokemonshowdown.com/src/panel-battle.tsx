@@ -610,6 +610,9 @@ export class BattlePanel<T extends BattleRoom = BattleRoom> extends PSRoomPanel<
 			$logFrame: $elem.find('.battle-log'),
 		}));
 		const scene = battle.scene as BattleScene;
+		preact.render(<div style="padding:3px;text-align:right">
+			<button class="button small" data-href="battleoptions">{TL`Battle options`}</button>
+		</div>, scene.$options[0]);
 		room.log = scene.log;
 		room.log.getHighlight = room.handleHighlight;
 		room.log.isIgnored = room.isIgnored;

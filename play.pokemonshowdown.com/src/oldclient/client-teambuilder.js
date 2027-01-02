@@ -47,6 +47,7 @@
 			'change input.teamnameedit': 'teamNameChange',
 			'click button.formatselect': 'selectFormat',
 			'change input[name=nickname]': 'nicknameChange',
+			'input input[name=nickname]': 'nicknameInput',
 
 			// misc
 			'click input[name=teamprivacy]': 'privacyChange',
@@ -1372,7 +1373,7 @@
 			buf += itemicon;
 			buf += '</div>';
 			buf += '<div class="setcell setcell-typeicons">';
-			var types = species.types;
+			var types = Dex.getTeambuilderTypes(species, this.curTeam.format, set);
 			if (types) {
 				for (var i = 0; i < types.length; i++) buf += Dex.getTypeIcon(types[i]);
 			}
@@ -1632,6 +1633,20 @@
 			if (this.curTeam.gen === 5 && !Dex.loadedSpriteData['bw']) Dex.loadSpriteData('bw');
 			this.update();
 		},
+		nicknameInput: function (e) {
+			if (!Dex.isNicknameFormat(this.curTeam.format)) return;
+			var i = +$(e.currentTarget).closest('li').attr('value');
+			var set = this.curSetList[i];
+			set.name = $.trim(e.currentTarget.value).replace(/\|/g, '');
+			if (set !== this.curSet) return;
+			this.updateTypePreview();
+			this.updateStatGraph();
+			if (this.curChartType === 'stats') this.updateStatForm();
+			if (this.search && (this.curChartType === 'ability' || this.curChartType === 'move')) {
+				this.search.find('');
+			}
+		},
+
 		nicknameChange: function (e) {
 			var i = +$(e.currentTarget).closest('li').attr('value');
 			var set = this.curSetList[i];
@@ -2046,6 +2061,14 @@
 			}
 			return buf;
 		},
+		updateTypePreview: function () {
+			if (!this.curSet) return;
+			var species = this.curTeam.dex.species.get(this.curSet.species);
+			var types = Dex.getTeambuilderTypes(species, this.curTeam.format, this.curSet);
+			var html = types.map(function (type) { return Dex.getTypeIcon(type); }).join('');
+			var cell = this.$('.setcell-typeicons');
+			if (cell.html() !== html) cell.html(html);
+		},
 		updatePokemonSprite: function () {
 			var set = this.curSet;
 			if (!set) return;
@@ -2063,6 +2086,7 @@
 				this.$('.setcol-details .itemicon').css('background', 'none');
 			}
 
+			this.updateTypePreview();
 			this.updateStatGraph();
 		},
 		updateStatGraph: function () {
@@ -2191,10 +2215,13 @@
 					this.$chart.scrollTop(0);
 				}
 				this.search.$inputEl = $inputEl;
+				this.search.engine.team = this.curSetList;
+				this.search.engine.teamIndex = this.curSetList.indexOf(this.curSet);
+				this.search.engine.moveSlot = /^move[1-4]$/.test(this.curChartName) ? Number(this.curChartName.slice(4)) - 1 : -1;
 				this.search.setType(type, this.curTeam.format || 'gen9', this.curSet, cur);
 				this.qInitial = q;
 				this.search.qName = this.curChartName;
-				if (wasIncomplete) {
+				if (wasIncomplete && !(type === 'move' && this.curTeam.dex.moves.get(q).exists)) {
 					if (this.search.find(q)) {
 						if (this.search.q) this.$chart.find('a').first().addClass('hover');
 					}
@@ -2316,7 +2343,7 @@
 			var set = this.curSet;
 			var species = this.curTeam.dex.species.get(this.curSet.species);
 
-			var baseStats = species.baseStats;
+			var baseStats = Dex.getTeambuilderStats(species, this.curTeam.format, set, this.curSetList);
 
 			buf += '<div class="resultheader"><h3>EVs</h3></div>';
 			buf += '<div class="statform">';
@@ -3168,6 +3195,7 @@
 			this.chartSet(val, true);
 		},
 		chartKeydown: function (e) {
+			if (e.keyCode === 188 && this.search.engine.isCoverageQuery(e.currentTarget.value)) return;
 			var modifier = (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.cmdKey);
 			if (e.keyCode === 13 || (e.keyCode === 9 && !modifier)) { // enter/tab
 				if (!(this.curChartType in this.searchChartTypes)) return;
@@ -3452,6 +3480,7 @@
 				}
 				break;
 			}
+			this.updateTypePreview();
 			this.save();
 		},
 		unChooseMove: function (moveName) {
@@ -3593,13 +3622,24 @@
 		},
 		setPokemon: function (val, selectNext) {
 			var set = this.curSet;
+			var selection = this.search.engine.getPokemonSelection(val);
+			val = selection.species;
 			var species = this.curTeam.dex.species.get(val);
+			var filteredItem = this.search.engine.getPokemonFilterItem();
 			if (!species.exists || set.species === species.name) {
+				if (species.exists && (filteredItem || selection.nickname)) {
+					if (filteredItem) set.item = filteredItem;
+					if (selection.nickname) {
+						set.name = selection.nickname;
+						set.ability = Dex.getTeambuilderSpecies(species, this.curTeam.format, set).abilities[0];
+					}
+					this.updateSetTop();
+				}
 				if (selectNext) this.$('input[name=item]').select();
 				return;
 			}
 
-			set.name = "";
+			set.name = selection.nickname || "";
 			set.species = val;
 			if (set.level) delete set.level;
 			if (this.curTeam && this.curTeam.format) {
@@ -3635,7 +3675,8 @@
 			} else {
 				set.item = '';
 			}
-			set.ability = species.abilities['0'];
+			if (filteredItem) set.item = filteredItem;
+			set.ability = Dex.getTeambuilderSpecies(species, this.curTeam.format, set).abilities[0];
 
 			set.moves = [];
 			set.evs = {};
@@ -3676,7 +3717,7 @@
 			if (!set.level) set.level = usesStatPoints ? Dex.formats.get(this.curTeam.format).defaultLevel : 100;
 			if (typeof set.ivs[stat] === 'undefined') set.ivs[stat] = 31;
 
-			var baseStat = species.baseStats[stat];
+			var baseStat = Dex.getTeambuilderStats(species, this.curTeam.format, set, this.curSetList)[stat];
 			var iv = (set.ivs[stat] || 0);
 			if (this.curTeam.gen <= 2) iv &= 30;
 			var ev = set.evs[stat];
@@ -3696,11 +3737,11 @@
 				val = Math.floor(Math.floor(2 * baseStat + iv) * set.level / 100 + 5);
 			}
 			if (natureOverride) {
-				val *= natureOverride;
+				val *= Dex.getTeambuilderNatureMultiplier(natureOverride, this.curTeam.format);
 			} else if (BattleNatures[set.nature] && BattleNatures[set.nature].plus === stat) {
 				val *= 1.1;
 			} else if (BattleNatures[set.nature] && BattleNatures[set.nature].minus === stat) {
-				val *= 0.9;
+				val *= Dex.getTeambuilderNatureMultiplier(0.9, this.curTeam.format);
 			}
 			if (!usesStatPoints && !supportsEVs) {
 				var friendshipValue = Math.floor((70 / 255 / 10 + 1) * 100);

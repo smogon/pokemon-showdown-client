@@ -374,3 +374,73 @@
 .utilichart .ppsortcol {
 	width: 23px;
 }
+
+.utilichart .mnm-stone-row .namecol { width: 125px; }
+.utilichart .mnm-stone-row .abilitycol { width: 90px; }
+@media (max-width: 640px) {
+	.utilichart .mnm-stone-row .itemiconcol,
+	.utilichart .mnm-stone-row .bstcol,
+	.utilichart .mnm-stone-row .filtercol { display: none; }
+	.utilichart .mnm-stone-row .namecol { width: 74px; font-size: 8pt; line-height: 13px; height: 28px; padding-top: 1px; }
+	.utilichart .mnm-stone-row .typecol { width: 34px; height: 28px; padding-top: 1px; }
+	.utilichart .mnm-stone-row .typecol img { display: block; }
+	.utilichart .mnm-stone-row .abilitycol { width: 64px; font-size: 7pt; white-space: normal; line-height: 13px; height: 28px; padding-top: 1px; }
+	.utilichart .mnm-stone-row .statcol { width: 18px; padding-right: 2px; font-size: 7pt; }
+}
+
+.utilichart .prioritysortcol {
+	width: 38px;
+}
+
+.utilichart .filter-header {
+	contain: none;
+	height: auto;
+	min-height: 33px;
+	max-height: none;
+	overflow: visible;
+}
+.utilichart .filter-header p,
+.utilichart .dexlist-filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
+	height: auto;
+	white-space: normal;
+}
+
+.utilichart .move-property-row .namecol {
+	width: max-content;
+	min-width: 170px;
+	max-width: calc(100% - 125px);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.utilichart .move-property-row .typecol {
+	width: 70px;
+	white-space: nowrap;
+}
+
+.utilichart li > a { position: relative; }
+.utilichart .donor-icon {
+	position: absolute;
+	right: 4px;
+	top: 0;
+	width: 40px;
+	height: 30px;
+	transform: scale(.8);
+	transform-origin: right center;
+}
+.utilichart .iconcol .donor-icon { position: static; display: block; }
+
+.utilichart .typecol.multiple-types {
+	padding-top: 1px;
+	height: 28px;
+	line-height: 14px;
+	font-size: 0;
+}
+.utilichart .typecol.multiple-types img {
+	vertical-align: top;
+}

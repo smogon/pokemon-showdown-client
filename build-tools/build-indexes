@@ -256,6 +256,16 @@ console.log("DONE");
  * Build teambuilder-tables.js
  *********************************************************/
 
+function moveFilterData(move) {
+	const data = {};
+	for (const key of ['boosts', 'self', 'selfBoost', 'volatileStatus', 'sideCondition', 'selfSwitch', 'forceSwitch',
+		'selfdestruct', 'breaksProtect', 'willCrit', 'mindBlownRecoil']) {
+		if (move[key]) data[key] = move[key];
+	}
+	if (move.damageCallback) data.damageCallback = true;
+	return data;
+}
+
 process.stdout.write("Building `data/teambuilder-tables.js`... ");
 
 {
@@ -1216,10 +1226,12 @@ process.stdout.write("Building `data/teambuilder-tables.js`... ");
 	// Client relevant data that should be overridden by past gens and mods
 	const overrideSpeciesKeys = [
 		'abilities', 'baseStats', 'cosmeticFormes', 'isNonstandard', 'requiredItems', 'types', 'unreleasedHidden',
+		'prevo', 'evos', 'nfe', 'battleOnly',
 	];
 	// Descs omitted (they're all compiled into data/text/*)
 	const overrideMoveKeys = [
 		'accuracy', 'basePower', 'category', 'flags', 'isNonstandard', 'pp', 'priority', 'target', 'type',
+		'secondaries', 'status', 'heal', 'recoil', 'multihit', 'critRatio', 'damage', 'ohko', 'zMove',
 	];
 	const overrideAbilityKeys = ['flags', 'isNonstandard', 'rating'];
 	const overrideItemKeys = ['fling', 'isNonstandard', 'naturalGift'];
@@ -1334,6 +1346,9 @@ process.stdout.write("Building `data/teambuilder-tables.js`... ");
 		for (const id in modData.Moves) {
 			const modEntry = modDex.moves.get(id);
 			const parentEntry = parentDex.moves.get(id);
+			if (JSON.stringify(moveFilterData(modEntry)) !== JSON.stringify(moveFilterData(parentEntry))) {
+				overrideMoveData[id] = { filterData: moveFilterData(modEntry) };
+			}
 			for (const key of overrideMoveKeys) {
 				if (key === 'category' && modDex.gen <= 3) continue;
 				if (JSON.stringify(modEntry[key]) !== JSON.stringify(parentEntry[key])) {
@@ -1368,6 +1383,92 @@ process.stdout.write("Building `data/teambuilder-tables.js`... ");
 				}
 			}
 		}
+	}
+
+	const { Format } = require('../caches/pokemon-showdown/dist/sim/dex-formats');
+	const teambuilderFormats = [...Dex.formats.all()];
+	for (const data of require('./teambuilder-formats')) {
+		if (!Dex.formats.get(data.name).exists) teambuilderFormats.push(new Format(data));
+	}
+
+	BattleTeambuilderTable.bannedMoves = {};
+	BattleTeambuilderTable.restrictedPokemon = {};
+	BattleTeambuilderTable.battleStatRules = {};
+	for (const format of teambuilderFormats) {
+		if (!format.exists || !format.mod) continue;
+		const ruleTable = Dex.formats.getRuleTable(format);
+		BattleTeambuilderTable.battleStatRules[format.id] = ['overflowstatmod', 'levelclausemod', 'natdexmod']
+			.filter(rule => ruleTable.has(rule));
+		const bans = Dex.mod(format.mod).moves.all().filter(move => ruleTable.isBanned(`move:${move.id}`)).map(move => move.id);
+		const restricted = Dex.mod(format.mod).species.all()
+			.filter(species => ruleTable.isRestrictedSpecies(species) ||
+				format.id.includes('vgc') && species.tags.includes('Restricted Legendary')).map(species => species.id);
+		if (restricted.length) BattleTeambuilderTable.restrictedPokemon[format.id] = restricted;
+		if (bans.length) BattleTeambuilderTable.bannedMoves[format.id] = bans;
+	}
+
+	// Build donor gates from the same inherited rules that validate each format.
+	BattleTeambuilderTable.omFormats = {};
+	const omNames = ['tiershift', 'mixandmega', 'badnboosted', 'godlygift', 'crossevolution', 'scalemons',
+		'franticfusions', 'inheritance', 'reevolution', 'flipped', '350cup', 'natureswap', 'noholdsbarred',
+		'revelationmons', 'categoryswap', 'camomons', 'bonustype', 'thecardgame', 'typesplit', 'fortemons',
+		'sketchmons', 'typemons', 'stabmons', 'convergence', 'alphabetcup', 'camove', 'almostanyability'];
+	for (const format of teambuilderFormats) {
+		if (!format.mod || format.team) continue;
+		const rules = Dex.formats.getRuleTable(format);
+		const mods = omNames.filter(id => format.id.includes(id) || rules.has(`${id}mod`) ||
+			rules.has(`${id}movelegality`) || rules.has(`${id}legality`));
+		if (!mods.length) continue;
+		const dex = Dex.mod(format.mod);
+		const species = dex.species.all();
+		const data = {
+			mods,
+			banNonexistent: rules.isBanned('nonexistent'),
+			omUnobtainableMoves: rules.has('omunobtainablemoves'),
+			unbannedMoves: [...rules.keys()].filter(id => id.startsWith('+move:')).map(id => id.slice(6)),
+			unbannedSpecies: species.filter(s => rules.has(`+pokemon:${s.id}`) ||
+				rules.has(`+basepokemon:${toID(s.baseSpecies)}`)).map(s => s.id),
+			unbannedTags: [...rules.keys()].filter(id => id.startsWith('+tag:')).map(id => id.slice(5)),
+			bannedSpecies: species.filter(s => rules.isBannedSpecies(s)).map(s => s.id),
+			restrictedSpecies: species.filter(s => rules.isRestrictedSpecies(s)).map(s => s.id),
+			restrictedMoves: dex.moves.all().filter(m => rules.isRestricted(`move:${m.id}`)).map(m => m.id),
+			bannedAbilities: dex.abilities.all().filter(a => rules.isBanned(`ability:${a.id}`)).map(a => a.id),
+			restrictedAbilities: dex.abilities.all().filter(a => rules.isRestricted(`ability:${a.id}`)).map(a => a.id),
+			typeChart: mods.includes('thecardgame') ?
+				Object.fromEntries(dex.types.all().map(t => [t.name, t.damageTaken])) : undefined,
+			bannedItems: dex.items.all().filter(i => rules.isBanned(`item:${i.id}`)).map(i => i.id),
+			convergence: {},
+		};
+		if (mods.includes('convergence')) {
+			for (const donor of species) {
+				if ((donor.isNonstandard && !rules.has(`+tag:${toID(donor.isNonstandard)}`)) ||
+					rules.isBannedSpecies(donor)) continue;
+				const key = donor.types.slice().sort().join('/');
+				(data.convergence[key] ||= []).push(donor.id);
+			}
+		}
+		BattleTeambuilderTable.omFormats[format.id] = data;
+	}
+
+	BattleTeambuilderTable.crossEvolutionBans = {};
+	for (const format of teambuilderFormats) {
+		if (!/^gen9(?:champions)?(?:nationaldex|natdex)?crossevolution$/.test(format.id)) continue;
+		const rules = Dex.formats.getRuleTable(format);
+		const species = Dex.mod(format.mod).species.all();
+		BattleTeambuilderTable.crossEvolutionBans[format.id] = {
+			bases: species.filter(s => rules.isBannedSpecies(s)).map(s => s.id),
+			donors: species.filter(s => rules.isBannedSpecies(s) || rules.isRestrictedSpecies(s)).map(s => s.id),
+		};
+	}
+
+	// Keep MnM item sections in sync with inherited server bans.
+	BattleTeambuilderTable.mnmBannedItems = {};
+	for (const format of teambuilderFormats) {
+		if (!/^gen9(?:champions)?(?:nationaldex|natdex)?mixandmega$/.test(format.id)) continue;
+		const ruleTable = Dex.formats.getRuleTable(format);
+		const dex = Dex.mod(format.mod);
+		BattleTeambuilderTable.mnmBannedItems[format.id] = dex.items.all()
+			.filter(item => ruleTable.isBanned(`item:${item.id}`)).map(item => item.id);
 	}
 
 	buf += `exports.BattleTeambuilderTable = JSON.parse('${JSON.stringify(BattleTeambuilderTable).replace(/['\\]/g, "\\$&")}');\n\n`;
@@ -1413,6 +1514,7 @@ process.stdout.write("Building `data/moves,items,abilities,typechart,learnsets.j
 	for (const id in Moves) {
 		const move = Dex.moves.get(Moves[id].name);
 		if (move.basePowerCallback) Moves[id].basePowerCallback = true;
+		Moves[id].filterData = moveFilterData(move);
 	}
 	const buf = 'exports.BattleMovedex = ' + es3stringify(Moves) + ';';
 	fs.writeFileSync('play.pokemonshowdown.com/data/moves.js', buf);

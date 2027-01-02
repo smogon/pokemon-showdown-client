@@ -504,6 +504,16 @@
 			}
 
 			switch (toID(cmd)) {
+			case 'dp':
+			case 'datapreview':
+				if (this.checkBroadcast(cmd, text)) return false;
+				if (!this.battle) {
+					this.add('|error|Use /dp in a battle chat.');
+					return false;
+				}
+				var previewError = this.battle.scene.showDataPreview(target);
+				if (previewError) this.add('|error|' + previewError);
+				return false;
 			case 'chal':
 			case 'chall':
 			case 'challenge':

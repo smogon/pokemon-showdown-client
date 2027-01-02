@@ -21,7 +21,7 @@
 import { toID } from "./utils.ts"; // @bundle
 import { Pokemon, type ServerPokemon } from "./battle.ts";
 import {
-	BattleAvatarNumbers, BattleBaseSpeciesChart, BattlePokemonIconIndexes, BattlePokemonIconIndexesLeft,
+	BattleNatures, BattleAvatarNumbers, BattleBaseSpeciesChart, BattlePokemonIconIndexes, BattlePokemonIconIndexesLeft,
 	Ability, Item, Move, Species, PureEffect, BattleFormat, type FormatData, type ID, type NatureEffect, type Type,
 } from "./battle-dex-data.ts"; // @bundle
 import type * as DexData from "./battle-dex-data.ts";
@@ -365,6 +365,29 @@ export const Dex = new class implements ModdedDex {
 	})();
 
 	loadedSpriteData = { xy: 1, bw: 0 };
+	private teambuilderData: Promise<void> | null = null;
+	loadTeambuilderData(): Promise<void> {
+		if (window.BattleTeambuilderTable) return Promise.resolve();
+		if (this.teambuilderData) return this.teambuilderData;
+		this.teambuilderData = new Promise<void>((resolve, reject) => {
+			const script = document.createElement('script');
+			script.src = `${Config.testclient ? '' : this.resourcePrefix}data/teambuilder-tables.js`;
+			script.onload = () => {
+				if (window.BattleTeambuilderTable) {
+					resolve();
+				} else {
+					this.teambuilderData = null;
+					reject(new Error('Unable to load teambuilder data'));
+				}
+			};
+			script.onerror = () => {
+				this.teambuilderData = null;
+				reject(new Error('Unable to load teambuilder data'));
+			};
+			document.head.appendChild(script);
+		});
+		return this.teambuilderData;
+	}
 	loadedTextData: { [lang: string]: 1 | Promise<void> } = { en: 1 };
 	moddedDexes: { [mod: string]: ModdedDex } = {};
 
@@ -414,6 +437,361 @@ export const Dex = new class implements ModdedDex {
 	}
 	forFormat(format: string) {
 		return this.mod(this.formats.get(format).mod);
+	}
+	/** Typing of the planned set, without changing the shared Pokédex entry. */
+	getTeambuilderTypes(species: Species, formatid: string, set?: Partial<Dex.PokemonSet> | null): readonly Dex.TypeName[] {
+		const format = this.formats.get(formatid);
+		if (!species.exists || format.gen !== 9) return species.types;
+		const id = format.id.replace(/^gen9(?:champions)?(?:nationaldex|natdex)?/, '');
+		const dex = this.forFormat(formatid);
+		if (id === 'camomons' || this.getTeambuilderMods(formatid).includes('camove')) {
+			const types: Dex.TypeName[] = [];
+			for (const name of (set?.moves || []).slice(0, 2)) {
+				const move = dex.moves.get(name);
+				if (move.exists && !types.includes(move.type)) types.push(move.type);
+			}
+			return types;
+		}
+		let types = this.getTeambuilderSpecies(species, formatid, set).types.slice();
+		if (id === 'bonustype' && set?.teraType && set.teraType !== 'Stellar' &&
+			!types.includes(set.teraType as Dex.TypeName)) {
+			types.push(set.teraType as Dex.TypeName);
+		}
+		if (id === 'thecardgame') types = types.map(type => this.getCardGameType(type))
+			.filter((type, index, all) => all.indexOf(type) === index);
+		return types;
+	}
+
+	/** The donor lookup used by the userscript's Mix and Mega item previews. */
+	getMixAndMegaForme(dex: ModdedDex, item: Item) {
+		if (!item.exists || item.zMove || item.zMoveType) return null;
+		const name = Object.values(item.megaStone || {})[0] ||
+			(item.id === 'redorb' ? 'Groudon-Primal' : item.id === 'blueorb' ? 'Kyogre-Primal' :
+			item.onPlate ? `Arceus-${item.onPlate}` : item.itemUser?.[0] || '');
+		const forme = dex.species.get(name);
+		if (!forme.exists) return null;
+		const base = dex.species.get(forme.name === 'Zygarde-Mega' ? 'Zygarde-Complete' :
+			(Array.isArray(forme.battleOnly) ? forme.battleOnly[0] : forme.battleOnly) || forme.baseSpecies);
+		if (!base.exists || (!item.megaStone && forme.name === base.name)) return null;
+		return { forme, base };
+	}
+
+	getMixAndMegaSpecies(species: Species, formatid: string, itemName?: string): Species {
+		const format = this.formats.get(formatid);
+		if (!this.isMixAndMega(formatid) || !itemName || species.isMega || species.isPrimal) return species;
+		const dex = this.forFormat(formatid);
+		const donor = this.getMixAndMegaForme(dex, dex.items.get(itemName));
+		if (!donor || donor.forme.name === species.name) return species;
+		const { forme: mega, base } = donor;
+		if (format.isNatDex && species.baseSpecies === mega.baseSpecies) {
+			return { ...species, baseStats: mega.baseStats, types: mega.types, abilities: mega.abilities, bst: mega.bst };
+		}
+		let changedType: Dex.TypeName | undefined;
+		let primary = false;
+		if (['Arceus', 'Silvally'].includes(base.name)) {
+			changedType = mega.types[0];
+			primary = true;
+		} else if (mega.types.length > base.types.length) changedType = mega.types[1];
+		else if (mega.types.length < base.types.length) changedType = base.types[0];
+		else if (mega.types[1] !== base.types[1]) changedType = mega.types[1];
+		else if (mega.types[0] !== base.types[0]) {
+			changedType = mega.types[0];
+			primary = true;
+		}
+		const types = !changedType ? species.types :
+			primary ? [changedType, species.types[1]] : [species.types[0], changedType];
+		const baseStats = { ...species.baseStats };
+		for (const stat of this.statNames) {
+			baseStats[stat] = Math.max(1, Math.min(255, species.baseStats[stat] + mega.baseStats[stat] - base.baseStats[stat]));
+		}
+		return { ...species, baseStats, bst: Object.values(baseStats).reduce((sum, n) => sum + n, 0),
+			types: types.filter((type, i): type is Dex.TypeName => !!type && types.indexOf(type) === i),
+			abilities: { 0: mega.abilities['0'] } };
+	}
+
+	getTeambuilderMods(formatid: string): string[] {
+		const known = this.getTeambuilderFormatData(formatid)?.mods;
+		if (known) return known;
+		return ['tiershift', 'mixandmega', 'badnboosted', 'godlygift', 'crossevolution', 'scalemons',
+			'franticfusions', 'inheritance', 'reevolution', 'flipped', '350cup', 'natureswap', 'noholdsbarred',
+			'revelationmons', 'categoryswap', 'camomons', 'bonustype', 'thecardgame', 'typesplit', 'fortemons',
+			'sketchmons', 'typemons', 'stabmons', 'convergence', 'alphabetcup', 'camove', 'almostanyability']
+			.filter(mod => toID(formatid).includes(mod));
+	}
+
+	getNatureSwapStats(stats: Readonly<Dex.StatsTable>, nature: DexData.Nature): Dex.StatsTable {
+		const result = { ...stats };
+		if (nature.plus && nature.minus) {
+			[result[nature.plus], result[nature.minus]] = [result[nature.minus], result[nature.plus]];
+		}
+		return result;
+	}
+
+	getTeambuilderNatureMultiplier(value: number, formatid: string): number {
+		return value === 0.9 && this.getTeambuilderMods(formatid).includes('natureswap') ? 1 : value;
+	}
+
+	getTeambuilderFormatKey(formatid: string): ID {
+		const id = toID(formatid);
+		const tables = window.BattleTeambuilderTable;
+		if (tables?.omFormats?.[id] || tables?.bannedMoves?.[id]) return id;
+		const alias = id.replace(/nationaldex/, 'natdex').replace(/(natdexcamove)$/, '$1chaos') as ID;
+		return tables?.omFormats?.[alias] || tables?.bannedMoves?.[alias] ? alias : id;
+	}
+
+	getTeambuilderFormatData(formatid: string) {
+		return window.BattleTeambuilderTable?.omFormats?.[this.getTeambuilderFormatKey(formatid)];
+	}
+
+	getTeambuilderBannedMoves(formatid: string): ID[] {
+		return window.BattleTeambuilderTable?.bannedMoves?.[this.getTeambuilderFormatKey(formatid)] || [];
+	}
+
+	isNicknameFormat(formatid: string): boolean {
+		return this.getTeambuilderMods(formatid).some(mod =>
+			['crossevolution', 'franticfusions', 'inheritance'].includes(mod));
+	}
+
+	isNicknameDonor(donor: Species, formatid: string): boolean {
+		if (this.isCrossEvolution(formatid)) return this.isCrossEvolutionDonor(donor, formatid);
+		if (!donor.exists || donor.battleOnly || donor.gen > this.formats.get(formatid).gen) return false;
+		if (this.getTeambuilderFormatData(formatid)?.bannedSpecies.includes(donor.id)) return false;
+		return !donor.isNonstandard || (donor.isNonstandard === 'Past' && this.formats.get(formatid).isNatDex);
+	}
+
+	getTeambuilderDonor(species: Species, formatid: string, name?: string): Species | null {
+		if (this.isCrossEvolution(formatid)) return this.resolveCrossEvolution(species, formatid, name)?.donor || null;
+		if (!this.isNicknameFormat(formatid) || !name || species.battleOnly) return null;
+		const donor = this.forFormat(formatid).species.get(name);
+		if (donor.id === species.id || !this.isNicknameDonor(donor, formatid)) return null;
+		return donor;
+	}
+
+	getConvergenceDonors(species: Species, formatid: string): Species[] {
+		const dex = this.forFormat(formatid);
+		if (species.isMega || species.isPrimal) species = dex.species.get(species.baseSpecies);
+		const key = species.types.slice().sort().join('/');
+		const ids: string[] = this.getTeambuilderFormatData(formatid)?.convergence?.[key] || [];
+		return ids.map(id => dex.species.get(id));
+	}
+
+	getCardGameType(type: string): Dex.TypeName {
+		return ({ Bug: 'Grass', Ice: 'Water', Ghost: 'Psychic', Fairy: 'Psychic', Poison: 'Dark',
+			Rock: 'Fighting', Ground: 'Fighting', Flying: 'Normal' } as { [type: string]: Dex.TypeName })[type] || type as Dex.TypeName;
+	}
+
+	isTeambuilderMoveAvailable(move: Move, formatid: string): boolean {
+		const format = this.formats.get(formatid);
+		if (!move.exists || move.gen > format.gen || move.isZ || move.isMax) return false;
+		if (!move.isNonstandard) return true;
+		const data = this.getTeambuilderFormatData(formatid);
+		if (data?.unbannedMoves?.includes(move.id) || data?.unbannedTags?.includes(toID(move.isNonstandard))) return true;
+		if (move.isNonstandard === 'Past') return format.isNatDex;
+		if (move.isNonstandard === 'Unobtainable') {
+			return !!data?.omUnobtainableMoves || data?.banNonexistent === false || (!data && format.isNatDex);
+		}
+		return move.isNonstandard === 'LGPE' && format.isLetsGo;
+	}
+
+	getTeambuilderMove(move: Move, formatid: string, set?: Partial<Dex.PokemonSet> | null, slot = -1): Move {
+		const mods = this.getTeambuilderMods(formatid);
+		let type = move.type;
+		let category = move.category;
+		if (mods.includes('revelationmons') && set?.species && slot >= 0 &&
+			!['judgment', 'multiattack', 'naturalgift', 'revelationdance',
+				'technoblast', 'terrainpulse', 'weatherball'].includes(move.id)) {
+			type = this.getTeambuilderTypes(this.forFormat(formatid).species.get(set.species), formatid, set)[slot] || type;
+		}
+		if (mods.includes('categoryswap') && category !== 'Status' &&
+			!['lightthatburnsthesky', 'photongeyser', 'shellsidearm'].includes(move.id)) {
+			category = category === 'Physical' ? 'Special' : 'Physical';
+		}
+		if (mods.includes('thecardgame')) type = this.getCardGameType(type);
+		if (mods.includes('typesplit') && category !== 'Status') {
+			category = ['Fire', 'Water', 'Grass', 'Electric', 'Ice', 'Psychic', 'Dragon', 'Dark', 'Fairy'].includes(type) ?
+				'Special' : 'Physical';
+		}
+		return type === move.type && category === move.category ? move : { ...move, type, category };
+	}
+
+	getTeambuilderTypeMatchup(attack: string, defense: string, formatid: string): number | undefined {
+		const chart = this.getTeambuilderFormatData(formatid)?.typeChart;
+		return (chart?.[defense] || this.forFormat(formatid).types.get(defense).damageTaken)?.[attack];
+	}
+
+	isGodlyGiftSpecies(species: Species, formatid: string): boolean {
+		if (!this.getTeambuilderMods(formatid).includes('godlygift') || !species.exists) return false;
+		const format = this.formats.get(formatid);
+		const data = this.getTeambuilderFormatData(formatid);
+		if (data?.bannedSpecies.includes(species.id)) return false;
+		if (!data && (species.gen > format.gen || (species.isNonstandard && !format.isNatDex))) return false;
+		if (format.isChampions) return species.isMega || species.id === 'palafinhero';
+		return !!data?.restrictedSpecies.includes(species.id) || (!data && ['Uber', 'AG'].includes(species.tier));
+	}
+
+	getGodlyGiftDonor(set: Dex.PokemonSet, formatid: string): Species | null {
+		const dex = this.forFormat(formatid);
+		const data = this.getTeambuilderFormatData(formatid);
+		let species = dex.species.get(set.species);
+		if (!species.exists) return null;
+		if (typeof species.battleOnly === 'string') species = dex.species.get(species.battleOnly);
+		const mega = dex.items.get(set.item || '').megaStone?.[species.name];
+		const changed = mega ? dex.species.get(mega) : species;
+		const champions = this.formats.get(formatid).isChampions;
+		if (champions && species.baseSpecies === 'Palafin' && toID(set.ability) === 'zerotohero') {
+			return dex.species.get('Palafin-Hero');
+		}
+		if (champions) return mega ? changed : null;
+		const restricted = data?.restrictedSpecies.includes(changed.id) || (!data && ['Uber', 'AG'].includes(changed.tier));
+		if (restricted || (champions && mega) || data?.restrictedAbilities.includes(toID(set.ability))) {
+			return champions ? changed : species;
+		}
+		return null;
+	}
+
+	isCrossEvolution(formatid: string): boolean {
+		return /^gen9(?:champions)?(?:nationaldex|natdex)?crossevolution$/.test(this.formats.get(formatid).id);
+	}
+
+	isCrossEvolutionDonor(donor: Species, formatid: string): boolean {
+		const format = this.formats.get(formatid);
+		if (!this.isCrossEvolution(formatid) || !donor.exists || !donor.prevo || donor.battleOnly || donor.gen > 9) {
+			return false;
+		}
+		if (donor.isNonstandard === 'Future' || donor.isNonstandard === 'CAP' ||
+			(donor.isNonstandard === 'Past' && !format.isNatDex) ||
+			(donor.isNonstandard === 'Unobtainable' && donor.tier === 'Unreleased')) return false;
+		return !window.BattleTeambuilderTable?.crossEvolutionBans?.[format.id]?.donors.includes(donor.id);
+	}
+
+	resolveCrossEvolution(species: Species, formatid: string, donorName?: string) {
+		if (!this.isCrossEvolution(formatid) || !species.exists || !species.nfe || species.battleOnly || !donorName) {
+			return null;
+		}
+		const dex = this.forFormat(formatid);
+		const donor = dex.species.get(donorName);
+		if (species.id === donor.id || !this.isCrossEvolutionDonor(donor, formatid)) return null;
+		const prevo = dex.species.get(donor.prevo);
+		if (!prevo.exists || !!prevo.prevo !== !!species.prevo) return null;
+		const bans = window.BattleTeambuilderTable?.crossEvolutionBans?.[this.formats.get(formatid).id];
+		if (bans?.bases.includes(species.id)) return null;
+		return { donor, prevo };
+	}
+
+	getCrossEvolutionSpecies(species: Species, formatid: string, donorName?: string): Species {
+		const pair = this.resolveCrossEvolution(species, formatid, donorName);
+		if (!pair) return species;
+		const { donor, prevo } = pair;
+		const baseStats = { ...species.baseStats };
+		for (const stat of this.statNames) {
+			baseStats[stat] = Math.max(1, Math.min(255, species.baseStats[stat] + donor.baseStats[stat] - prevo.baseStats[stat]));
+		}
+		const types = species.types.slice();
+		if (donor.types[0] !== prevo.types[0]) types[0] = donor.types[0];
+		if (donor.types[1] !== prevo.types[1]) types[1] = donor.types[1] || donor.types[0];
+		return { ...species, baseStats, types: types.filter((type, i) => !!type && types.indexOf(type) === i),
+			abilities: donor.abilities, bst: Object.values(baseStats).reduce((total, stat) => total + stat, 0),
+			nfe: false, evos: [] };
+	}
+
+	getTeambuilderSpecies(species: Species, formatid: string, set?: Partial<Dex.PokemonSet> | null): Species {
+		if (this.isCrossEvolution(formatid)) return this.getCrossEvolutionSpecies(species, formatid, set?.name);
+		const mods = this.getTeambuilderMods(formatid);
+		const donor = this.getTeambuilderDonor(species, formatid, set?.name);
+		if (donor && mods.includes('inheritance')) return { ...species, abilities: donor.abilities };
+		if (donor && mods.includes('franticfusions')) {
+			const baseStats = { ...species.baseStats };
+			for (const stat of this.statNames) {
+				if (stat !== 'hp') baseStats[stat] = Math.min(255, baseStats[stat] + Math.floor(donor.baseStats[stat] / 4));
+			}
+			return { ...species, baseStats, bst: Object.values(baseStats).reduce((a, b) => a + b, 0) };
+		}
+		return this.getMixAndMegaSpecies(species, formatid, set?.item);
+	}
+
+	isMixAndMega(formatid: string): boolean {
+		const format = this.formats.get(formatid);
+		return format.gen === 9 && /^gen9(?:champions)?(?:nationaldex|natdex)?mixandmega$/.test(format.id);
+	}
+
+	/** Base stats displayed by the teambuilder, without changing shared species data. */
+	getTeambuilderStats(species: Species, formatid: string, set?: Partial<Dex.PokemonSet>,
+		team?: Dex.PokemonSet[] | null, slot = team?.indexOf(set as Dex.PokemonSet) ?? -1): Readonly<Dex.StatsTable> {
+		const format = this.formats.get(formatid);
+		if (!species.exists || format.gen !== 9) return species.baseStats;
+		const id = format.id.replace(/^gen9(?:champions)?(?:nationaldex|natdex)?/, '');
+		if (['mixandmega', 'crossevolution', 'franticfusions'].includes(id)) {
+			return this.getTeambuilderSpecies(species, formatid, set).baseStats;
+		}
+		if (id === 'godlygift' && team?.length && slot >= 0 && slot < 6) {
+			team = team.map((member, index) => index === slot ? { ...member, ...set, species: species.name } : member);
+			const god = team.find(member => this.getGodlyGiftDonor(member, formatid)) || team[0];
+			if (format.isChampions && slot === team.indexOf(god)) return species.baseStats;
+			const donor = this.getGodlyGiftDonor(god, formatid) || this.forFormat(formatid).species.get(god.species);
+			const stat = this.statNames[slot];
+			return { ...species.baseStats, [stat]: donor.baseStats[stat] };
+		}
+		if (!['badnboosted', '350cup', 'flipped', 'scalemons', 'tiershift', 'reevolution', 'natureswap'].includes(id)) {
+			return species.baseStats;
+		}
+		const stats = { ...species.baseStats };
+		const clamp = (value: number) => Math.max(1, Math.min(255, Math.floor(value)));
+		switch (id) {
+		case 'natureswap':
+			return this.getNatureSwapStats(stats, BattleNatures[set?.nature || 'Serious'] || {});
+		case 'badnboosted':
+			for (const stat of this.statNames) {
+				if (stats[stat] <= 70) stats[stat] = clamp(stats[stat] * 2);
+			}
+			break;
+		case '350cup':
+			if (species.bst <= 350) {
+				for (const stat of this.statNames) stats[stat] = clamp(stats[stat] * 2);
+			}
+			break;
+		case 'flipped':
+			return { hp: stats.spe, atk: stats.spd, def: stats.spa, spa: stats.def, spd: stats.atk, spe: stats.hp };
+		case 'scalemons': {
+			const total = species.bst - stats.hp;
+			for (const stat of this.statNames) {
+				if (stat !== 'hp') stats[stat] = clamp(stats[stat] * (600 - stats.hp) / total);
+			}
+			break;
+		}
+		case 'tiershift': {
+			const boosts: { [tier: string]: number } = {
+				UU: 15, RUBL: 15, RU: 20, NUBL: 20, NU: 25, PUBL: 25, PU: 30, ZUBL: 30, ZU: 30, NFE: 30, LC: 30,
+			};
+			const tiers = format.isNatDex ?
+				window.BattleTeambuilderTable?.[format.isChampions ? 'natdexchampions' : 'gen9natdex']?.overrideTier : null;
+			const tier = toID(tiers?.[species.id] || tiers?.[toID(species.baseSpecies)] || species.tier).toUpperCase();
+			let boost = boosts[tier] || 0;
+			if (!boost) break;
+			if (boost && set && !format.isNatDex) {
+				if (toID(set.item) === 'lightclay') boost = Math.min(boost, 15);
+				if (toID(set.item) === 'quickclaw' || toID(set.ability) === 'drought') boost = Math.min(boost, 20);
+				if (toID(set.item) === 'damprock') boost = Math.min(boost, 25);
+			}
+			for (const stat of this.statNames) {
+				if (stat !== 'hp') stats[stat] = clamp(stats[stat] + boost);
+			}
+			break;
+		}
+		case 'reevolution': {
+			const dex = this.forFormat(formatid);
+			const base = dex.species.get(
+				(Array.isArray(species.battleOnly) ? species.battleOnly[0] : species.battleOnly) || species.changesFrom || species.name
+			);
+			const prevo = dex.species.get(species.prevo || base.prevo);
+			if (!prevo.exists) break;
+			for (const stat of this.statNames) {
+				stats[stat] = species.prevo ? clamp(2 * stats[stat] - prevo.baseStats[stat]) :
+					clamp(clamp(2 * base.baseStats[stat] - prevo.baseStats[stat]) + stats[stat] - base.baseStats[stat]);
+			}
+			break;
+		}
+		}
+		return stats;
 	}
 
 	resolveAvatar(avatar: string): string {
@@ -662,6 +1040,10 @@ export const Dex = new class implements ModdedDex {
 				}
 				if (!data.tier && data.baseSpecies && toID(data.baseSpecies) !== id) {
 					data.tier = this.species.get(data.baseSpecies).tier;
+				}
+				// Alternate formes inherit tags unless they explicitly override them, as on the server.
+				if (!data.tags && data.baseSpecies && toID(data.baseSpecies) !== id) {
+					data.tags = this.species.get(data.baseSpecies).tags;
 				}
 				data.nfe = data.id === 'dipplin' || !!(data as Species).evos?.some(evo => {
 					const evoSpecies = this.species.get(evo);

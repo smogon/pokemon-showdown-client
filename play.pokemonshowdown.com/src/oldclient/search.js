@@ -36,6 +36,10 @@
 		window.search = this;
 
 		var self = this;
+		// Keep search controls from committing the cleared query as an empty move on blur.
+		this.$el.on('mousedown', 'a, .filter, .sortcol, .more button', function (e) {
+			e.preventDefault();
+		});
 		this.$el.on('click', '.more button', function (e) {
 			e.preventDefault();
 			self.updateScroll(true);
@@ -69,7 +73,9 @@
 		this.exactMatch = this.engine.exactMatch;
 		this.q = this.engine.query;
 		this.resultSet = this.engine.results;
-		if (firstElem) {
+		if (firstElem && !(this.engine.typedSearch.searchType === 'item' && this.engine.getStonePreview(firstElem)) &&
+			!(this.engine.typedSearch.searchType === 'pokemon' &&
+				Dex.getTeambuilderMods(this.engine.typedSearch.formatid).includes('godlygift'))) {
 			this.resultSet = [[this.engine.typedSearch.searchType, firstElem]].concat(this.resultSet);
 			if (this.resultSet.length > 1 && ['sortpokemon', 'sortmove'].includes(this.resultSet[1][0])) {
 				var sortRow = this.resultSet[1];
@@ -107,10 +113,8 @@
 	Search.prototype.getFilterText = function (q) {
 		var buf = '<p>Filters: ';
 		for (var i = 0; i < this.filters.length; i++) {
-			var text = this.filters[i][1];
-			if (this.filters[i][0] === 'move') text = Dex.moves.get(text).name;
-			if (this.filters[i][0] === 'pokemon') text = Dex.species.get(text).name;
-			buf += '<button class="filter" value="' + BattleLog.escapeHTML(this.filters[i].join(':')) + '">' + text + ' <i class="fa fa-times-circle"></i></button> ';
+			var text = this.engine.getFilterName(this.filters[i][0], this.filters[i][1]);
+			buf += '<button class="filter" value="' + BattleLog.escapeHTML(this.filters[i].join(':')) + '">' + BattleLog.escapeHTML(text) + ' <i class="fa fa-times-circle"></i></button> ';
 		}
 		if (!q) buf += '<small style="color: #888">(backspace = delete filter)</small>';
 		return buf + '</p>';
@@ -118,7 +122,9 @@
 	Search.prototype.updateScroll = function (forceAdd) {
 		if (this.renderingDone) return;
 		var top = this.$viewport.scrollTop();
-		var bottom = top + this.$viewport.height();
+		var header = this.el.querySelector('.filter-header');
+		var headerHeight = header ? header.offsetHeight : 33;
+		var bottom = top + this.$viewport.height() - Math.max(0, headerHeight - 33);
 		var windowHeight = $(window).height();
 		var i = this.renderedIndex;
 		var finalIndex = Math.floor(bottom / 33) + 1;
@@ -140,7 +146,7 @@
 			var label;
 			if ((label = this.engine.filterLabel(row[0]))) {
 				errorMessage = '<span class="col filtercol"><em>' + label + '</em></span>';
-			} else if ((label = this.engine.illegalLabel(row[1]))) {
+			} else if ((label = this.engine.getDisplayIllegalLabel(row[1]))) {
 				errorMessage = '<span class="col illegalcol"><em>' + label + '</em></span>';
 			}
 
@@ -168,6 +174,8 @@
 			}
 			$(this.el.firstChild).append(buf + (forceAdd && !this.renderingDone ? '<li class="result more"><p><button class="button big">More</button></p></li>' : ''));
 		}
+		var filterHeader = this.el.querySelector('.filter-header');
+		if (filterHeader) this.el.firstChild.style.height = (resultSet.length * 33 + Math.max(0, filterHeader.offsetHeight - 33)) + 'px';
 		this.renderedIndex = i;
 	};
 	Search.prototype.setType = function (qType, format, set, cur) {
@@ -195,10 +203,42 @@
 	};
 
 	Search.prototype.renderRow = function (id, type, matchStart, matchLength, errorMessage, attrs) {
+		var suggestion = type === 'or' && this.engine.getOrSuggestion(id);
+		if (suggestion) return this.renderRow(suggestion[1], suggestion[0], suggestion[2] || 0, suggestion[3] || 0, errorMessage, attrs)
+			.replace(/data-entry="[^"]*"/, 'data-entry="or|' + BattleLog.escapeHTML(id) + '"');
+		var rowType = type === 'weak' || type === 'resists' ? 'type' : type;
+		if (rowType !== type && this.engine) {
+			matchStart = 0;
+			matchLength = this.engine.getMatchupHighlight(id);
+		}
+		if (this.engine && !this.engine.getDisplayIllegalLabel(toID(id)) && this.engine.illegalLabel(toID(id))) errorMessage = '';
+		var html = this.renderRowInner(id, rowType, matchStart, matchLength, errorMessage, attrs);
+		if (rowType !== type) html = html.replace('data-entry="type|', 'data-entry="' + type + '|');
+		var prefix = this.engine && this.engine.getFilterPrefix(type);
+		if (prefix) {
+			var start = this.engine.negatedQuery ? 1 : 0;
+			var length = this.engine.getMatchupPrefixHighlight(type);
+			if (length > 0 && length === prefix.trim().length - start && this.engine.getMatchupHighlight(id) > 0) {
+				html = html.replace(/(<span class="col namecol">)<b>/,
+					'$1' + BattleLog.escapeHTML(prefix.slice(0, start)) + '<b>' + BattleLog.escapeHTML(prefix.slice(start)));
+			} else {
+				var name = length ? BattleLog.escapeHTML(prefix.slice(0, start)) + '<b>' +
+					BattleLog.escapeHTML(prefix.slice(start, start + length)) + '</b>' +
+					BattleLog.escapeHTML(prefix.slice(start + length)) : BattleLog.escapeHTML(prefix);
+				html = html.replace(/(<span class="col (?:namecol|movenamecol)">)/, '$1' + name);
+			}
+		}
+		if (type === 'move' || type === 'ability') {
+			var icon = this.engine.getDonorIconHTML(type, id);
+			if (icon) html = html.replace('</a>', icon + '</a>');
+		}
+		return html;
+	};
+	Search.prototype.renderRowInner = function (id, type, matchStart, matchLength, errorMessage, attrs) {
 		// errorMessage = '<span class="col illegalcol"><em>' + errorMessage + '</em></span>';
 		switch (type) {
 		case 'html':
-			return '<li class="result">' + id + '</li>';
+			return '<li class="result filter-header">' + id + '</li>';
 		case 'header':
 			return '<li class="result"><h3>' + id + '</h3></li>';
 		case 'sortpokemon':
@@ -209,14 +249,31 @@
 			var pokemon = this.engine.dex.species.get(id);
 			return this.renderPokemonRow(pokemon, matchStart, matchLength, errorMessage, attrs);
 		case 'move':
-			var move = this.engine.dex.moves.get(id);
-			return this.renderMoveRow(move, matchStart, matchLength, errorMessage, attrs);
+			var move = this.engine.getMove(id);
+			return this.renderMoveRow(move, matchStart, matchLength,
+				this.engine.illegalLabel(id) === 'Banned' ? '' : errorMessage, attrs);
+		case 'into': case 'from': case 'or': case 'movecoverage': case 'moveflag': case 'pokefilter':
+			var label = ['into', 'from', 'or', 'movecoverage', 'pokefilter'].includes(type) ? this.engine.getFilterName(type, id) : this.engine.getMovePropertyName(id);
+			var end = type === 'into' || type === 'from' || type === 'pokefilter' ? this.engine.getFormatFilterMatchEnd(type, id) :
+				['or', 'movecoverage'].includes(type) ? label.length : this.engine.getMovePropertyMatchEnd(id);
+			var labelHtml = end ? '<b>' + BattleLog.escapeHTML(label.slice(0, end)) + '</b>' +
+				BattleLog.escapeHTML(label.slice(end)) : BattleLog.escapeHTML(label);
+			return '<li class="result"><a class="move-property-row" data-entry="' + type + '|' + BattleLog.escapeHTML(id) + '">' +
+				((type === 'into' || type === 'from') ? '<span class="col iconcol">' + this.engine.getDonorIconHTML(type, id) + '</span>' : '') +
+				'<span class="col namecol">' + labelHtml + '</span>' +
+				(type === 'movecoverage' ? '<span class="col typecol">' + id.split('/').map(function (t) {
+					return Dex.getTypeIcon(t);
+				}).join('') + '</span>' : '') +
+				'<span class="col filtercol"><em>Filter</em></span></a></li>';
+		case 'stone':
+			return this.renderStoneRow(this.engine.dex.items.get(id), matchStart, matchLength, true);
 		case 'item':
 			var item = this.engine.dex.items.get(id);
 			return this.renderItemRow(item, matchStart, matchLength, errorMessage, attrs);
 		case 'ability':
 			var ability = this.engine.dex.abilities.get(id);
-			return this.renderAbilityRow(ability, matchStart, matchLength, errorMessage, attrs);
+			return this.renderAbilityRow(ability, matchStart, matchLength,
+				this.engine.illegalLabel(id) === 'Banned' ? '' : errorMessage, attrs);
 		case 'type':
 			var type = { name: id[0].toUpperCase() + id.substr(1) };
 			return this.renderTypeRow(type, matchStart, matchLength, errorMessage);
@@ -274,9 +331,11 @@
 		buf += '<button class="sortcol typesortcol' + (this.sortCol === 'type' ? ' cur' : '') + '" data-sort="type">Types</button>';
 		buf += '<button class="sortcol abilitysortcol' + (this.sortCol === 'ability' ? ' cur' : '') + '" data-sort="ability">Abilities</button>';
 		buf += '<button class="sortcol statsortcol' + (this.sortCol === 'hp' ? ' cur' : '') + '" data-sort="hp">HP</button>';
-		buf += '<button class="sortcol statsortcol' + (this.sortCol === 'atk' ? ' cur' : '') + '" data-sort="atk">Atk</button>';
-		buf += '<button class="sortcol statsortcol' + (this.sortCol === 'def' ? ' cur' : '') + '" data-sort="def">Def</button>';
-		if (this.engine.dex.gen >= 2) {
+		buf += '<button class="sortcol statsortcol' + (this.sortCol === 'atk' ? ' cur' : '') + '" data-sort="atk">' + (this.engine.isNoHoldsBarred() ? 'Off' : 'Atk') + '</button>';
+		buf += '<button class="sortcol statsortcol' + (this.sortCol === 'def' ? ' cur' : '') + '" data-sort="def">' + (this.engine.isNoHoldsBarred() ? 'Res' : 'Def') + '</button>';
+		if (this.engine.isNoHoldsBarred()) {
+			// Offense and Resilience replace the four attacking and defensive columns.
+		} else if (this.engine.dex.gen >= 2) {
 			buf += '<button class="sortcol statsortcol' + (this.sortCol === 'spa' ? ' cur' : '') + '" data-sort="spa">SpA</button>';
 			buf += '<button class="sortcol statsortcol' + (this.sortCol === 'spd' ? ' cur' : '') + '" data-sort="spd">SpD</button>';
 		} else {
@@ -295,6 +354,7 @@
 		buf += '<button class="sortcol powersortcol' + (this.sortCol === 'power' ? ' cur' : '') + '" data-sort="power">Pow</button>';
 		buf += '<button class="sortcol accuracysortcol' + (this.sortCol === 'accuracy' ? ' cur' : '') + '" data-sort="accuracy">Acc</button>';
 		buf += '<button class="sortcol ppsortcol' + (this.sortCol === 'pp' ? ' cur' : '') + '" data-sort="pp">PP</button>';
+		buf += '<button class="sortcol prioritysortcol' + (this.sortCol === 'priority' ? ' cur' : '') + '" data-sort="priority">Prio</button>';
 		buf += '</div></li>';
 		return buf;
 	};
@@ -344,8 +404,8 @@
 		var gen = this.engine ? this.engine.dex.gen : 9;
 
 		// type
-		buf += '<span class="col typecol">';
-		var types = pokemon.types;
+		var types = this.engine ? this.engine.getDisplayTypes(pokemon) : pokemon.types;
+		buf += '<span class="col typecol' + (types.length > 2 ? ' multiple-types' : '') + '">';
 		for (var i = 0; i < types.length; i++) {
 			buf += Dex.getTypeIcon(types[i]);
 		}
@@ -353,7 +413,7 @@
 
 		// abilities
 		if (gen >= 3 && !(this.engine && this.engine.dex.modid === 'gen7letsgo')) {
-			var abilities = pokemon.abilities;
+			var abilities = this.engine ? this.engine.getAbilities(pokemon) : pokemon.abilities;
 			if (gen >= 5) {
 				if (abilities['1']) {
 					buf += '<span class="col twoabilitycol">' + abilities['0'] + '<br />' +
@@ -384,17 +444,21 @@
 		}
 
 		// base stats
-		var stats = pokemon.baseStats;
-		buf += '<span class="col statcol"><em>HP</em><br />' + stats.hp + '</span> ';
-		buf += '<span class="col statcol"><em>Atk</em><br />' + stats.atk + '</span> ';
-		buf += '<span class="col statcol"><em>Def</em><br />' + stats.def + '</span> ';
-		if (gen >= 2) {
-			buf += '<span class="col statcol"><em>SpA</em><br />' + stats.spa + '</span> ';
-			buf += '<span class="col statcol"><em>SpD</em><br />' + stats.spd + '</span> ';
+		var stats = this.engine ? this.engine.getBaseStats(pokemon) : pokemon.baseStats;
+		if (this.engine && this.engine.isNoHoldsBarred()) {
+			buf += this.engine.getCombinedStatsHTML(stats);
 		} else {
-			buf += '<span class="col statcol"><em>Spc</em><br />' + stats.spa + '</span> ';
+			buf += '<span class="col statcol"><em>HP</em><br />' + stats.hp + '</span> ';
+			buf += '<span class="col statcol"><em>Atk</em><br />' + stats.atk + '</span> ';
+			buf += '<span class="col statcol"><em>Def</em><br />' + stats.def + '</span> ';
+			if (gen >= 2) {
+				buf += '<span class="col statcol"><em>SpA</em><br />' + stats.spa + '</span> ';
+				buf += '<span class="col statcol"><em>SpD</em><br />' + stats.spd + '</span> ';
+			} else {
+				buf += '<span class="col statcol"><em>Spc</em><br />' + stats.spa + '</span> ';
+			}
+			buf += '<span class="col statcol"><em>Spe</em><br />' + stats.spe + '</span> ';
 		}
-		buf += '<span class="col statcol"><em>Spe</em><br />' + stats.spe + '</span> ';
 		var bst = 0;
 		for (i in stats) {
 			if (i === 'spd' && gen === 1) continue;
@@ -475,7 +539,38 @@
 		return buf;
 	};
 
+	Search.prototype.renderStoneRow = function (item, matchStart, matchLength, filter, errorMessage) {
+		var preview = this.engine.getStonePreview(item.id);
+		var name = BattleLog.escapeHTML(item.name);
+		if (filter) {
+			matchStart = 0;
+			matchLength = this.engine.getStoneMatchEnd(item.id);
+		}
+		var displayName = matchLength ? BattleLog.escapeHTML(item.name.slice(0, matchStart)) + '<b>' +
+			BattleLog.escapeHTML(item.name.slice(matchStart, matchStart + matchLength)) + '</b>' +
+			BattleLog.escapeHTML(item.name.slice(matchStart + matchLength)) : name;
+		if (filter) {
+			return '<li class="result"><a data-entry="stone|' + name + '"><span class="col namecol">' + displayName +
+				'</span><span class="col filtercol"><em>Filter</em></span></a></li>';
+		}
+		if (!preview) return '';
+		var current = !filter && this.cur && this.cur[item.id] ? ' cur' : '';
+		var buf = '<li class="result"><a class="mnm-stone-row' + current + '" data-entry="' +
+			(filter ? 'stone' : 'item') + '|' + name + '">';
+		buf += '<span class="col itemiconcol"><span style="' + Dex.getItemIcon(item) + '"></span></span>';
+		buf += '<span class="col namecol">' + displayName + '</span>';
+		buf += '<span class="col typecol">' + preview.types.map(function (type) { return Dex.getTypeIcon(type); }).join('') + '</span>';
+		buf += '<span class="col abilitycol">' + BattleLog.escapeHTML(preview.abilities['0']) + '</span>';
+		for (var i = 0; i < Dex.statNames.length; i++) {
+			var stat = Dex.statNames[i];
+			buf += '<span class="col statcol"><em>' + BattleStatNames[stat] + '</em><br />' + preview.baseStats[stat] + '</span>';
+		}
+		return buf + '<span class="col bstcol"><em>BST<br />' + preview.bst + '</em></span>' +
+			(errorMessage || (filter ? '<span class="col filtercol"><em>Filter</em></span>' : '')) + '</a></li>';
+	};
+
 	Search.prototype.renderItemRow = function (item, matchStart, matchLength, errorMessage, attrs) {
+		if (this.engine && this.engine.getStonePreview(item.id)) return this.renderStoneRow(item, matchStart, matchLength, false);
 		if (!attrs) attrs = '';
 		if (!item) return '<li class="result">Unrecognized item</li>';
 		var id = toID(item.name);

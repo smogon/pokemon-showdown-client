@@ -94,6 +94,8 @@ export class Pokemon implements PokemonDetails, PokemonHealth {
 	item = '';
 	itemEffect = '';
 	prevItem = '';
+	/** Revealed permanent MnM transformation, retained across switches. */
+	megaItem = '';
 	prevItemEffect = '';
 	nature: Dex.NatureName | undefined = undefined;
 	terastallized = '';
@@ -521,6 +523,9 @@ export class Pokemon implements PokemonDetails, PokemonHealth {
 			types = this.moddedType;
 		} else {
 			types = this.getSpecies(serverPokemon).types;
+			if (Dex.getTeambuilderMods(this.side.battle.format.id).includes('thecardgame')) {
+				types = types.map(type => Dex.getCardGameType(type)).filter((type, i, all) => all.indexOf(type) === i);
+			}
 		}
 		if (this.hasTurnstatus('roost' as ID) && types.includes('Flying')) {
 			types = types.filter(typeName => typeName !== 'Flying');
@@ -1181,6 +1186,7 @@ export class Battle {
 	hardcoreMode = false;
 	ignoreNicks = !!Dex.prefs('ignorenicks');
 	ignoreOpponent = !!Dex.prefs('ignoreopp');
+	dataPreview = !!Dex.prefs('datapreview');
 	ignoreSpects = !!Dex.prefs('ignorespects');
 	debug: boolean;
 	joinButtons = false;
@@ -2620,6 +2626,7 @@ export class Battle {
 			let item = Dex.items.get(args[3]);
 			if (args[3]) {
 				poke.item = item.name;
+				poke.megaItem = item.name;
 			}
 			this.log(args, kwArgs);
 			break;
@@ -2665,7 +2672,12 @@ export class Battle {
 				} else {
 					const types = Dex.sanitizeName(args[3] || '???');
 					// Kind of a hack/hardcode protocol for now due to time constraints, should be expanded upon later
-					if (fromeffect.id.startsWith('format')) {
+					const formatTypes = kwArgs.silent && !kwArgs.from && (
+						this.rules['Bonus Type Mod'] || this.rules['Cross Evolution Mod'] ||
+						Dex.getTeambuilderMods(this.format.id).some(mod =>
+							['mixandmega', 'crossevolution', 'bonustype', 'camomons', 'camove', 'typemons'].includes(mod))
+					);
+					if (fromeffect.id.startsWith('format') || formatTypes) {
 						poke.moddedType = types.split('/') as Dex.TypeName[];
 					}
 					poke.removeVolatile('typeadd' as ID);
@@ -3941,6 +3953,11 @@ export class Battle {
 			}
 		}
 
+		if (this.dataPreview && ['switch', 'drag', 'replace', 'detailschange', '-formechange', '-mega',
+			'-primal', '-burst', '-ability', '-item', '-enditem', '-start', '-end'].includes(args[0])) {
+			this.scene.updateDataPreview(this.getPokemon(args[1]) || undefined);
+		}
+
 		// Replays before clicking "Play" will pause themselves on the line before `|start`
 		if (nextLine.startsWith('|start') || args[0] === 'start' || args[0] === 'teampreview') {
 			if (this.turn === -1) {
@@ -3948,6 +3965,10 @@ export class Battle {
 				this.scene.updateBgm();
 			}
 		}
+	}
+	setDataPreview(enabled: boolean) {
+		this.dataPreview = enabled;
+		if (enabled) this.scene.updateDataPreview();
 	}
 	checkActive(poke: Pokemon) {
 		if (!poke.side.active[poke.slot]) {

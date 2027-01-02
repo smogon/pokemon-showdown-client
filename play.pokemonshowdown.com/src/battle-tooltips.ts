@@ -15,6 +15,9 @@ import { BattleLog } from "./battle-log.ts";
 import { Move, BattleNatures } from "./battle-dex-data.ts";
 import { BattleTextParser } from "./battle-text-parser.ts";
 
+type StatPreviewPokemon = Pick<Pokemon, 'name' | 'item' | 'megaItem' | 'prevItem' | 'baseAbility' |
+	'ability' | 'volatiles' | 'getSpecies'>;
+
 export class ModifiableValue {
 	value = 0;
 	maxValue = 0;
@@ -1656,31 +1659,166 @@ export class BattleTooltips {
 	 * Calculates possible Speed stat range of an opponent
 	 */
 	getSpeedRange(pokemon: Pokemon): { min: number, ev0: number, ev252: number, max: number } {
+		const natureSwap = Dex.getTeambuilderMods(this.battle.format.id).includes('natureswap');
+		const calculate = (species: Dex.Species, nature = pokemon.nature) => this.hasCustomStatRules() &&
+			!this.battle.rules['Overflow Stat Mod'] ?
+			[this.speedRangeForSpecies(pokemon, species, nature, false),
+				this.speedRangeForSpecies(pokemon, species, nature, true)] :
+			[this.speedRangeForSpecies(pokemon, species, nature)];
+		const ranges = this.getSpeedSpecies(pokemon).flatMap(species => {
+			if (!natureSwap) return calculate(species);
+			const natures = pokemon.nature ? [pokemon.nature] : Object.keys(BattleNatures) as Dex.NatureName[];
+			return natures.flatMap(nature => calculate(
+				{ ...species, baseStats: Dex.getNatureSwapStats(species.baseStats, BattleNatures[nature]) }, nature));
+		});
+		return {
+			min: Math.min(...ranges.map(range => range.min)),
+			ev0: Math.min(...ranges.map(range => range.ev0)),
+			ev252: Math.max(...ranges.map(range => range.ev252)),
+			max: Math.max(...ranges.map(range => range.max)),
+		};
+	}
+
+	/** Public format data, kept separate from boosts, status, Tera and Transform. */
+	renderDataPreview(pokemon: Pokemon | null, speciesName?: string): string {
+		const battle = this.battle;
+		const name = pokemon?.volatiles.transform ? pokemon.details.split(',')[0] : pokemon?.getSpeciesForme();
+		const species = battle.dex.species.get(speciesName || name || pokemon?.speciesForme || '');
+		if (!species.exists) return '';
+		const set = {
+			species: species.name, name: pokemon?.name || species.name,
+			item: pokemon?.megaItem || pokemon?.item || pokemon?.prevItem || '', teraType: pokemon?.teraType,
+		};
+		const preview: StatPreviewPokemon = {
+			name: set.name, item: set.item, megaItem: pokemon?.megaItem || '', prevItem: '',
+			baseAbility: pokemon?.baseAbility || '', ability: pokemon?.ability || '',
+			volatiles: {}, getSpecies: () => species,
+		};
+		let states = this.getSpeedSpecies(preview);
+		if (Dex.getTeambuilderMods(battle.format.id).includes('godlygift') && pokemon) {
+			const team = pokemon.side.pokemon.map(member => ({
+				species: member.details.split(',')[0] || member.speciesForme, item: member.megaItem || member.item, moves: [],
+			}));
+			states = [{ ...species, baseStats: Dex.getTeambuilderStats(species, battle.format.id, set,
+				team, pokemon.side.pokemon.indexOf(pokemon)) }];
+		}
+		if (Dex.getTeambuilderMods(battle.format.id).includes('natureswap')) {
+			const natures = pokemon?.nature ? [pokemon.nature] : Object.keys(BattleNatures) as Dex.NatureName[];
+			states = states.flatMap(state => natures.map(nature =>
+				({ ...state, baseStats: Dex.getNatureSwapStats(state.baseStats, BattleNatures[nature]) })));
+		}
+		const transformedSet = { ...set, item: pokemon?.megaItem || '' };
+		const changed = Dex.getTeambuilderSpecies(species, battle.format.id, transformedSet);
+		let types = Dex.getTeambuilderTypes(species, battle.format.id, transformedSet);
+		if (!types.length) types = species.types;
+		if (pokemon?.moddedType.length) types = pokemon.moddedType;
+		const escape = BattleLog.escapeHTML;
+		const tierTable = battle.format.isNatDex ?
+			window.BattleTeambuilderTable?.[battle.format.isChampions ? 'natdexchampions' : 'gen9natdex'] : null;
+		const tier = tierTable?.overrideTier?.[species.id] || species.tier;
+		let html = `<li class="result"><span class="col numcol">${escape(tier)}</span>` +
+			`<span class="col iconcol"><span style="${Dex.getPokemonIcon(species.name)}"></span></span>` +
+			`<span class="col pokemonnamecol">${escape(species.name)}</span>` +
+			`<span class="col typecol" style="width:${Math.max(68, types.length * 34)}px">` +
+			types.map(type => Dex.getTypeIcon(type)).join('') + '</span>';
+		if (battle.gen >= 3) {
+			const abilities = changed.abilities;
+			const hidden = [abilities.H, abilities.S && `(${abilities.S})`].filter(Boolean);
+			html += '<span style="float:left;min-height:26px">' +
+				`<span class="col ${abilities[1] ? 'twoabilitycol' : 'abilitycol'}">${escape(abilities[0] || '')}` +
+				(abilities[1] ? `<br />${escape(abilities[1])}` : '') + '</span>' +
+				`<span class="col ${hidden.length > 1 ? 'twoabilitycol' : 'abilitycol'}"><em>` +
+				hidden.map(ability => escape(ability!)).join('<br />') + '</em></span></span>';
+		}
+		const range = (values: number[]) => {
+			const min = Math.min(...values), max = Math.max(...values);
+			return min === max ? `${min}` : `${min}–${max}`;
+		};
+		html += '<span style="float:left;min-height:26px">';
+		Dex.statNames.forEach(stat => {
+			if (battle.gen === 1 && stat === 'spd') return;
+			html += `<span class="col statcol"><em>${escape(TL.statShort[stat])}</em><br />` +
+				range(states.map(state => state.baseStats[stat])) + '</span>';
+		});
+		html += `<span class="col bstcol"><em>BST<br />${range(states.map(state =>
+			Object.values(state.baseStats).reduce((a, b) => a + b, 0)))}</em></span></span></li>`;
+		return `<div class="message"><ul class="utilichart">${html}<li style="clear:both"></li></ul></div>`;
+	}
+
+	private hasCustomStatRules() {
+		const battle = this.battle;
+		const known = Dex.getTeambuilderMods(battle.format.id);
+		return Object.keys(battle.rules).some(rule =>
+			['badnboosted', 'flipped', '350cup', 'scalemons', 'tiershift', 'reevolution', 'franticfusions', 'crossevolution']
+				.includes(toID(rule).replace(/mod$/, '')) && !known.includes(toID(rule).replace(/mod$/, '')));
+	}
+
+	private getSpeedSpecies(pokemon: StatPreviewPokemon): Dex.Species[] {
+		const battle = this.battle;
+		const prefix = `gen9${battle.format.isChampions ? 'champions' : ''}`;
+		const custom = this.hasCustomStatRules();
+		// Custom battles do not announce every inherited validator rule. When
+		// NatDex cannot be determined, include both tier tables in the bounds.
+		const prefixes = battle.format.isNatDex ? [prefix + 'nationaldex'] :
+			custom ? [prefix, prefix + 'nationaldex'] : [prefix];
+		return prefixes.flatMap(formatPrefix => this.modifiedSpeedSpecies(pokemon, formatPrefix));
+	}
+
+	private modifiedSpeedSpecies(pokemon: StatPreviewPokemon, prefix: string): Dex.Species[] {
+		const battle = this.battle;
+		let species = pokemon.getSpecies();
+		const transformed = pokemon.volatiles.transform?.[1] as Pokemon | undefined;
+		const megaItem = (transformed || pokemon).megaItem;
+		if (megaItem && !species.isMega && !species.isPrimal) {
+			// MnM applies its item delta to the raw species before ModifySpecies.
+			// Its script retains the original BST until a subsequent rule updates it.
+			species = { ...Dex.getMixAndMegaSpecies(species, `${prefix}mixandmega`, megaItem), bst: species.bst };
+		}
+		const modifiers: { [id: string]: number } = {
+			badnboosted: 2, flipped: 2, '350cup': 2, scalemons: 1,
+			tiershift: 0, reevolution: 0, franticfusions: 0, crossevolution: 0,
+		};
+		const announced = Object.keys(battle.rules).map(rule => toID(rule).replace(/mod$/, ''));
+		const active = Object.keys(modifiers).filter(mod => announced.includes(mod) ||
+			Dex.getTeambuilderMods(battle.format.id).includes(mod));
+		let candidates = [species];
+		[2, 1, 0].forEach(priority => {
+			const group = active.filter(mod => modifiers[mod] === priority);
+			const apply = (current: Dex.Species, remaining: string[]): Dex.Species[] => {
+				if (!remaining.length) return [current];
+				return remaining.flatMap(mod => {
+					const item = pokemon.megaItem || pokemon.item || pokemon.prevItem;
+					const ability = pokemon.baseAbility || pokemon.ability;
+					const tierShift = mod === 'tiershift' && !prefix.includes('nationaldex');
+					const items = tierShift && !item ? ['', 'Light Clay', 'Quick Claw', 'Damp Rock'] : [item];
+					const abilities = tierShift && !ability ? ['', 'Drought'] : [ability];
+					return items.flatMap(heldItem => abilities.flatMap(baseAbility => {
+						const stats = Dex.getTeambuilderStats(current, prefix + mod, {
+							species: current.name, name: pokemon.name, item: heldItem, ability: baseAbility,
+						});
+						const next = { ...current, baseStats: stats, bst: Object.values(stats).reduce((a, b) => a + b, 0) };
+						return apply(next, remaining.filter(other => other !== mod));
+					}));
+				});
+			};
+			// Equal-priority rules can tie on the server. Keep every distinct outcome
+			// instead of choosing an order which could exclude the actual Speed.
+			const seen: string[] = [];
+			candidates = candidates.flatMap(current => apply(current, group)).filter(current => {
+				const key = JSON.stringify(current.baseStats);
+				if (seen.includes(key)) return false;
+				seen.push(key);
+				return true;
+			});
+		});
+		return candidates;
+	}
+
+	private speedRangeForSpecies(
+		pokemon: Pokemon, species: Dex.Species, natureName = pokemon.nature, overflowOverride?: boolean
+	) {
 		const tr = Math.trunc || Math.floor;
-		const species = pokemon.getSpecies();
-		const enforceRange = (spe: number): number => Math.min(Math.max(spe, 1), 255);
-		let rules = this.battle.rules;
-		let baseSpe = species.baseStats.spe;
-		if (rules['Scalemons Mod']) {
-			const bstWithoutHp = species.bst - species.baseStats.hp;
-			const scale = 600 - species.baseStats.hp;
-			baseSpe = enforceRange(tr(baseSpe * scale / bstWithoutHp));
-		}
-		if (rules['Frantic Fusions Mod']) {
-			const fusionSpecies = this.battle.dex.species.get(pokemon.name);
-			if (fusionSpecies.exists && fusionSpecies.name !== species.name) {
-				baseSpe += tr(fusionSpecies.baseStats.spe / 4);
-				baseSpe = enforceRange(baseSpe);
-			}
-		}
-		if (rules['Flipped Mod']) {
-			baseSpe = species.baseStats.hp;
-			baseSpe = enforceRange(baseSpe);
-		}
-		if (rules['350 Cup Mod'] && species.bst <= 350) {
-			baseSpe *= 2;
-			baseSpe = enforceRange(baseSpe);
-		}
+		const baseSpe = species.baseStats.spe;
 		const level = pokemon.volatiles.transform?.[4] || pokemon.level;
 		const tier = this.battle.tier;
 		const random = tier.includes('Random');
@@ -1692,13 +1830,25 @@ export class BattleTooltips {
 			minNatureMult = 1;
 			maxNatureMult = 1;
 		}
-		if (pokemon.nature) {
-			const nature = BattleNatures[pokemon.nature];
+		if (natureName) {
+			const nature = BattleNatures[natureName];
 			if (nature.minus === 'spe') maxNatureMult = 0.9;
 			else if (nature.plus === 'spe') minNatureMult = 1.1;
 			else minNatureMult = maxNatureMult = 1;
 		}
 
+		const natureSwap = Dex.getTeambuilderMods(this.battle.format.id).includes('natureswap');
+		if (natureSwap && minNatureMult === 0.9) minNatureMult = 1;
+		if (natureSwap && maxNatureMult === 0.9) maxNatureMult = 1;
+		const formatRules: string[] = window.BattleTeambuilderTable?.battleStatRules?.[this.battle.format.id] || [];
+		const overflow = overflowOverride ??
+			(!!this.battle.rules['Overflow Stat Mod'] || formatRules.includes('overflowstatmod'));
+		const applyNature = (raw: number, nature: number) => {
+			if (nature === 1) return raw;
+			if (overflow) raw = Math.min(raw, nature === 1.1 ? 595 : 728);
+			return tr(((raw * (nature === 1.1 ? 110 : 90)) & 65535) / 100);
+		};
+		const natures = minNatureMult === maxNatureMult ? [minNatureMult] : [minNatureMult, 1, maxNatureMult];
 		let min;
 		let ev0;
 		let ev252;
@@ -1718,14 +1868,16 @@ export class BattleTooltips {
 			ev252 = ev0;
 			max = spe(31, maxNatureMult);
 
-		} else if (tier.includes('Champions')) {
+		} else if (this.battle.format.isChampions) {
 			const spe = (sp = 32, nature = 1) =>
-				tr(Dex.getChampionsStat('spe', baseSpe, sp, level) * nature);
+				applyNature(Dex.getChampionsStat('spe', baseSpe, sp,
+					this.battle.rules['Level Clause Mod'] || formatRules.includes('levelclausemod') ? level : 50), nature);
 
-			min = spe(0, minNatureMult);
+			const speeds = natures.flatMap(nature => Array.from({ length: random ? 12 : 33 }, (_, sp) => spe(sp, nature)));
+			min = Math.min(...speeds);
 			ev0 = spe(0);
 			ev252 = spe();
-			max = spe(random ? 11 : 32, maxNatureMult);
+			max = Math.max(...speeds);
 
 		} else if (gen < 3) {
 			const spe = (ev = 63, dv = 30) =>
@@ -1738,12 +1890,16 @@ export class BattleTooltips {
 
 		} else {
 			const spe = (ev = 252, iv = 31, nature = 1) =>
-				tr(tr((2 * baseSpe + iv + (ev / 4)) * level / 100 + 5) * nature);
+				applyNature(tr((2 * baseSpe + iv + Math.floor(ev / 4)) * level / 100 + 5), nature);
 
-			min = spe(0, 0, minNatureMult);
+			// Enumerate IV + EV/4 contributions: nature overflow can make the
+			// fastest value occur below max investment, or with a neutral nature.
+			const speeds = natures.flatMap(nature => Array.from({ length: random ? 53 : 95 }, (_, value) =>
+				spe(0, value, nature)));
+			min = Math.min(...speeds);
 			ev0 = spe(0);
 			ev252 = spe();
-			max = spe(random ? 84 : 252, 31, maxNatureMult);
+			max = Math.max(...speeds);
 		}
 
 		return { min, ev0, ev252, max };
@@ -3045,7 +3201,7 @@ export class BattleStatGuesser {
 
 	constructor(formatid: ID) {
 		this.formatid = formatid;
-		this.dex = formatid ? Dex.mod(formatid.slice(0, 4) as ID) : Dex;
+		this.dex = formatid ? Dex.forFormat(formatid) : Dex;
 		this.ignoreEVLimits = (
 			this.dex.gen < 3 ||
 			((this.formatid.endsWith('hackmons') || this.formatid.endsWith('bh')) && this.dex.gen !== 6) ||
@@ -3099,7 +3255,7 @@ export class BattleStatGuesser {
 		let species = this.dex.species.get(set.species || set.name!);
 		if (item.megaStone?.[species.name]) species = this.dex.species.get(item.megaStone[species.name]);
 		if (!species.exists) return '?';
-		let stats = species.baseStats;
+		let stats = Dex.getTeambuilderStats(species, this.formatid, set);
 
 		if (set.moves.length < 1) return '?';
 		let needsFourMoves = !['Unown', 'Ditto'].includes(species.baseSpecies);
@@ -3384,7 +3540,7 @@ export class BattleStatGuesser {
 		if (!set) return {};
 		if (role === '?') return {};
 		let species = this.dex.species.get(set.species || set.name!);
-		let stats = species.baseStats;
+		let stats = Dex.getTeambuilderStats(species, this.formatid, set);
 
 		let hasMove = this.hasMove;
 		let moveCount = this.moveCount;
@@ -3622,7 +3778,7 @@ export class BattleStatGuesser {
 
 		let level = set.level || (this.useStatPoints ? Dex.formats.get(this.formatid).defaultLevel : 100);
 
-		let baseStat = species.baseStats[stat];
+		let baseStat = Dex.getTeambuilderStats(species, this.formatid, set)[stat];
 
 		let iv = set.ivs?.[stat];
 		if (typeof iv !== 'number') iv = 31;
@@ -3645,11 +3801,11 @@ export class BattleStatGuesser {
 			val = ~~(~~(2 * baseStat + iv) * level / 100 + 5);
 		}
 		if (natureOverride) {
-			val *= natureOverride;
+			val *= Dex.getTeambuilderNatureMultiplier(natureOverride, this.formatid);
 		} else if (BattleNatures[set.nature!]?.plus === stat) {
 			val *= 1.1;
 		} else if (BattleNatures[set.nature!]?.minus === stat) {
-			val *= 0.9;
+			val *= Dex.getTeambuilderNatureMultiplier(0.9, this.formatid);
 		}
 		if (this.supportsAVs) {
 			let friendshipValue = ~~((70 / 255 / 10 + 1) * 100);
@@ -3662,7 +3818,7 @@ export class BattleStatGuesser {
 export function BattleStatOptimizer(set: Dex.PokemonSet, formatid: ID) {
 	if (!set.evs) return null;
 
-	const dex = Dex.mod(formatid.slice(0, 4) as ID);
+	const dex = Dex.forFormat(formatid);
 	const ignoreEVLimits = (
 		dex.gen < 3 ||
 		((formatid.endsWith('hackmons') || formatid.endsWith('bh')) && dex.gen !== 6) ||
@@ -3673,16 +3829,18 @@ export function BattleStatOptimizer(set: Dex.PokemonSet, formatid: ID) {
 	if (!(useStatPoints || supportsEVs) || ignoreEVLimits) return null;
 
 	const species = dex.species.get(set.species);
+	const baseStats = Dex.getTeambuilderStats(species, formatid, set);
+	const natureSwap = Dex.getTeambuilderMods(formatid).includes('natureswap');
 	const level = set.level || (useStatPoints ? Dex.formats.get(formatid).defaultLevel : 100);
 	const getStat = (stat: Dex.StatNameExceptHP, ev: number, nature: Dex.Nature, statPoints: boolean) => {
-		const baseStat = species.baseStats[stat];
-		const iv = set.ivs?.[stat] || 31;
+		const baseStat = (natureSwap ? Dex.getNatureSwapStats(species.baseStats, nature) : baseStats)[stat];
+		const iv = set.ivs?.[stat] ?? 31;
 		let val = ~~(~~(2 * baseStat + iv + ~~(ev / 4)) * level / 100 + 5);
 		if (statPoints) val = Dex.getChampionsStat(stat, baseStat, ev, level);
 		if (nature.plus === stat) {
 			val *= 1.1;
 		} else if (nature.minus === stat) {
-			val *= 0.9;
+			val *= Dex.getTeambuilderNatureMultiplier(0.9, formatid);
 		}
 		return ~~(val);
 	};
@@ -3712,6 +3870,26 @@ export function BattleStatOptimizer(set: Dex.PokemonSet, formatid: ID) {
 	}
 	// Only check for optimizations if EVs are completed
 	if (origLeftoverEVs > (useStatPoints ? 2 : 4)) return null;
+	if (natureSwap) {
+		// A different nature changes the bases, so compare complete spreads.
+		let best: {
+			evs: Dex.StatsTable, plus?: Dex.StatNameExceptHP, minus?: Dex.StatNameExceptHP, savedEVs: number,
+		} | null = null;
+		const originalTotal = Object.values(set.evs).reduce((sum, ev) => sum + ev, 0);
+		const evaluate = (nature: Dex.Nature) => {
+			const evs = { hp: set.evs!.hp || 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+			const limit = useStatPoints ? 32 : 252;
+			const step = useStatPoints ? 1 : 4;
+			for (const stat of ['atk', 'def', 'spa', 'spd', 'spe'] as const) {
+				while (evs[stat] <= limit && getStat(stat, evs[stat], nature, useStatPoints) < origStats[stat]) evs[stat] += step;
+				if (evs[stat] > limit) return;
+			}
+			const savedEVs = originalTotal - Object.values(evs).reduce((sum, ev) => sum + ev, 0);
+			if (savedEVs > (best?.savedEVs || 0)) best = { evs, plus: nature.plus, minus: nature.minus, savedEVs };
+		};
+		for (const nature of Object.values(BattleNatures)) evaluate(nature);
+		return best;
+	}
 
 	// Can't move the plus if it boosts its stat past normal EV limit
 	const plusTooHigh = origNature.plus &&
