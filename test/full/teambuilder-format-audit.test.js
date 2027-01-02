@@ -75,6 +75,15 @@ describe('Format-specific teambuilder regression audit', () => {
 		assert.equal(search.illegalLabel('thundercage'), null);
 	});
 
+	it('keeps the last server Typemons rules after its ladder rotates out', () => {
+		const data = Dex.getTeambuilderFormatData('gen9typemons');
+		assert(data);
+		assert(data.mods.includes('typemons'));
+		assert(data.unbannedMoves.includes('blazingtorque'));
+		assert(data.restrictedMoves.includes('wickedtorque'));
+		assert(Dex.getTeambuilderBannedMoves('gen9typemons').includes('batonpass'));
+	});
+
 	it('ignores banned and unavailable moves when choosing the shared Typemons type', () => {
 		const team = [{species: 'Charizard', moves: ['Baton Pass', 'Ice Beam']}, {species: 'Corviknight', moves: []}];
 		const search = new DexSearch('move', 'gen9typemons', team[1]);
