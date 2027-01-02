@@ -174,6 +174,7 @@ export const translations: TranslationCatalog = {
 	"Stage 3": null,
 	"Real Bulk": null,
 	"Banned Fortemons Moves": null,
+	"Banned Pokémon": null,
 
 	// #endregion Generic UI
 

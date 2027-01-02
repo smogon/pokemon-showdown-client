@@ -1393,9 +1393,12 @@ process.stdout.write("Building `data/teambuilder-tables.js`... ");
 
 	BattleTeambuilderTable.bannedMoves = {};
 	BattleTeambuilderTable.restrictedPokemon = {};
+	BattleTeambuilderTable.battleStatRules = {};
 	for (const format of teambuilderFormats) {
 		if (!format.exists || !format.mod) continue;
 		const ruleTable = Dex.formats.getRuleTable(format);
+		BattleTeambuilderTable.battleStatRules[format.id] = ['overflowstatmod', 'levelclausemod', 'natdexmod']
+			.filter(rule => ruleTable.has(rule));
 		const bans = Dex.mod(format.mod).moves.all().filter(move => ruleTable.isBanned(`move:${move.id}`)).map(move => move.id);
 		const restricted = Dex.mod(format.mod).species.all()
 			.filter(species => ruleTable.isRestrictedSpecies(species) ||

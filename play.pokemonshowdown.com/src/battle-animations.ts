@@ -2927,10 +2927,13 @@ export class PokemonSprite extends Sprite {
 		}
 		if (pokemon.terastallized) {
 			status += `<img src="${Dex.resourcePrefix}sprites/types/${encodeURIComponent(pokemon.terastallized)}.png" alt="${pokemon.terastallized}" class="pixelated" /> `;
-		} else if (pokemon.volatiles.typechange?.[1]) {
-			const types = pokemon.volatiles.typechange[1].split('/');
-			for (const type of types) {
-				status += '<img src="' + Dex.resourcePrefix + 'sprites/types/' + encodeURIComponent(type) + '.png" alt="' + type + '" class="pixelated" /> ';
+		} else {
+			const types = pokemon.getTypes(undefined, true)[0];
+			if (pokemon.volatiles.typechange || pokemon.moddedType.length ||
+				types.some((type, i) => type !== pokemon.getSpecies().types[i])) {
+				for (const type of types) {
+					status += '<img src="' + Dex.resourcePrefix + 'sprites/types/' + encodeURIComponent(type) + '.png" alt="' + type + '" class="pixelated" /> ';
+				}
 			}
 		}
 		if (pokemon.volatiles.typeadd) {

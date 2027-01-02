@@ -94,6 +94,8 @@ export class Pokemon implements PokemonDetails, PokemonHealth {
 	item = '';
 	itemEffect = '';
 	prevItem = '';
+	/** Revealed permanent MnM transformation, retained across switches. */
+	megaItem = '';
 	prevItemEffect = '';
 	nature: Dex.NatureName | undefined = undefined;
 	terastallized = '';
@@ -521,6 +523,9 @@ export class Pokemon implements PokemonDetails, PokemonHealth {
 			types = this.moddedType;
 		} else {
 			types = this.getSpecies(serverPokemon).types;
+			if (Dex.getTeambuilderMods(this.side.battle.format.id).includes('thecardgame')) {
+				types = types.map(type => Dex.getCardGameType(type)).filter((type, i, all) => all.indexOf(type) === i);
+			}
 		}
 		if (this.hasTurnstatus('roost' as ID) && types.includes('Flying')) {
 			types = types.filter(typeName => typeName !== 'Flying');
@@ -2620,6 +2625,7 @@ export class Battle {
 			let item = Dex.items.get(args[3]);
 			if (args[3]) {
 				poke.item = item.name;
+				poke.megaItem = item.name;
 			}
 			this.log(args, kwArgs);
 			break;

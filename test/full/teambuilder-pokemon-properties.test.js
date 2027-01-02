@@ -26,26 +26,36 @@ function renders(search, row) {
 }
 
 describe('Native Pokémon property filters', () => {
+	it('does not highlight the whole display name for an alias prefix', () => {
+		const search = new DexSearch('pokemon', 'gen9ou');
+		search.find('f');
+		assert(search.results.some(row => row[0] === 'pokefilter' && row[1] === 'phaze'));
+		assert.equal(search.getFormatFilterMatchEnd('pokefilter', 'phaze'), 0);
+		assert.equal(search.getFormatFilterMatchEnd('pokefilter', 'fe'), 1);
+	});
 	it('groups format-banned Pokémon in blank, searched, filtered and sorted lists without hiding Illegal tags', () => {
 		const search = new DexSearch('pokemon', 'gen9ou');
 		for (const query of ['', 'mewtwo']) {
 			search.find(query);
-			const header = search.results.findIndex(row => row[0] === 'header' && row[1] === 'Banned');
+			const header = search.results.findIndex(row => row[0] === 'header' && row[1] === 'Banned Pokémon');
 			const index = search.results.findIndex(row => row[0] === 'pokemon' && row[1] === 'mewtwo');
 			assert(header >= 0 && index > header, query);
 			assert.equal(search.getDisplayIllegalLabel('mewtwo'), 'Illegal');
+			const end = search.results.findIndex((row, i) => i > header && row[0] === 'header');
+			const names = search.results.slice(header + 1, end < 0 ? undefined : end).map(row => row[1]);
+			assert.deepEqual(plain(names), [...names].sort());
 		}
 		search.find('ferrothorn');
-		assert(!search.results.some(row => row[0] === 'header' && row[1] === 'Banned'));
+		assert(!search.results.some(row => row[0] === 'header' && row[1] === 'Banned Pokémon'));
 		search.addFilter(['type', 'Psychic']);
 		search.sortCol = 'bst';
 		search.find('');
-		assert(search.results.some(row => row[0] === 'header' && row[1] === 'Banned'));
+		assert(search.results.some(row => row[0] === 'header' && row[1] === 'Banned Pokémon'));
 		assert(!search.results.some(row => row[0] === 'pokemon' && row[1] === 'groudon'));
 		const mnm = new DexSearch('pokemon', 'gen9mixandmega');
 		mnm.addFilter(['stone', 'salamencite']);
 		mnm.find('slaking');
-		assert(!mnm.results.some(row => row[0] === 'header' && row[1] === 'Banned'));
+		assert(!mnm.results.some(row => row[0] === 'header' && row[1] === 'Banned Pokémon'));
 		assert.equal(mnm.getDisplayIllegalLabel('slaking'), 'Illegal');
 	});
 	it('recognizes VGC restricted legends even in regulations which ban them', () => {

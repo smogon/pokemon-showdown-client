@@ -418,11 +418,12 @@ export class DexSearch {
 			seen.push(row[1]);
 		}
 		if (!banned.length) return rows;
-		if (this.sortCol && !['type', 'ability'].includes(this.sortCol)) search.sort(banned, this.sortCol, this.reverseSort);
+		search.sort(banned, this.sortCol && !['type', 'ability'].includes(this.sortCol) ? this.sortCol : 'name',
+			this.reverseSort);
 		const clean = this.cleanSections(rest);
 		const illegal = clean.findIndex(row => row[0] === 'header' &&
 			(row[1] === TL`Illegal results` || row[1] === TL`Illegal Pokémon`));
-		clean.splice(illegal < 0 ? clean.length : illegal, 0, ['header', TL`Banned`], ...banned);
+		clean.splice(illegal < 0 ? clean.length : illegal, 0, ['header', TL`Banned Pokémon`], ...banned);
 		return clean;
 	}
 
@@ -1018,7 +1019,7 @@ export class DexSearch {
 		for (let end = 1; end <= name.length; end++) {
 			if (toID(name.slice(0, end)) === query) return end;
 		}
-		return name.length;
+		return 0;
 	}
 
 	getPokemonSelection(name: string): { species: string, nickname?: string } {

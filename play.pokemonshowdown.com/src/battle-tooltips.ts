@@ -1656,31 +1656,100 @@ export class BattleTooltips {
 	 * Calculates possible Speed stat range of an opponent
 	 */
 	getSpeedRange(pokemon: Pokemon): { min: number, ev0: number, ev252: number, max: number } {
+		const natureSwap = Dex.getTeambuilderMods(this.battle.format.id).includes('natureswap');
+		const calculate = (species: Dex.Species, nature = pokemon.nature) => this.hasCustomStatRules() &&
+			!this.battle.rules['Overflow Stat Mod'] ?
+			[this.speedRangeForSpecies(pokemon, species, nature, false),
+				this.speedRangeForSpecies(pokemon, species, nature, true)] :
+			[this.speedRangeForSpecies(pokemon, species, nature)];
+		const ranges = this.getSpeedSpecies(pokemon).flatMap(species => {
+			if (!natureSwap) return calculate(species);
+			const natures = pokemon.nature ? [pokemon.nature] : Object.keys(BattleNatures) as Dex.NatureName[];
+			return natures.flatMap(nature => calculate(
+				{ ...species, baseStats: Dex.getNatureSwapStats(species.baseStats, BattleNatures[nature]) }, nature));
+		});
+		return {
+			min: Math.min(...ranges.map(range => range.min)),
+			ev0: Math.min(...ranges.map(range => range.ev0)),
+			ev252: Math.max(...ranges.map(range => range.ev252)),
+			max: Math.max(...ranges.map(range => range.max)),
+		};
+	}
+
+	private hasCustomStatRules() {
+		const battle = this.battle;
+		const known = Dex.getTeambuilderMods(battle.format.id);
+		return Object.keys(battle.rules).some(rule =>
+			['badnboosted', 'flipped', '350cup', 'scalemons', 'tiershift', 'reevolution', 'franticfusions', 'crossevolution']
+				.includes(toID(rule).replace(/mod$/, '')) && !known.includes(toID(rule).replace(/mod$/, '')));
+	}
+
+	private getSpeedSpecies(pokemon: Pokemon): Dex.Species[] {
+		const battle = this.battle;
+		const prefix = `gen9${battle.format.isChampions ? 'champions' : ''}`;
+		const custom = this.hasCustomStatRules();
+		// Custom battles do not announce every inherited validator rule. When
+		// NatDex cannot be determined, include both tier tables in the bounds.
+		const prefixes = battle.format.isNatDex ? [prefix + 'nationaldex'] :
+			custom ? [prefix, prefix + 'nationaldex'] : [prefix];
+		return prefixes.flatMap(formatPrefix => this.modifiedSpeedSpecies(pokemon, formatPrefix));
+	}
+
+	private modifiedSpeedSpecies(pokemon: Pokemon, prefix: string): Dex.Species[] {
+		const battle = this.battle;
+		let species = pokemon.getSpecies();
+		const transformed = pokemon.volatiles.transform?.[1] as Pokemon | undefined;
+		const megaItem = (transformed || pokemon).megaItem;
+		if (megaItem && !species.isMega && !species.isPrimal) {
+			// MnM applies its item delta to the raw species before ModifySpecies.
+			// Its script retains the original BST until a subsequent rule updates it.
+			species = { ...Dex.getMixAndMegaSpecies(species, `${prefix}mixandmega`, megaItem), bst: species.bst };
+		}
+		const modifiers: { [id: string]: number } = {
+			badnboosted: 2, flipped: 2, '350cup': 2, scalemons: 1,
+			tiershift: 0, reevolution: 0, franticfusions: 0, crossevolution: 0,
+		};
+		const announced = Object.keys(battle.rules).map(rule => toID(rule).replace(/mod$/, ''));
+		const active = Object.keys(modifiers).filter(mod => announced.includes(mod) ||
+			Dex.getTeambuilderMods(battle.format.id).includes(mod));
+		let candidates = [species];
+		[2, 1, 0].forEach(priority => {
+			const group = active.filter(mod => modifiers[mod] === priority);
+			const apply = (current: Dex.Species, remaining: string[]): Dex.Species[] => {
+				if (!remaining.length) return [current];
+				return remaining.flatMap(mod => {
+					const item = pokemon.megaItem || pokemon.item || pokemon.prevItem;
+					const ability = pokemon.baseAbility || pokemon.ability;
+					const tierShift = mod === 'tiershift' && !prefix.includes('nationaldex');
+					const items = tierShift && !item ? ['', 'Light Clay', 'Quick Claw', 'Damp Rock'] : [item];
+					const abilities = tierShift && !ability ? ['', 'Drought'] : [ability];
+					return items.flatMap(heldItem => abilities.flatMap(baseAbility => {
+						const stats = Dex.getTeambuilderStats(current, prefix + mod, {
+							species: current.name, name: pokemon.name, item: heldItem, ability: baseAbility,
+						});
+						const next = { ...current, baseStats: stats, bst: Object.values(stats).reduce((a, b) => a + b, 0) };
+						return apply(next, remaining.filter(other => other !== mod));
+					}));
+				});
+			};
+			// Equal-priority rules can tie on the server. Keep every distinct outcome
+			// instead of choosing an order which could exclude the actual Speed.
+			const seen: string[] = [];
+			candidates = candidates.flatMap(current => apply(current, group)).filter(current => {
+				const key = JSON.stringify(current.baseStats);
+				if (seen.includes(key)) return false;
+				seen.push(key);
+				return true;
+			});
+		});
+		return candidates;
+	}
+
+	private speedRangeForSpecies(
+		pokemon: Pokemon, species: Dex.Species, natureName = pokemon.nature, overflowOverride?: boolean
+	) {
 		const tr = Math.trunc || Math.floor;
-		const species = pokemon.getSpecies();
-		const enforceRange = (spe: number): number => Math.min(Math.max(spe, 1), 255);
-		let rules = this.battle.rules;
-		let baseSpe = species.baseStats.spe;
-		if (rules['Scalemons Mod']) {
-			const bstWithoutHp = species.bst - species.baseStats.hp;
-			const scale = 600 - species.baseStats.hp;
-			baseSpe = enforceRange(tr(baseSpe * scale / bstWithoutHp));
-		}
-		if (rules['Frantic Fusions Mod']) {
-			const fusionSpecies = this.battle.dex.species.get(pokemon.name);
-			if (fusionSpecies.exists && fusionSpecies.name !== species.name) {
-				baseSpe += tr(fusionSpecies.baseStats.spe / 4);
-				baseSpe = enforceRange(baseSpe);
-			}
-		}
-		if (rules['Flipped Mod']) {
-			baseSpe = species.baseStats.hp;
-			baseSpe = enforceRange(baseSpe);
-		}
-		if (rules['350 Cup Mod'] && species.bst <= 350) {
-			baseSpe *= 2;
-			baseSpe = enforceRange(baseSpe);
-		}
+		const baseSpe = species.baseStats.spe;
 		const level = pokemon.volatiles.transform?.[4] || pokemon.level;
 		const tier = this.battle.tier;
 		const random = tier.includes('Random');
@@ -1692,13 +1761,25 @@ export class BattleTooltips {
 			minNatureMult = 1;
 			maxNatureMult = 1;
 		}
-		if (pokemon.nature) {
-			const nature = BattleNatures[pokemon.nature];
+		if (natureName) {
+			const nature = BattleNatures[natureName];
 			if (nature.minus === 'spe') maxNatureMult = 0.9;
 			else if (nature.plus === 'spe') minNatureMult = 1.1;
 			else minNatureMult = maxNatureMult = 1;
 		}
 
+		const natureSwap = Dex.getTeambuilderMods(this.battle.format.id).includes('natureswap');
+		if (natureSwap && minNatureMult === 0.9) minNatureMult = 1;
+		if (natureSwap && maxNatureMult === 0.9) maxNatureMult = 1;
+		const formatRules: string[] = window.BattleTeambuilderTable?.battleStatRules?.[this.battle.format.id] || [];
+		const overflow = overflowOverride ??
+			(!!this.battle.rules['Overflow Stat Mod'] || formatRules.includes('overflowstatmod'));
+		const applyNature = (raw: number, nature: number) => {
+			if (nature === 1) return raw;
+			if (overflow) raw = Math.min(raw, nature === 1.1 ? 595 : 728);
+			return tr(((raw * (nature === 1.1 ? 110 : 90)) & 65535) / 100);
+		};
+		const natures = minNatureMult === maxNatureMult ? [minNatureMult] : [minNatureMult, 1, maxNatureMult];
 		let min;
 		let ev0;
 		let ev252;
@@ -1718,14 +1799,16 @@ export class BattleTooltips {
 			ev252 = ev0;
 			max = spe(31, maxNatureMult);
 
-		} else if (tier.includes('Champions')) {
+		} else if (this.battle.format.isChampions) {
 			const spe = (sp = 32, nature = 1) =>
-				tr(Dex.getChampionsStat('spe', baseSpe, sp, level) * nature);
+				applyNature(Dex.getChampionsStat('spe', baseSpe, sp,
+					this.battle.rules['Level Clause Mod'] || formatRules.includes('levelclausemod') ? level : 50), nature);
 
-			min = spe(0, minNatureMult);
+			const speeds = natures.flatMap(nature => Array.from({ length: random ? 12 : 33 }, (_, sp) => spe(sp, nature)));
+			min = Math.min(...speeds);
 			ev0 = spe(0);
 			ev252 = spe();
-			max = spe(random ? 11 : 32, maxNatureMult);
+			max = Math.max(...speeds);
 
 		} else if (gen < 3) {
 			const spe = (ev = 63, dv = 30) =>
@@ -1738,12 +1821,16 @@ export class BattleTooltips {
 
 		} else {
 			const spe = (ev = 252, iv = 31, nature = 1) =>
-				tr(tr((2 * baseSpe + iv + (ev / 4)) * level / 100 + 5) * nature);
+				applyNature(tr((2 * baseSpe + iv + Math.floor(ev / 4)) * level / 100 + 5), nature);
 
-			min = spe(0, 0, minNatureMult);
+			// Enumerate IV + EV/4 contributions: nature overflow can make the
+			// fastest value occur below max investment, or with a neutral nature.
+			const speeds = natures.flatMap(nature => Array.from({ length: random ? 53 : 95 }, (_, value) =>
+				spe(0, value, nature)));
+			min = Math.min(...speeds);
 			ev0 = spe(0);
 			ev252 = spe();
-			max = spe(random ? 84 : 252, 31, maxNatureMult);
+			max = Math.max(...speeds);
 		}
 
 		return { min, ev0, ev252, max };
