@@ -7,7 +7,7 @@
 
 import preact from "../js/lib/preact";
 import {
-	PS, PSRoom, type RoomOptions, type RoomID, Config, type BattlePanelLayout,
+	PS, PSRoom, type RoomOptions, type RoomID, Config, type BattlePanelLayout, isHiddenBattle,
 } from "./client-main.ts";
 import { PSIcon, PSPanelWrapper, PSRoomPanel } from "./panels.tsx";
 import { ChatLog, ChatRoom, ChatTextEntry, ChatUserList } from "./panel-chat.tsx";
@@ -177,12 +177,20 @@ export class BattleRoom extends ChatRoom {
 	request: BattleRequest | null = null;
 	choices: BattleChoiceBuilder | null = null;
 	autoTimerActivated: boolean | null = null;
+	autoTeamSheetAccepted: boolean | null = null;
+	autoHideReplayActivated: boolean | null = null;
+	isHiddenBattle = false;
 	requireForfeit = false;
 	/** should be false if we joined right after accepting or challenging a battle,
 	  * and true if we refreshed and rejoined a battle.
 		* null = initializing, we don't know yet */
 	rejoining: boolean | null = null;
 	overlayActive: 'move' | 'switch' | null = null;
+
+	constructor(options: RoomOptions) {
+		super(options);
+		this.isHiddenBattle = isHiddenBattle(this.id);
+	}
 
 	private pendingLines: Args[] = [];
 	/** showdex compat */
@@ -280,6 +288,14 @@ export class BattleRoom extends ChatRoom {
 		if (PS.prefs.autotimer && !this.battle.kickingInactive && !this.autoTimerActivated) {
 			this.send('/timer on');
 			this.autoTimerActivated = true;
+		}
+		if (PS.prefs.autoteamsheet && !this.autoTeamSheetAccepted) {
+			this.send('/acceptopenteamsheets');
+			this.autoTeamSheetAccepted = true;
+		}
+		if (PS.prefs.autohidereplay && request.side && !this.autoHideReplayActivated) {
+			this.send('/hidereplay');
+			this.autoHideReplayActivated = true;
 		}
 
 		BattleChoiceBuilder.fixRequest(request, this.battle);

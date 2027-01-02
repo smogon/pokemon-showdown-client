@@ -84,6 +84,10 @@ export type TimestampOptions = 'minutes' | 'seconds' | undefined;
 export type BattlePanelLayout = 'side-by-side' | 'top-and-bottom' | 'scrolling';
 export type BattleLayoutPreference = BattlePanelLayout | `${BattlePanelLayout}-overlay`;
 
+export function isHiddenBattle(id: RoomID) {
+	return /^battle-[a-z0-9]+-\d+-[^-]+$/.test(id);
+}
+
 const PSPrefsDefaults: { [key: string]: any } = {};
 
 /**
@@ -131,6 +135,8 @@ class PSPrefs extends PSStreamModel<string | null> {
 	ignoreopp: boolean | null = null;
 	autotimer: boolean | null = null;
 	autohardcore: boolean | null = null;
+	autoteamsheet: boolean | null = null;
+	autohidereplay: boolean | null = null;
 	spectatefromstart: boolean | null = null;
 	battlelayout: BattleLayoutPreference | null = null;
 	rightpanelbattles: boolean | null = null;
@@ -2995,6 +3001,10 @@ export const PS = new class extends PSModel {
 
 		const oldid = room.id;
 		room.id = id;
+		if (room.classType === 'battle') {
+			(room as BattleRoom).isHiddenBattle = isHiddenBattle(id);
+			if ((room as BattleRoom).battle) (room as BattleRoom).battle.roomid = id;
+		}
 		this.rooms[id] = room;
 		delete this.rooms[oldid];
 
